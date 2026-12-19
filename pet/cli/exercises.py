@@ -26,7 +26,7 @@ def card(p: Practice, item):
             pass
     if k == "known":
         ui.good(T.too_easy_note)
-        p.rest(PAUSE_NOTE)
+        p.rest(PAUSE)
         return KNOWN
     return REPORTED if k == REPORT else p.round.exercise.rate(RATINGS[k])
 

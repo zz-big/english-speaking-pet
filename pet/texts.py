@@ -160,7 +160,7 @@ class Exercises:
     forgot = "忘了"
     report = "内容有错"
     too_easy = "太简单"
-    too_easy_note = "以后不再出现，可在统计里找回。"
+    too_easy_note = "跳过，以后不再出现"
     choose = "选意思"
     pick = "选这个"
     order = "拼句子"
