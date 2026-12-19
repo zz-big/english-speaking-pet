@@ -1,9 +1,7 @@
-"""The conversation in the terminal: the session (pet/sessions/chat.py) keeps the talk; this shows and speaks it."""
-import time
-
+"""The conversation in the terminal: the session (pet/sessions/chat.py) keeps the talk and gives each turn as
+events; this shows and speaks them."""
 from . import screens, ui
 from ..core.ports import ModelError
-from ..sessions.chat import MAX_CORRECTIONS
 from ..sessions.factory import Sessions
 from ..texts import Chat as T
 from ..texts import Common, Summary
@@ -20,11 +18,13 @@ class Chat:
         s = self.session
         ui.draw(screens.chat_start([t.en for t in s.targets]))
         try:
-            opening = s.opening()
-            ui.show("")
-            self.reply(opening)
+            opening = s.open()
         except ModelError:
             ui.bad(Common.no_model)
+            s.close()
+            return
+        ui.show("")
+        if not self.show(opening):
             s.close()
             return
         try:
@@ -41,7 +41,6 @@ class Chat:
                     ui.bad(Common.no_model)
         finally:
             self.speaker.stop()
-        s.end()
         self.summary()
         if s.targets and s.said:
             ui.show(*screens.targets_result(len(s.used), len(s.targets)))
@@ -84,49 +83,37 @@ class Chat:
         self.slot = None
 
     def turn(self, text, voice):
-        s = self.session
-        started = self.ear.released_at if voice else time.perf_counter()
-        if zh := s.answered_chinese():
-            self.put_chinese(zh)
-        for t in s.notice(text, voice):
-            ui.show(screens.target_used(t.en))
-        messages, at_once = s.answer(text)
-        try:
-            first = self.reply(messages, translate=at_once)
-        except ModelError:
-            s.unanswered()
-            raise
-        better = s.log(text, voice, self.ear.asr_ms if voice else None,
-                       round((first - started) * 1000) if first else None)
-        if better:
-            ui.show(screens.better_now(better))
+        """Return False when the model failed and the words are not part of the talk."""
+        started = self.ear.released_at if voice else None
+        return self.show(self.session.turn(text, voice, self.ear.asr_ms if voice else None, started))
 
-    def reply(self, messages, translate=False):
-        """Print and speak the answer; return when the first sentence went to the voice."""
-        self.speaker.stop()
-        first = None
-        ui.transcript(screens.pet(), end="")
-        try:
-            for sentence in self.session.stream(messages):
-                ui.transcript(sentence, end=" ")
-                self.speaker.say(sentence)
-                first = first or time.perf_counter()
-        except ModelError:
-            ui.transcript()
-            self.speaker.stop()
-            raise
-        ui.transcript()
-        fallback, at_once = self.session.replied(translate)
-        if fallback:
-            ui.show(fallback)
-            self.speaker.say(fallback)
-        self.slot = ui.reserve()
-        if at_once:
-            try:
-                self.translate()
-            except ModelError:
-                pass  # the reply itself came through; the translation is only a help
-        return first
+    def show(self, events):
+        """Show and say a turn's events as they come; return False when the model failed."""
+        for e in events:
+            if e.kind == "chinese":
+                self.put_chinese(e.text)
+            elif e.kind == "used":
+                ui.show(screens.target_used(e.text))
+            elif e.kind == "reply":
+                self.speaker.stop()
+                ui.transcript(screens.pet(), end="")
+            elif e.kind == "sentence":
+                ui.transcript(e.text, end=" ")
+                self.speaker.say(e.text)
+            elif e.kind == "done":
+                ui.transcript()
+                if e.text:
+                    ui.show(e.text)
+                    self.speaker.say(e.text)
+                self.slot = ui.reserve()
+            elif e.kind == "failed":
+                ui.transcript()
+                self.speaker.stop()
+                ui.bad(Common.no_model)
+                return False
+            elif e.kind == "better":
+                ui.show(screens.better_now(e.text))
+        return True
 
     def undo(self):
         if not (taken := self.session.undo()):
@@ -138,26 +125,26 @@ class Chat:
 
     def summary(self):
         s = self.session
-        if s.timing == "off" or not s.said:
+        if not (r := s.review()):
             return
-        ui.transcript("\n".join(screens.summary_heading(len(s.said))))
-        found = s.corrections()
-        if not found:
+        ui.transcript("\n".join(screens.summary_heading(r.said)))
+        if not r.found:
             ui.show(Summary.no_errors)
             return
-        for heard, better in found[:MAX_CORRECTIONS]:
-            try:
-                reason, zh = s.explain(heard, better)
-            except ModelError:
-                ui.show(*screens.correction(heard, better))
+        for c in r.corrections:
+            if c.reason is None:
+                ui.show(*screens.correction(c.heard, c.better))
                 continue
-            ui.show(*screens.correction(heard, better, reason, zh))
-            vote = {"enter": "useful", "k": "misheard", "n": "unneeded"}[ask_vote()]
-            added = s.vote(heard, better, vote, zh, reason)
+            ui.show(*screens.correction(c.heard, c.better, c.reason, c.zh))
+            vote = VOTES[ask_vote()]
+            added = s.vote(c, vote)
             if vote == "useful":
                 ui.show(Summary.added if added else Summary.exists)
-        if len(found) > MAX_CORRECTIONS:
-            ui.show(*screens.more_corrections(len(found) - MAX_CORRECTIONS))
+        if r.more:
+            ui.show(*screens.more_corrections(r.more))
+
+
+VOTES = {"enter": "useful", "k": "misheard", "n": "unneeded"}
 
 
 def ask_vote():

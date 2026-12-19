@@ -47,9 +47,9 @@ class Say(Exercise):
         return Said("wrong", unheard=tuple(unheard(item.use_en, answer)))
 
     @staticmethod
-    def outcome(said: Said, disputed=False):
-        """What the answer counts as. `disputed`: the learner says it misheard, or that their wording is fine too.
-        A model that did not answer must not move a review."""
-        if said.verdict in ("right", "also_right") or disputed and said.verdict != "none":
+    def outcome(said: Said, objection=None):
+        """What the answer counts as. `objection`: what the learner says against the judging, if anything
+        (rules.MISHEARD or rules.FINE). A model that did not answer must not move a review."""
+        if said.verdict in ("right", "also_right") or objection and said.verdict != "none":
             return RIGHT
         return UNJUDGED if said.verdict == "unjudged" else MISSED

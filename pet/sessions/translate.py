@@ -7,7 +7,7 @@ is graded: a misjudged answer must not move a review.
 from dataclasses import dataclass
 
 from ..core.ports import ModelError, Records
-from ..core.rules import CHAT_LEVELS
+from ..core.rules import CHAT_LEVELS, MISHEARD
 from ..services.judge import changed_words, judge
 
 ROUND = 10
@@ -36,6 +36,7 @@ class Translating:
         self.questions = [Question(r.entry_id, *((r.zh, r.en) if to_english else (r.en, r.zh)), r.en)
                           for r in records.library.to_translate(level.translate_rank, ROUND)]
         self.done = self.right = 0
+        self.turn = None  # the spoken answer to the question in hand
 
     def judge(self, q: Question, said) -> Verdict:
         if not said:
@@ -49,16 +50,17 @@ class Translating:
         return Verdict("right", better, frozenset(changed_words(said, better)) if self.to_english else frozenset())
 
     def heard(self, text, asr_ms):
-        """Log a spoken answer; return its turn, to mark it misheard later."""
-        return self.records.talk.log_turn("translate", text, True, asr_ms)
+        """Log a spoken answer; return its turn."""
+        self.turn = self.records.talk.log_turn("translate", text, True, asr_ms)
+        return self.turn
 
-    def misheard(self, turn):
-        self.records.talk.mark_misheard(turn)
-
-    def record(self, q: Question, v: Verdict, said, disputed, seconds):
-        """Log the answer; return whether the meaning counts as right. `disputed`: the learner says it misheard,
-        or that their wording is fine too."""
-        ok = v.verdict == "right" or bool(said) and disputed
+    def record(self, q: Question, v: Verdict, said, objection, seconds):
+        """Log the answer; return whether the meaning counts as right.
+        `objection`: None, or what the learner says against the judging (rules.MISHEARD or rules.FINE)."""
+        if objection == MISHEARD and self.turn is not None:
+            self.records.talk.mark_misheard(self.turn)
+        self.turn = None
+        ok = v.verdict == "right" or bool(said) and objection is not None
         self.records.progress.log(q.entry_id, "translate", mistakes=0 if ok else 2, seconds=seconds, answer=said)
         self.done, self.right = self.done + 1, self.right + ok
         return ok

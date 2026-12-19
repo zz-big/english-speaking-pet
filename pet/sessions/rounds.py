@@ -7,7 +7,7 @@ the round logs it and decides what comes back.
 from ..core.memory import due_today
 from ..core.model import Item
 from ..core.ports import Records
-from ..core.rules import STUDY, next_step
+from ..core.rules import MISHEARD, STUDY, next_step
 from .exercises import EXERCISES, Graded, Reported, Unjudged
 
 
@@ -21,6 +21,7 @@ class Round:
         self.exercise = exercise.bind(records, models)
         self.queue, self.total = list(items), len(items)
         self.progress = (0, self.total)
+        self.turn = None  # the spoken answer to the item in hand
 
     def next(self) -> Item | None:
         if not self.queue:
@@ -49,11 +50,17 @@ class Round:
         return self.records.progress.confusions(item.id)
 
     def heard(self, text, asr_ms):
-        """Log a spoken answer; return its turn, to mark it misheard later."""
-        return self.records.talk.log_turn("drill", text, True, asr_ms)
+        """Log a spoken answer; return its turn."""
+        self.turn = self.records.talk.log_turn("drill", text, True, asr_ms)
+        return self.turn
 
-    def misheard(self, turn):
-        self.records.talk.mark_misheard(turn)
+    def settle(self, judged, objection=None):
+        """The outcome of a judged answer, once the learner has had their say against the judging
+        (rules.MISHEARD or rules.FINE, or None). A misheard spoken answer is marked so."""
+        if objection == MISHEARD and self.turn is not None:
+            self.records.talk.mark_misheard(self.turn)
+        self.turn = None
+        return self.exercise.outcome(judged, objection)
 
     def credit(self, entry_id, skill):
         """Writing it from Chinese shows it is also recognised: push the easier review on, if it is due today."""

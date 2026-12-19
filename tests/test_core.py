@@ -596,7 +596,7 @@ class StoreCase(unittest.TestCase):
         c = Chat(Sessions(self.records, models), None, SayVoice(mute=True))
         notes = []
         with mock.patch.object(ui, "fill", lambda spot, text: notes.append(text)), mock.patch("builtins.print"):
-            c.reply([{"role": "user", "content": "(Start)"}])
+            c.show(c.session.reply([{"role": "user", "content": "(Start)"}]))
             self.assertEqual(notes, [])  # not while the learner is still working it out
             c.turn("It was fine", voice=False)
             c.undo()  # the reply to taken-back words is never shown, and the question was shown already
@@ -647,8 +647,8 @@ class StoreCase(unittest.TestCase):
     def test_failed_reply_leaves_the_talk_as_it_was(self):
         c = Chat(Sessions(self.records, self.failing_models()), None, SayVoice(mute=True))
         c.session.messages = [{"role": "assistant", "content": "How was your day?"}]
-        with mock.patch("builtins.print"), self.assertRaises(ModelError):
-            c.turn("It was good", voice=False)
+        with mock.patch("builtins.print"):
+            self.assertFalse(c.turn("It was good", voice=False))
         self.assertEqual(len(c.session.messages), 1)
         self.assertEqual(c.session.said, [])
 

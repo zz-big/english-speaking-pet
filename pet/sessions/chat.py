@@ -1,9 +1,13 @@
 """A conversation: what the friend is told, the reply streamed sentence by sentence, the target words to use,
 the Chinese of each line made in the background, and grammar checks for the summary afterwards.
 
-The interface shows and speaks it; this keeps the talk and logs it."""
+The interface shows and speaks it; this keeps the talk and logs it. A turn comes to the interface as events, in the
+order to show them, so every interface runs the same turn: open() for the friend's first line, turn() for each line
+of the learner's, review() for the corrections at the end."""
 import difflib
 import re
+import time
+from collections.abc import Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 
@@ -38,6 +42,41 @@ EASIER = """Rewrite this for a beginner who did not understand it: {}
 Keep the same meaning and the same question. Use at most 6 very common words per sentence. Output only the new text."""
 MAX_CORRECTIONS = 3
 HISTORY = 20
+
+
+@dataclass(frozen=True)
+class Event:
+    """One thing that happened in a turn, for the interface to show as it comes.
+
+    chinese: the friend's line in Chinese (`text`), to go under it.
+    used: a target phrase the learner just used (`text`: its English).
+    reply: the friend starts to answer.
+    sentence: one sentence of the answer (`text`): show it and say it.
+    done: the answer is complete; `text` is a line to show and say instead when the model said nothing.
+    failed: the model failed; the learner's line is not part of the talk.
+    better: with corrections now, the corrected form of the learner's line (`text`).
+    """
+    kind: str
+    text: str = ""
+
+
+@dataclass(frozen=True)
+class Correction:
+    """A sentence the learner said and its correction; `reason` is None when the model could not explain it."""
+    heard: str
+    better: str
+    reason: str | None = None
+    zh: str = ""
+
+
+@dataclass
+class Review:
+    """The corrections at the end of a talk: how many lines were checked, how many were corrected, the first few
+    corrections (each explained when it is reached), and how many more there were."""
+    said: int
+    found: int
+    corrections: Iterator[Correction]
+    more: int
 
 
 @dataclass
@@ -88,17 +127,52 @@ class Chatting:
         """The friend's last line."""
         return self.messages[-1]["content"]
 
-    def opening(self):
-        """The messages that make the friend start."""
+    def open(self):
+        """The friend starts the talk: the events of its first line. ModelError when no model can be loaded."""
         self.models.ensure()
-        return [{"role": "user", "content": OPENING}]
+        return self.reply([{"role": "user", "content": OPENING}])
 
-    def stream(self, messages):
-        """Yield the reply sentence by sentence, so speech can start early; then call replied()."""
+    def turn(self, text, voice, asr_ms=None, started=None):
+        """The learner said (`voice`) or typed `text`: the events of the turn, as they come.
+        `started`: when the learner stopped talking (time.perf_counter()), to measure how soon the answer began."""
+        started = time.perf_counter() if started is None else started
+        self.start_check()  # already under way if the interface said when the learner began to answer
+        if zh := self.answered_chinese():
+            yield Event("chinese", zh)
+        for t in self.notice(text, voice):
+            yield Event("used", t.en)
+        messages, at_once = self.answer(text)
+        first = None
+        for e in self.reply(messages, at_once):
+            if e.kind == "failed":
+                self.unanswered()
+            yield e
+            if e.kind == "sentence" and first is None:
+                first = time.perf_counter()  # the interface has shown and started saying it
+            if e.kind == "failed":
+                return
+        if better := self.log(text, voice, asr_ms, round((first - started) * 1000) if first else None):
+            yield Event("better", better)
+
+    def reply(self, messages, translate=False):
+        """The friend's answer to `messages`, as events: sentence by sentence, so speech can start early."""
+        yield Event("reply")
         self.parts = []
-        for s in sentences(self.models.chat([{"role": "system", "content": self.system}, *messages])):
-            self.parts.append(s)
-            yield s
+        try:
+            for s in sentences(self.models.chat([{"role": "system", "content": self.system}, *messages])):
+                self.parts.append(s)
+                yield Event("sentence", s)
+        except ModelError:
+            yield Event("failed")
+            return
+        fallback, at_once = self.replied(translate)
+        yield Event("done", fallback or "")
+        if at_once:
+            try:
+                if (zh := self.chinese_of_last()) is not None:
+                    yield Event("chinese", zh)
+            except ModelError:
+                pass  # the answer itself came through; the translation is only a help
 
     def replied(self, translate=False):
         """The reply is complete. Return the line to say instead when the model said nothing, and whether the
@@ -218,16 +292,31 @@ class Chatting:
             return []
         return [(t.text, better) for t in self.said if (better := self.better(t))]
 
-    def explain(self, heard, better):
-        """(reason, Chinese of the corrected sentence); ModelError if the model fails."""
-        return explain(self.models, heard, better)
+    def review(self) -> Review | None:
+        """End the talk; then the corrections to go through, or None when there is nothing to review
+        (corrections are off, or the learner said nothing)."""
+        self.end()
+        if self.timing == "off" or not self.said:
+            return None
+        found = self.corrections()
+        return Review(len(self.said), len(found), self.explained(found[:MAX_CORRECTIONS]),
+                      max(0, len(found) - MAX_CORRECTIONS))
 
-    def vote(self, heard, better, vote, zh="", reason=""):
+    def explained(self, found):
+        for heard, better in found:
+            try:
+                reason, zh = explain(self.models, heard, better)
+            except ModelError:
+                yield Correction(heard, better)  # shown without a reason, and not offered for review
+                continue
+            yield Correction(heard, better, reason, zh)
+
+    def vote(self, c: Correction, vote):
         """The learner's verdict on a correction: useful, misheard or unneeded. A useful one is kept as a phrase to
         learn; return whether it was new."""
-        self.records.talk.log_correction(heard, better, vote)
+        self.records.talk.log_correction(c.heard, c.better, vote)
         if vote == "useful":
-            return self.records.library.add_item(better, zh, "chat", changed(heard, better), reason)
+            return self.records.library.add_item(c.better, c.zh, "chat", changed(c.heard, c.better), c.reason or "")
         return None
 
     def close(self):

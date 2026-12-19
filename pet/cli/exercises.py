@@ -5,7 +5,6 @@ A new exercise type needs a view here, registered by its name in VIEWS, and its 
 from . import answer as answers, screens, ui
 from .practice import Practice
 from ..sessions.exercises import EXERCISES, REPORTED, RIGHT
-from ..sessions.exercises.say import Say
 from ..texts import Exercises as T
 
 PAUSE = 0.35  # seconds a right answer stays on screen; any key skips it
@@ -82,14 +81,14 @@ def fill(p: Practice, item):
 def speak(p: Practice, item):
     """Say the English for the Chinese; another wording with the same meaning is fine too."""
     ui.draw(screens.say_prompt(p.title, p.progress, item))
-    answer = turn = None
+    answer = None
     while not answer:
         k = p.key(screens.KEYS["say"])
         if k == "s":
             break
         if k == "enter":
             p.speaker.stop()
-            answer, turn = answers.heard(p.ear, p.round.heard)
+            answer, _ = answers.heard(p.ear, p.round.heard)
     said = p.round.exercise.judge(item, answer)
     if said.verdict == "unjudged":
         ui.bad(T.unjudged)
@@ -107,9 +106,7 @@ def speak(p: Practice, item):
     if said.unheard:
         ui.note(T.not_heard.format(words=T.word_joiner.join(said.unheard)))
     k = p.key(screens.KEYS["said" if answer else "next"], item, phrase=True)
-    if answer and k == "k":
-        p.round.misheard(turn)
-    return Say.outcome(said, disputed=k in ("k", "o"))
+    return p.round.settle(said, answers.OBJECTIONS.get(k))
 
 
 VIEWS = {"flash": card, "choose": pick_meaning, "order": order, "fill": fill, "say": speak}

@@ -68,6 +68,4 @@ class Translation:
             ui.show(screens.reference_line(q.reference))
         labels = screens.translated_keys(can_overrule=bool(said) and v.verdict != "right", heard=turn is not None)
         k = answer.key(labels, self.reader(q.english))
-        if turn and k == "k":
-            session.misheard(turn)
-        session.record(q, v, said, k in ("o", "k"), time.perf_counter() - started)
+        session.record(q, v, said, answer.OBJECTIONS.get(k), time.perf_counter() - started)

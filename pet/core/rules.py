@@ -27,6 +27,9 @@ DAY_STARTS = 4
 NEW, DONE, STUDY = "new", "done", "flash"
 PATHS = {"word": (STUDY, "fill"), "sentence": (STUDY, "choose", "order", "fill", "say")}
 SKILLS = ("recall_zh", "recall_en", "say")  # English to Chinese, Chinese to English, speaking
+# What the learner can say against the judging of an answer: the recogniser misheard them, or their wording is
+# fine too. Either way the answer counts as right; a misheard one is marked so for tuning.
+MISHEARD, FINE = "misheard", "fine"
 HARD_AFTER = 3  # lapses that make an item a weak spot
 STRONG_DAYS = 21  # stability at which an item counts as remembered well
 

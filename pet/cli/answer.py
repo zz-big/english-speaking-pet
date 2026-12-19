@@ -1,6 +1,9 @@
 """What the practice screens share: reading their keys, and an answer heard and shown back."""
 from . import ui
+from ..core.rules import FINE, MISHEARD
 from ..texts import Common
+
+OBJECTIONS = {"k": MISHEARD, "o": FINE}  # keys after a judged answer: it misheard me; mine is fine too
 
 
 class Quit(Exception):

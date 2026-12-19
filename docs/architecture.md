@@ -84,10 +84,10 @@
 |---|---|
 | `study.py` | `Studying`：`rounds()` 给出这一批的到期卡片和新卡片两轮，`more()` 排下一批，`learned_today()` |
 | `test.py` | `Testing`：`anything()`、`rounds()` 按顺序给出各学习步骤和到期复习的轮次（到了才计算，前一轮会推进内容）、`one(item)` 单独练一个 |
-| `rounds.py` | `Round` / `Cards`：一轮里的排队，`next()` 给下一个内容和进度，`record(item, outcome, seconds)` 记录作答、决定是否重出、推进步骤；`confusions()`、`heard()`、`misheard()` 供界面显示混淆词、记录口头回答、标记听错 |
+| `rounds.py` | `Round` / `Cards`：一轮里的排队，`next()` 给下一个内容和进度，`record(item, outcome, seconds)` 记录作答、决定是否重出、推进步骤；`confusions()` 给出混淆词，`heard()` 记录口头回答，`settle(judged, objection)` 在学习者提出异议（听错了 / 我这样说也行）后给出结果并标记听错 |
 | `exercises/` | 每种练习一个模块，`@register` 注册，只有逻辑；每轮用 `bind()` 拿到学习记录和模型：`flash` 的评分、`choose` 的选项和混淆记录、`order` / `fill` 的逐键输入状态（`Typing`）、`say` 的判分结果（`Said`）和争议处理 |
-| `translate.py` | `Translating`：本轮题目、`judge(question, said)`、`heard()` / `misheard()`、`record(...)`，统计做了几句、对了几句 |
-| `chat.py` | `Chatting`：提示词、`stream()` 逐句给出回复、`answer()` 接收学习者的话、目标词勾选 `notice()`、后台中文翻译和语法检查、`undo()`、`corrections()` / `explain()` / `vote()` 纠错总结 |
+| `translate.py` | `Translating`：本轮题目、`judge(question, said)`、`heard()`、`record(question, verdict, said, objection, seconds)`（异议和听错标记在这里处理），统计做了几句、对了几句 |
+| `chat.py` | `Chatting`：提示词；`open()` 开场、`turn(text, voice)` 一轮对话，都以事件（`Event`：中文、用上目标词、开始回复、一句回复、回复完、失败、当场纠错）按显示顺序交给界面；后台中文翻译和语法检查、`hint()`、`undo()`；`review()` 结束对话并逐条给出解释好的纠错（`Correction`），`vote(correction, vote)` 记下评价 |
 | `stats.py` | 统计页数据 `summary()`、单个内容 `detail()`、遗忘曲线 `curve()`、技术数据 `tech()` |
 | `settings.py` | `Setting`：设置页数据 `view()`、各项选项、保存、语速、按目标列词书；`ModelChoice`：配置里有哪些模型、当前用哪个、缺哪些文件、数据会不会发到别处（`Leaving`）、切换（`Switched`） |
 | `today.py` | 主菜单 / 首页数据 `today()`、默认是否静音、是否第一次运行 |
@@ -96,7 +96,7 @@
 | `views.py` | 各页面的数据结构：`MenuView`、`SettingsView`、`StatsView`、`SkillView` |
 | `articles.py` | 文章列表、粘贴、阅读、重译（尚未实现） |
 
-耗时的结果以生成器交给界面：聊天回复逐句 `yield`，界面边收边显示、边朗读；中文翻译和语法检查在会话的后台线程里做，界面在需要时取。
+耗时的结果以生成器交给界面：聊天的一轮是事件流，回复逐句 `yield`，界面边收边显示、边朗读；模型失败也是一个事件，会话自己把这一轮撤出对话。中文翻译和语法检查在会话的后台线程里做，界面在需要时取。界面只把按键翻译成动作（比如 `k` → `rules.MISHEARD`），一轮要调用什么、出错后怎么收拾都由会话决定。
 
 ### 界面
 
@@ -185,7 +185,7 @@ paragraph(article_id, n, source, target, model)       -- target NULL: not transl
 
 | 检查 | 覆盖 |
 |---|---|
-| `tests/`（单元测试，不需要模型和麦克风） | 核心规则、存储查询、模型的启动和停止、词典校验；会话目前通过 CLI 驱动来测 |
+| `tests/`（单元测试，不需要模型和麦克风） | 核心规则、存储查询、模型的启动和停止、词典校验；`test_sessions.py` 不经界面直接驱动会话 |
 | `tests/test_layers.py` | 第 2 节的导入规则，逐层检查 |
 | `tests/test_layout.py` | 文案、排版、输出各在自己的模块里；`texts.py` 之外的代码、脚本和配置样例不出现中文 |
 | `tests/test_screens.py` | CLI 的每个界面和 `tests/snapshots/` 比对 |
