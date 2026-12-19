@@ -7,6 +7,7 @@ class MenuView:
     new: int
     due: int
     tests: int
+    to_say: int
     deck: str
     silent: bool
     learned: int = 0

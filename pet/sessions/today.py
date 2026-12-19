@@ -9,7 +9,8 @@ def today(records: Records, items, silent) -> MenuView:
     deck = next(d for d in records.library.decks() if d.id == s.deck)
     last = next(iter(records.articles.all()), None)
     translated, chatted = agenda.done_today(records)
-    return MenuView(items, new=len(todo.new), due=len(todo.recall_zh), tests=todo.tests(silent), deck=deck.title,
+    return MenuView(items, new=len(todo.new), due=len(todo.recall_zh), tests=todo.to_write(),
+                    to_say=0 if silent else todo.to_say(), deck=deck.title,
                     silent=silent, learned=progress.learned, total=progress.total, days=days,
                     article=last.title if last else "", next=coach.next_step(todo, silent, translated, chatted),
                     translated=translated, chatted=chatted)

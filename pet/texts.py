@@ -46,6 +46,7 @@ class Menu:
     new = "新词 {n}"
     review = "复习 {n}"
     tests = "待巩固 {n}"
+    to_say = "待说 {n}"
     all_done = "今天的已学完，可以继续学"
     translated = "今天练了 {n} 句"
     chatted = "今天聊了 {n} 句"

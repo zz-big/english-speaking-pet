@@ -242,6 +242,16 @@ class Planning(unittest.TestCase):
         for args, expected in table:
             self.assertEqual(coach.next_step(*args), expected, args)
 
+    def test_tests_split_into_writing_and_saying(self):
+        a, b, c = (types.SimpleNamespace(id=f"w:{x}") for x in "abc")
+        table = [  # today: (to write, to say, tests aloud, tests silent)
+            (Today(untested=(a,), recall_en=(b,)), (2, 0, 2, 2)),
+            (Today(untested=(a,), say=(a, b, c)), (1, 2, 3, 1)),  # one waiting for both counts once, as writing
+            (Today(say=(b, c)), (0, 2, 2, 0)),
+        ]
+        for today, counts in table:
+            self.assertEqual((today.to_write(), today.to_say(), today.tests(False), today.tests(True)), counts, today)
+
     def test_translations_missed_first_each_sentence_once(self):
         s = [Sentence(f"w:{n}", f"Sentence {n}.", "") for n in range(12)]
         self.assertEqual([x.entry_id for x in coach.translations([s[3]], [s[3], s[5]], s, 10)],

@@ -96,7 +96,13 @@ class Today:
         return getattr(self, skill)
 
     def tests(self, silent):
-        return len({i.id for i in (*self.untested, *self.recall_en, *(() if silent else self.say))})
+        return self.to_write() + (0 if silent else self.to_say())
+
+    def to_write(self):
+        return len({i.id for i in (*self.untested, *self.recall_en)})
+
+    def to_say(self):
+        return len({i.id for i in self.say} - {i.id for i in (*self.untested, *self.recall_en)})
 
     def reviews(self):
         return len({i.id for i in (*self.recall_zh, *self.recall_en)})

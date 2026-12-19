@@ -53,7 +53,8 @@ def finish_keys(more):
 
 def main_menu(v: MenuView, at):
     study = Menu.joiner.join(text.format(n=n) for n, text in ((v.new, Menu.new), (v.due, Menu.review)) if n)
-    notes = {"study": dim(study or Menu.all_done), "test": dim(Menu.tests.format(n=v.tests)) if v.tests else "",
+    tests = Menu.joiner.join(text.format(n=n) for n, text in ((v.tests, Menu.tests), (v.to_say, Menu.to_say)) if n)
+    notes = {"study": dim(study or Menu.all_done), "test": dim(tests),
              "translate": dim(Menu.translated.format(n=v.translated)) if v.translated else "",
              "chat": dim(Menu.chatted.format(n=v.chatted)) if v.chatted else "",
              "articles": dim(clip(v.article, TITLE_WIDTH)) if v.article else ""}
