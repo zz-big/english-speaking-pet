@@ -375,6 +375,7 @@ api = "transcriptions"
         said = iter(["I work in sales.", "I like cooking.", "I am a nurse now.", "My exam is next week."])
         ear = types.SimpleNamespace(listen=lambda: next(said), asr_ms=5, released_at=0.0)
         records.talk.log_correction("I goes home.", "I go home.", "useful", "agreement")
+        records.talk.log_correction("She go out.", "She goes out.", "useful", "agreement")  # twice: practised
         keys = Keys(["4", "enter", "enter", "q", "enter",  # first chat: two facts learned
                      "4", "enter", "enter", "q", "y", "enter",  # second: a new job, once the learner says so
                      "6", "7", "3", "y",  # settings, memory: forget cooking

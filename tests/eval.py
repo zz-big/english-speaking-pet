@@ -89,6 +89,14 @@ def replied(run, case):
     return not problems, f"{case['said'][-1]!r} -> {text} {problems or ''}"
 
 
+def practised(run, case):
+    messages = [{"role": "assistant" if i % 2 == 0 else "user", "content": line} for i, line in enumerate(case["said"])]
+    system = talk.persona(CHAT_LEVELS[case["level"]].talk, [], (), case["practise"])
+    text = " ".join(talk.reply(run, "reply", system, messages))
+    problems = spoken(text, 40) + ([] if re.search(case["expect"], text.lower()) else ["does not lead to it"])
+    return not problems, f"{case['practise']}: {case['said'][-1]!r} -> {text} {problems or ''}"
+
+
 def opened(run, case):
     system = talk.persona(CHAT_LEVELS[case["level"]].talk, [])
     text = " ".join(talk.reply(run, "open", system, talk.opening()))
@@ -148,6 +156,7 @@ TASKS = {
     "hint": (hinted, 0.8),
     "open": (opened, 0.8),
     "reply": (replied, 0.8),
+    "practise": (practised, 0.55),  # without the focus line 3/7 already lead to it
     "easier": (made_easier, 0.6),
     "summarize": (summarized, 0.8),
     "render": (rendered, 0.8),

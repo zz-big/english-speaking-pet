@@ -13,6 +13,9 @@ class MenuView:
     total: int = 0
     days: int | None = None
     article: str = ""
+    next: str | None = None
+    translated: int = 0
+    chatted: int = 0
 
 
 @dataclass(frozen=True)

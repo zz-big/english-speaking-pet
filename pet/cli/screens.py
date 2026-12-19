@@ -49,17 +49,21 @@ def finish_keys(more):
 def main_menu(v: MenuView):
     study = Menu.joiner.join(text.format(n=n) for n, text in ((v.new, Menu.new), (v.due, Menu.review)) if n)
     notes = {"study": dim(study or Menu.all_done), "test": dim(Menu.tests.format(n=v.tests)) if v.tests else "",
+             "translate": dim(Menu.translated.format(n=v.translated)) if v.translated else "",
+             "chat": dim(Menu.chatted.format(n=v.chatted)) if v.chatted else "",
              "articles": dim(clip(v.article, TITLE_WIDTH)) if v.article else ""}
     lines = []
     for n, name in enumerate(v.items, 1):
-        lines.append(column(f"{n}  {getattr(Menu, name)}", notes.get(name, ""), LABELS + 3))
+        mark = bold(Menu.next) if name == v.next else " "
+        lines.append(column(f"{mark} {n}  {getattr(Menu, name)}", notes.get(name, ""), LABELS + 5))
         if name == "study":
             left = Menu.days_left.format(days=v.days) if v.days else Menu.deck_finished
-            lines.append("   " + dim(Menu.deck_line.format(deck=v.deck, learned=v.learned, total=v.total, left=left)))
+            lines.append("     " + dim(Menu.deck_line.format(deck=v.deck, learned=v.learned, total=v.total, left=left)))
     return Screen(Menu.title, (
         *lines, "",
-        column(f"m  {Menu.silent}", dim(Menu.on if v.silent else Menu.off), LABELS + 3),
-        f"q  {Menu.quit}", "", dim(Menu.common_keys), ""))
+        column(f"  m  {Menu.silent}", dim(Menu.on if v.silent else Menu.off), LABELS + 5),
+        f"  q  {Menu.quit}", "", keys(enter=Menu.start_next) if v.next else dim(Menu.day_done),
+        dim(Menu.common_keys), ""))
 
 
 def decks(groups, current, first=False):
@@ -230,8 +234,10 @@ def chat_help():
     return [keys(**labels) for labels in KEYS["chat"]]
 
 
-def chat_start(targets):
+def chat_start(targets, practise=None):
     lines = [Chat.targets, *(Chat.target.format(en=en) for en in targets), ""] if targets else []
+    if practise:
+        lines += [Chat.practise.format(kind=Memory.kinds[practise]), ""]
     return Screen(Chat.title, (*lines, *chat_help()))
 
 

@@ -1,0 +1,7 @@
+{"level": "intermediate", "practise": "tense", "said": ["Hi! How are you today?", "I'm fine, a bit tired."], "expect": "did you|what happened|how was|was it|were you|yesterday|last"}
+{"level": "beginner", "practise": "tense", "said": ["What do you like to do on weekends?", "I like to watch movies."], "expect": "did you|watched|saw|last|was it|how was"}
+{"level": "intermediate", "practise": "agreement", "said": ["Hi! How are you today?", "Good. I am at home with my family."], "expect": "\\b(he|she|your (mother|father|mom|dad|wife|husband|son|daughter|sister|brother|friend|family))\\b"}
+{"level": "beginner", "practise": "plural", "said": ["Do you have any pets?", "Yes, I have a cat."], "expect": "how many|\\w+s\\?|any other"}
+{"level": "intermediate", "practise": "preposition", "said": ["What do you do in the evening?", "I usually go for a walk."], "expect": "where|when|what time"}
+{"level": "intermediate", "practise": "verb_form", "said": ["How was your day?", "It was busy, lots of meetings."], "expect": "like to|want to|enjoy|would you like|plan to|going to"}
+{"level": "advanced", "practise": "article", "said": ["Did you go anywhere interesting recently?", "I went to a new restaurant downtown."], "expect": "what was it like|describe|what did .* look like|what kind|tell me about"}

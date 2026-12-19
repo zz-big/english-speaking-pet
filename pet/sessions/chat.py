@@ -5,7 +5,7 @@ from collections.abc import Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 
-from ..core import context, profile
+from ..core import agenda, context, profile
 from ..core.ports import ModelError, Records
 from ..core.rules import CHAT_LEVELS, learning_day, now
 from ..core.text import contains, words
@@ -61,11 +61,12 @@ class Chatting:
         self.models, self.records = models, records
         settings = records.settings.load()
         self.timing, self.level = settings.correct, settings.chat_level
-        self.targets = records.progress.recent_phrases()
+        self.targets = agenda.chat_targets(records)
+        self.practise = agenda.chat_focus(records)
         self.used = set()
         facts, _ = profile.merge(records.profile.observations(), records.profile.decisions())
         known = context.card(profile.current(facts, learning_day()))
-        self.system = talk.persona(CHAT_LEVELS[self.level].talk, [t.en for t in self.targets], known)
+        self.system = talk.persona(CHAT_LEVELS[self.level].talk, [t.en for t in self.targets], known, self.practise)
         self.remembering = None
         self.messages = []
         # The oldest lines go into notes the model keeps, written in the background; messages[:folded] are in them.

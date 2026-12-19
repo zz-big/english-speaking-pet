@@ -41,6 +41,11 @@ class Menu:
     review = "复习 {n}"
     tests = "待巩固 {n}"
     all_done = "今天的已学完，可以继续学"
+    translated = "今天练了 {n} 句"
+    chatted = "今天聊了 {n} 句"
+    next = "→"
+    start_next = "开始下一步"
+    day_done = "今天的计划都完成了"
     common_keys = "练习时：空格或回车 下一步 · Tab 再听一遍 · Esc 返回"
     joiner = "，"
 
@@ -172,6 +177,7 @@ class Exercises:
 
 class Chat:
     title = "聊天"
+    practise = "这次多练：{kind}"
     talk = "说话，也能打断它"
     type = "打字"
     hint = "给我提示"

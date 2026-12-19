@@ -1,5 +1,6 @@
 import contextlib
 import dataclasses
+import json
 import sqlite3
 import statistics
 import threading
@@ -20,6 +21,10 @@ class LibraryMissing(FileNotFoundError): ...
 
 
 ITEM_FIELDS = ("id", "kind", "en", "zh", "use_en", "use_zh", "gap", "ipa", "note", "rank")
+
+
+def _phrase(r):
+    return Phrase(r["id"], r["en"], tuple(f for f in (r["forms"] or "").split("|") if f))
 
 
 def _values(row):
@@ -113,6 +118,11 @@ class SqlLibrary:
     def to_translate(self, most, n):
         return [Sentence(**r) for r in map(_values, self.db.all(sql.TO_TRANSLATE, most=most, n=n))]
 
+    def translations_of(self, entry_ids):
+        found = {r["entry_id"]: Sentence(**r) for r in map(_values, self.db.all(sql.TRANSLATIONS_OF,
+                                                                                    json.dumps(entry_ids)))}
+        return [found[i] for i in entry_ids if i in found]
+
     def add_item(self, en, zh, origin, gap="", note=""):
         return self.db.run(sql.ADD_ITEM, en, zh, gap, note, origin, now().isoformat()).rowcount == 1
 
@@ -171,8 +181,14 @@ class SqlProgress:
         return [Confusion(_item(r), r["n"]) for r in self.db.all(sql.CONFUSIONS, entry_id)]
 
     def recent_phrases(self, n=5):
-        return [Phrase(r["id"], r["en"], tuple(f for f in r["forms"].split("|") if f))
-                for r in map(_values, self.db.all(sql.RECENT_PHRASES, n))]
+        return [_phrase(r) for r in self.db.all(sql.RECENT_PHRASES, n)]
+
+    def phrases(self, entry_ids):
+        found = {r["id"]: _phrase(r) for r in self.db.all(sql.PHRASES_OF, json.dumps(entry_ids))}
+        return [found[i] for i in entry_ids if i in found]
+
+    def missed_translations(self, n):
+        return [r["entry_id"] for r in self.db.all(sql.MISSED_TRANSLATIONS, n)]
 
 
 class SqlSettings:
@@ -210,6 +226,9 @@ class SqlTalkLog:
 
     def mark_misheard(self, turn_id):
         self.db.run(sql.MISHEARD, turn_id)
+
+    def done_since(self, since):
+        return {r["kind"]: r["n"] for r in self.db.all(sql.DONE_SINCE, since=since)}
 
     def log_correction(self, heard, corrected, vote, kind=""):
         with self.db.transaction():

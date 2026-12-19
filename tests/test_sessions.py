@@ -202,6 +202,53 @@ class Chatting(SessionCase):
         self.assertIsNone(self.chat().review())
 
 
+class Planning(SessionCase):
+    def due(self, *entries, skill):
+        for e in entries:
+            self.records.progress.set_step(e, "done")
+            self.records.progress.log(e, "flash", skill=skill)
+        self.db.conn.execute("UPDATE skill SET due = '2000-01-01'")
+
+    def test_translation_starts_with_what_went_wrong_then_what_is_slipping(self):
+        log = self.records.progress.log
+        log("w:aterm1", "translate", mistakes=2)
+        log("w:aterm2", "translate", mistakes=2)
+        log("w:aterm2", "translate", mistakes=0)  # right the second time
+        self.due("w:bterm0", skill="recall_en")
+        questions = Sessions(self.records, models()).translating(True).questions
+        self.assertEqual([q.entry_id for q in questions[:2]], ["w:aterm1", "w:bterm0"])
+        self.assertEqual(len(questions), 10)
+        self.assertEqual(len({q.english for q in questions}), 10)
+
+    def test_chat_targets_what_is_due_to_be_said_first(self):
+        for e in ("w:aterm0", "w:aterm2"):
+            self.records.progress.set_step(e, "done")
+        self.due("w:aterm1", skill="say")
+        s = self.chat()
+        self.assertEqual(s.targets[0].en, "aterm1")
+        self.assertEqual({t.en for t in s.targets}, {"aterm0", "aterm1", "aterm2"})
+
+    def test_a_frequent_kind_of_mistake_is_practised(self):
+        s = self.chat()
+        self.assertIsNone(s.practise)
+        for _ in range(2):
+            self.records.talk.log_correction("I go yesterday.", "I went yesterday.", "useful", "tense")
+        s = self.chat()
+        self.assertEqual(s.practise, "tense")
+        self.assertIn("past tense", s.system)
+
+    def test_the_next_step(self):
+        today = Sessions(self.records, models()).today
+        self.assertEqual(today(("study",), True).next, "study")
+        self.records.settings.save(new_per_day=0)
+        self.assertEqual(today(("study",), True).next, "translate")
+        for i in range(10):
+            self.records.progress.log(f"w:aterm{i % 6}", "translate")
+        self.assertEqual(today(("study",), True).next, "chat")
+        self.records.talk.log_turn("chat", "Hi.", False)
+        self.assertIsNone(today(("study",), True).next)
+
+
 class Objections(SessionCase):
     def test_translation_heard_wrong(self):
         t = Sessions(self.records, models()).translating(to_english=True)

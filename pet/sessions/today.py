@@ -1,4 +1,4 @@
-from ..core import agenda
+from ..core import agenda, coach
 from ..core.ports import Records
 from .views import MenuView
 
@@ -8,9 +8,11 @@ def today(records: Records, items, silent) -> MenuView:
     progress, days = agenda.deck_progress(records, s)
     deck = next(d for d in records.library.decks() if d.id == s.deck)
     last = next(iter(records.articles.all()), None)
+    translated, chatted = agenda.done_today(records)
     return MenuView(items, new=len(todo.new), due=len(todo.recall_zh), tests=todo.tests(silent), deck=deck.title,
                     silent=silent, learned=progress.learned, total=progress.total, days=days,
-                    article=last.title if last else "")
+                    article=last.title if last else "", next=coach.next_step(todo, silent, translated, chatted),
+                    translated=translated, chatted=chatted)
 
 
 def silent(records: Records):

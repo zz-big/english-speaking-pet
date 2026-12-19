@@ -147,19 +147,33 @@ SELECT i.*, p.step
    AND NOT EXISTS (SELECT 1 FROM skill s WHERE s.entry_id = i.id AND s.skill = 'say')
  ORDER BY p.first_seen
 """
-TO_TRANSLATE = """
+TRANSLATABLE = """
+SELECT * FROM (SELECT e.entry_id, e.en, e.zh, i.rank
+                 FROM content.example e JOIN item i ON i.id = e.entry_id  -- a library sentence is its own example
+               UNION ALL
+               SELECT id, en, zh, rank FROM item WHERE mine AND kind != 'word')
+ WHERE length(en) BETWEEN 12 AND 80 AND en NOT LIKE '%"%'  -- one plain sentence, not a dialogue
+"""
+TO_TRANSLATE = f"""
 SELECT s.entry_id, s.en, s.zh
-  FROM (SELECT e.entry_id, e.en, e.zh, i.rank
-          FROM content.example e JOIN item i ON i.id = e.entry_id  -- a library sentence is its own example
-        UNION ALL
-        SELECT id, en, zh, rank FROM item WHERE mine AND kind != 'word') s
+  FROM ({TRANSLATABLE}) s
   LEFT JOIN progress p ON p.entry_id = s.entry_id
   LEFT JOIN (SELECT entry_id, COUNT(*) AS n FROM review WHERE exercise = 'translate' GROUP BY entry_id) t
          ON t.entry_id = s.entry_id
- WHERE (p.entry_id IS NOT NULL OR s.rank <= :most)
-   AND length(s.en) BETWEEN 12 AND 80 AND s.en NOT LIKE '%"%'  -- one plain sentence, not a dialogue
+ WHERE p.entry_id IS NOT NULL OR s.rank <= :most
  ORDER BY COALESCE(t.n, 0), p.entry_id IS NULL, random()
  LIMIT :n
+"""
+TRANSLATIONS_OF = f"""
+SELECT s.entry_id, s.en, s.zh FROM ({TRANSLATABLE}) s
+ WHERE s.entry_id IN (SELECT value FROM json_each(?))
+ GROUP BY s.entry_id  -- one sentence each
+"""
+MISSED_TRANSLATIONS = """
+SELECT entry_id FROM review r
+ WHERE exercise = 'translate' AND mistakes > 0
+   AND id = (SELECT MAX(id) FROM review WHERE entry_id = r.entry_id AND exercise = 'translate')
+ ORDER BY id DESC LIMIT ?
 """
 SET_STEP = """
 INSERT INTO progress (entry_id, step, first_seen, last_seen)
@@ -178,13 +192,13 @@ SELECT *
 """
 SENSES = "SELECT pos, zh FROM content.sense WHERE entry_id = ? ORDER BY n"
 SENTENCES = "SELECT en, zh, gap FROM content.example WHERE entry_id = ? ORDER BY n"
-RECENT_PHRASES = """
+PHRASE = """
 SELECT i.id, CASE WHEN i.kind = 'word' THEN i.en ELSE i.use_en END AS en, COALESCE(e.forms, '') AS forms
   FROM progress p JOIN item i ON i.id = p.entry_id
   LEFT JOIN content.entry e ON e.id = i.id
- ORDER BY p.last_seen DESC
- LIMIT ?
 """
+RECENT_PHRASES = PHRASE + "ORDER BY p.last_seen DESC LIMIT ?"
+PHRASES_OF = PHRASE + "WHERE i.id IN (SELECT value FROM json_each(?))"
 
 ADD_REVIEW = """
 INSERT INTO review (at, entry_id, exercise, skill, grade, mistakes, hints, ms, answer, elapsed_days)
@@ -266,6 +280,11 @@ INSERT INTO model_call (at, task, model, outcome, attempts, ms, first_ms, sent, 
 VALUES (:at, :task, :model, :outcome, :attempts, :ms, :first_ms, :sent, :received)
 """
 MODEL_CALLS = "SELECT task, outcome, ms FROM model_call ORDER BY task, ms"
+DONE_SINCE = """
+SELECT 'translate' AS kind, COUNT(*) AS n FROM review WHERE exercise = 'translate' AND at >= :since
+UNION ALL
+SELECT 'chat', COUNT(*) FROM turn WHERE kind = 'chat' AND at >= :since
+"""
 ADD_CORRECTION_TAG = "INSERT INTO correction_tag (correction_id, kind) VALUES (?, ?)"
 ERROR_KINDS = """
 SELECT t.kind, COUNT(*) AS n, MAX(c.at) AS last_at

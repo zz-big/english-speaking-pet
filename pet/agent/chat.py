@@ -25,6 +25,16 @@ TRANSLATE_SCHEMA = {"type": "object", "additionalProperties": False, "required":
                     "properties": {"zh": {"type": "string"}}}
 EASIER = """Rewrite this for a beginner who did not understand it: {}
 Keep the same meaning and the same question. Use at most 6 very common words per sentence. Output only the new text."""
+FOCUS = """
+In this chat, help the learner practise {}. Every question you ask should be one whose natural answer needs
+it, such as "{}".
+Never name or explain the grammar."""
+FOCUS_ON = {"tense": ("the past tense", "What did you do last weekend?"),
+            "agreement": ("talking about another person (he / she does)", "What does your sister do on weekends?"),
+            "plural": ("plurals", "How many friends came?"),
+            "article": ("a / an / the", "What does it look like?"),
+            "verb_form": ("verbs like want to, like to, enjoy", "What do you want to do this weekend?"),
+            "preposition": ("in / on / at for time and place", "Where and when do you usually meet?")}
 KNOWN = """
 What you remember about the learner from earlier chats. Bring up one of them only when it fits the talk, as a friend
 would; never list them, never ask what you already know.
@@ -43,8 +53,10 @@ SORRY = "Sorry, could you say that again?"
 OPENING = "(Start: greet me briefly and ask one easy question.)"
 
 
-def persona(level, phrases, known=()):
+def persona(level, phrases, known=(), practise=None):
     system = SYSTEM.format(level=level)
+    if practise:
+        system += FOCUS.format(*FOCUS_ON[practise])
     if known:
         system += KNOWN.format("\n- ".join(KNOWN_AS[f.slot].format(value=f.value, date=f" on {f.date}" if f.date else "")
                                            for f in known))

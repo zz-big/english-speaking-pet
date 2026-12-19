@@ -1,15 +1,10 @@
-import datetime as dt
-
-from ..core import profile
+from ..core import agenda, profile
 from ..core.ports import Records
-from ..core.rules import learning_day
-
-MISTAKE_DAYS = 30
 
 
 class Remembering:
     def __init__(self, records: Records):
-        self.log = records.profile
+        self.records, self.log = records, records.profile
 
     def facts(self) -> list[profile.Fact]:
         return profile.ordered(profile.merge(self.log.observations(), self.log.decisions())[0])
@@ -25,6 +20,4 @@ class Remembering:
         self.log.decide(profile.Decision("forget", None, fact.slot, fact.value))
 
     def mistakes(self):
-        since = dt.datetime.combine(learning_day() - dt.timedelta(days=MISTAKE_DAYS), dt.time(),
-                                    dt.timezone.utc).isoformat()
-        return self.log.error_kinds(since)
+        return agenda.mistakes(self.records)

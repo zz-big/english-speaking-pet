@@ -1,6 +1,11 @@
+import datetime as dt
+
+from . import coach
 from .model import Settings, Today
 from .ports import Records
-from .rules import day_bounds
+from .rules import CHAT_LEVELS, day_bounds, learning_day
+
+MISTAKE_DAYS = 30
 
 
 def more(records: Records, n: int, settings: Settings | None = None):
@@ -27,3 +32,33 @@ def today(records: Records) -> Today:
                  recall_zh=tuple(progress.due("recall_zh", end)),
                  recall_en=tuple(progress.due("recall_en", end)),
                  say=(*progress.due("say", end), *progress.never_said()))
+
+
+def done_today(records: Records):
+    done = records.talk.done_since(day_bounds()[0])
+    return done.get("translate", 0), done.get("chat", 0)
+
+
+def translations(records: Records, n):
+    level = CHAT_LEVELS[records.settings.load().chat_level]
+    end, library = day_bounds()[1], records.library
+    weak = [i.id for skill in ("recall_en", "recall_zh") for i in records.progress.due(skill, end)]
+    return coach.translations(library.translations_of(records.progress.missed_translations(n)),
+                              library.translations_of(weak[:n * 2]), library.to_translate(level.translate_rank, n), n)
+
+
+def chat_targets(records: Records):
+    progress, end = records.progress, day_bounds()[1]
+    to_say = [i.id for i in (*progress.due("say", end), *progress.never_said())]
+    at_risk = [i.id for i in progress.due("recall_en", end)]
+    recent = [p.id for p in progress.recent_phrases(coach.CHAT_TARGETS)]
+    return progress.phrases(coach.chat_targets(to_say, at_risk, recent))
+
+
+def mistakes(records: Records):
+    since = dt.datetime.combine(learning_day() - dt.timedelta(days=MISTAKE_DAYS), dt.time(), dt.timezone.utc)
+    return records.profile.error_kinds(since.isoformat())
+
+
+def chat_focus(records: Records):
+    return coach.focus_kind(mistakes(records))

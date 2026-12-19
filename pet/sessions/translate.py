@@ -1,11 +1,12 @@
 """Answers are logged, but no memory is graded: a misjudged answer must not move a review."""
 from dataclasses import dataclass
 
+from ..core import agenda, coach
 from ..core.ports import ModelError, Records
-from ..core.rules import CHAT_LEVELS, MISHEARD
+from ..core.rules import MISHEARD
 from ..agent.judge import changed_words, judge
 
-ROUND = 10
+ROUND = coach.TRANSLATIONS
 
 
 @dataclass(frozen=True)
@@ -26,9 +27,8 @@ class Verdict:
 class Translating:
     def __init__(self, models, records: Records, to_english):
         self.models, self.records, self.to_english = models, records, to_english
-        level = CHAT_LEVELS[records.settings.load().chat_level]
         self.questions = [Question(r.entry_id, *((r.zh, r.en) if to_english else (r.en, r.zh)), r.en)
-                          for r in records.library.to_translate(level.translate_rank, ROUND)]
+                          for r in agenda.translations(records, ROUND)]
         self.done = self.right = 0
         self.turn = None
 

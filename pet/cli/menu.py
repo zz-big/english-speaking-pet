@@ -176,6 +176,8 @@ def run(sessions: Sessions, ear, speaker):
         sitting = Sitting(sessions, ear, speaker)
         items = {str(n): name for n, name in enumerate(MENU, 1)}
         while (pick := menu(sessions, sitting.silent)) != "q":
+            if pick == "enter" and (step := sessions.today(MENU, sitting.silent).next):
+                pick = str(MENU.index(step) + 1)
             if pick == "m":
                 sitting.silent = not sitting.silent
                 continue

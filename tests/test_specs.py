@@ -9,8 +9,8 @@ from pet.storage.fsrs import GRADES
 from pet.cli import answer as cli_answer
 from pet.cli import chat as cli_chat
 from pet.cli import exercises as cli_exercises
-from pet.core import context, profile, rules
-from pet.core.model import ARTICLE_VIEWS, Article, Settings, Term
+from pet.core import coach, context, profile, rules
+from pet.core.model import ARTICLE_VIEWS, Article, Sentence, Settings, Term, Today
 from pet.core.text import language
 from pet.sessions import settings
 from pet.sessions.articles import Reading
@@ -132,8 +132,11 @@ class Judging(unittest.TestCase):
             ("wrong", False, "fine"): False,
         }
         records = types.SimpleNamespace(settings=types.SimpleNamespace(load=Settings),
-                                        library=types.SimpleNamespace(to_translate=lambda most, n: []),
-                                        progress=types.SimpleNamespace(log=lambda *a, **k: None))
+                                        library=types.SimpleNamespace(to_translate=lambda most, n: [],
+                                                                      translations_of=lambda ids: []),
+                                        progress=types.SimpleNamespace(log=lambda *a, **k: None,
+                                                                       due=lambda skill, before: [],
+                                                                       missed_translations=lambda n: []))
         t = Translating(None, records, to_english=True)
         q = types.SimpleNamespace(entry_id="s:x")
         for (verdict, said, objection), ok in table.items():
@@ -220,6 +223,51 @@ class Context(unittest.TestCase):
         for source, chosen in table.items():
             self.assertEqual([t.source for t in context.glossary_for(source, terms)], chosen, source)
         self.assertEqual(context.glossary_for("AI and OpenAI", terms, budget=10), [Term("AI", "人工智能")])
+
+
+class Planning(unittest.TestCase):
+    """What to do next and what to practise, worked out again each time from the learning records."""
+
+    def test_next_step(self):
+        item = types.SimpleNamespace(id="w:a")
+        table = [  # (today, silent, translated, chatted): next
+            ((Today(new=(item,)), False, 0, 0), "study"),
+            ((Today(recall_zh=(item,)), False, 10, 3), "study"),
+            ((Today(recall_en=(item,)), False, 0, 0), "test"),
+            ((Today(say=(item,)), True, 0, 0), "translate"),  # saying aloud waits while silent
+            ((Today(), False, 9, 0), "translate"),
+            ((Today(), False, 10, 0), "chat"),
+            ((Today(), False, 10, 1), None),
+        ]
+        for args, expected in table:
+            self.assertEqual(coach.next_step(*args), expected, args)
+
+    def test_translations_missed_first_each_sentence_once(self):
+        s = [Sentence(f"w:{n}", f"Sentence {n}.", "") for n in range(12)]
+        self.assertEqual([x.entry_id for x in coach.translations([s[3]], [s[3], s[5]], s, 10)],
+                         ["w:3", "w:5", "w:0", "w:1", "w:2", "w:4", "w:6", "w:7", "w:8", "w:9"])
+
+    def test_chat_targets(self):
+        table = [  # (to say, at risk, recent): targets
+            ((["a", "b"], ["b", "c"], ["d", "e", "f"]), ["a", "b", "c", "d", "e"]),
+            (([], [], ["d"]), ["d"]),
+            ((list("abcdefg"), ["x"], []), list("abcde")),
+        ]
+        for groups, expected in table:
+            self.assertEqual(coach.chat_targets(*groups), expected, groups)
+
+    def test_focus(self):
+        table = [  # error kinds, most frequent first: focus
+            ([("word_choice", 6), ("tense", 3), ("article", 2)], "tense"),
+            ([("tense", 1)], None),
+            ([("other", 4), ("word_order", 3)], None),
+            ([], None),
+        ]
+        for kinds, expected in table:
+            self.assertEqual(coach.focus_kind(kinds), expected, kinds)
+        self.assertTrue(set(coach.FOCUSABLE) <= set(rules.ERROR_KINDS))
+        from pet.agent.chat import FOCUS_ON
+        self.assertEqual(tuple(FOCUS_ON), coach.FOCUSABLE)
 
 
 class Remembering(unittest.TestCase):

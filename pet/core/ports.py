@@ -94,6 +94,9 @@ class Library(Protocol):
 
     def to_translate(self, most: int, n: int) -> list[Sentence]: ...
 
+    def translations_of(self, entry_ids: list[str]) -> list[Sentence]:
+        """One sentence of each entry that has one, in the order asked."""
+
     def add_item(self, en: str, zh: str, origin: str, gap: str = "", note: str = "") -> bool: ...
 
     def report(self, entry_id: str) -> None: ...
@@ -127,6 +130,11 @@ class Progress(Protocol):
 
     def recent_phrases(self, n: int = 5) -> list[Phrase]: ...
 
+    def phrases(self, entry_ids: list[str]) -> list[Phrase]: ...
+
+    def missed_translations(self, n: int) -> list[str]:
+        """Entries whose last translation was wrong, the latest first."""
+
 
 class SettingsStore(Protocol):
     def load(self) -> Settings: ...
@@ -139,6 +147,9 @@ class TalkLog(Protocol):
                  first_sound_ms: int | None = None) -> int: ...
 
     def mark_misheard(self, turn_id: int) -> None: ...
+
+    def done_since(self, since: str) -> dict[str, int]:
+        """Sentences translated and chat turns since then."""
 
     def log_correction(self, heard: str, corrected: str, vote: str, kind: str = "") -> None: ...
 

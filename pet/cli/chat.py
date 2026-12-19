@@ -14,7 +14,7 @@ class Chat:
 
     def run(self):
         s = self.session
-        ui.draw(screens.chat_start([t.en for t in s.targets]))
+        ui.draw(screens.chat_start([t.en for t in s.targets], s.practise))
         try:
             opening = s.open()
         except ModelError:
