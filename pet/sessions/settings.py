@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 
+from ..core import profile
 from ..core.ports import Records
 from ..core.rules import CHAT_LEVELS
 from .views import SettingsView
@@ -78,7 +79,9 @@ class Setting:
         s = self.load()
         deck = self.deck(s.deck)
         models = (self.chosen.label("llm"), self.chosen.label("asr")) if self.chosen else None
-        return SettingsView(deck.title, deck.note, s.new_per_day, s.chat_level, s.speed, s.correct, s.silent, models)
+        remembered = len(profile.merge(self.records.profile.observations(), self.records.profile.decisions())[0])
+        return SettingsView(deck.title, deck.note, s.new_per_day, s.chat_level, s.speed, s.correct, s.silent,
+                            remembered, models)
 
     def deck(self, deck_id):
         return next(d for d in self.records.library.decks() if d.id == deck_id)

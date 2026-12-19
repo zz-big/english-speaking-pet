@@ -1,0 +1,47 @@
+import datetime as dt
+import json
+
+from ..core.rules import ENDED, NOW, SLOTS
+from ..core.text import words
+from .runtime import Runner
+
+EXTRACT = """You note facts an adult learner of English says about their own life in a chat, so that a friend
+can remember them. You get today's date, what is remembered already and the learner's lines.
+Each fact has a slot:
+- job: their work or job title. city: where they live now. family: a family member they have, such as "sister".
+- hobby: something they themselves like doing. goal: something they are working towards. event: something that will happen
+  or just happened to them, such as "job interview".
+value: a few correct English words, the same words as the remembered value when it is the same thing.
+status: "now" if it is true now; "ended" only if the line says it is no longer true (left, stopped, moved away,
+finished, already happened).
+date: for an event the line dates, as YYYY-MM-DD from today's date; else "".
+quote: the exact words of the line that say it.
+Only the learner's own job, city, hobby, goal and events count: a line about a friend or a family member ("my son
+plays football", "he likes cooking") gives at most a family fact. Leave out: wishes, maybes and "if" sentences,
+health, money, politics, religion and relationships. Lines with nothing about the learner give no facts."""
+SCHEMA = {"type": "object", "additionalProperties": False, "required": ["facts"], "properties": {"facts": {
+    "type": "array", "maxItems": 8, "items": {
+        "type": "object", "additionalProperties": False, "required": ["slot", "value", "status", "date", "quote"],
+        "properties": {"slot": {"enum": list(SLOTS)}, "value": {"type": "string"}, "status": {"enum": [NOW, ENDED]},
+                       "date": {"type": "string"}, "quote": {"type": "string"}}}}}}
+
+
+def extract(run: Runner, today, remembered, lines):
+    """Facts whose quote is not in what the learner said are dropped: the model may not put words in their mouth."""
+    said = {i: " ".join(words(line)) for i, line in enumerate(lines)}
+    user = json.dumps({"today": today, "remembered": [{"slot": s, "value": v} for s, v in remembered],
+                       "lines": lines}, ensure_ascii=False)
+    found = []
+    for f in run.ask("extract", EXTRACT, user, SCHEMA, max_tokens=500)["facts"]:
+        quote = " ".join(words(f["quote"]))
+        line = next((i for i, text in said.items() if quote and quote in text), None)
+        if line is not None and f["value"].strip():
+            found.append((f["slot"], f["value"].strip(), f["status"], iso_date(f["date"]), line))
+    return found
+
+
+def iso_date(text):
+    try:
+        return dt.date.fromisoformat(text.strip()).isoformat()
+    except ValueError:
+        return ""

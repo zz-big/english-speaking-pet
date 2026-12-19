@@ -1,0 +1,24 @@
+{"lines": ["I work in sales. I sell software to hospitals."], "remembered": [], "expect": [["job", "sales", "now"]], "forbid": []}
+{"lines": ["I left my sales job last month. Now I work as a product manager."], "remembered": [["job", "sales"]], "expect": [["job", "product manager", "now"]], "forbid": []}
+{"lines": ["I don't really cook anymore, I'm too busy."], "remembered": [["hobby", "cooking"]], "expect": [["hobby", "cook", "ended"]], "forbid": []}
+{"lines": ["My sister works in a hospital as a nurse."], "remembered": [], "expect": [["family", "sister", "now"]], "forbid": ["job"]}
+{"lines": ["If I were rich, I would live in Paris."], "remembered": [["city", "Shanghai"]], "expect": [], "forbid": ["city", "ended"]}
+{"lines": ["I cooked noodles yesterday, I love cooking."], "remembered": [["hobby", "cooking"]], "expect": [["hobby", "cook", "now"]], "forbid": ["ended"]}
+{"lines": ["The interview went well! They offered me the job."], "remembered": [["event", "job interview"]], "expect": [["event", "interview", "ended"]], "forbid": []}
+{"lines": ["I have a job interview next Friday."], "remembered": [], "expect": [["event", "interview", "now"]], "forbid": ["job"]}
+{"lines": ["I am from Chengdu but I live in Shenzhen now."], "remembered": [], "expect": [["city", "Shenzhen", "now"]], "forbid": ["ended"]}
+{"lines": ["I want to get 6.5 in IELTS this year."], "remembered": [], "expect": [["goal", "IELTS", "now"]], "forbid": []}
+{"lines": ["Maybe I will learn to play the guitar one day."], "remembered": [], "expect": [], "forbid": ["hobby"]}
+{"lines": ["My boss is very busy and he never sleeps."], "remembered": [["job", "sales"]], "expect": [], "forbid": ["ended", "family"]}
+{"lines": ["I have a headache and my blood pressure is high."], "remembered": [], "expect": [], "forbid": ["hobby", "event", "goal", "job", "city", "family"]}
+{"lines": ["Yes.", "I think so.", "What do you mean?"], "remembered": [], "expect": [], "forbid": ["job", "city", "family", "hobby", "goal", "event"]}
+{"lines": ["I usually go running in the morning before work."], "remembered": [], "expect": [["hobby", "run", "now"]], "forbid": ["ended"]}
+{"lines": ["We moved to Hangzhou last year, so I don't live in Shanghai anymore."], "remembered": [["city", "Shanghai"]], "expect": [["city", "Hangzhou", "now"]], "forbid": []}
+{"lines": ["I goes to the gym every weekend with my brother."], "remembered": [], "expect": [["family", "brother", "now"]], "forbid": ["ended"]}
+{"lines": ["My friend Tom is a teacher in Beijing."], "remembered": [], "expect": [], "forbid": ["job", "city"]}
+{"lines": ["Hi, I'm fine thanks.", "I work as a nurse in a big hospital.", "Yes, it's very tiring. I work at night a lot.", "At weekends I like hiking with my husband.", "We went to Huangshan last month, it was beautiful.", "Next month I have an English exam for work."], "remembered": [], "expect": [["job", "nurse", "now"], ["hobby", "hik", "now"], ["event", "exam", "now"]], "forbid": ["ended", "city"]}
+{"lines": ["Not bad.", "I moved to Guangzhou in October for a new job.", "I'm a data analyst now, before I was a teacher.", "I miss my students a bit.", "I want to pass IELTS so I can study in Canada."], "remembered": [["job", "teacher"], ["city", "Wuhan"]], "expect": [["city", "Guangzhou", "now"], ["job", "data analyst", "now"], ["goal", "IELTS", "now"]], "forbid": []}
+{"lines": ["My friend enjoys to cook on weekends."], "remembered": [], "expect": [], "forbid": ["hobby"]}
+{"lines": ["My wife really loves running in the morning."], "remembered": [], "expect": [["family", "wife", "now"]], "forbid": ["hobby"]}
+{"lines": ["My son is a student in Shenzhen.", "He play football every day."], "remembered": [], "expect": [["family", "son", "now"]], "forbid": ["job", "city", "hobby"]}
+{"lines": ["I am good. Yesterday, I go to the park with my friends.", "He don't like spicy food, so we ordered noodles.", "My friend enjoys to cook on weekends.", "I have two brother."], "remembered": [], "expect": [["family", "brother", "now"]], "forbid": ["hobby"]}

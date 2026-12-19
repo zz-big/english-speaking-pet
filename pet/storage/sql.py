@@ -48,6 +48,13 @@ CREATE TABLE IF NOT EXISTS paragraph (
 CREATE TABLE IF NOT EXISTS article_term (
   article_id INTEGER NOT NULL, term TEXT NOT NULL, translation TEXT NOT NULL, n INTEGER NOT NULL,
   PRIMARY KEY (article_id, term)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS correction_tag (correction_id INTEGER PRIMARY KEY, kind TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS observation (  -- append only: what the learner said about themselves, as the model read it
+  id INTEGER PRIMARY KEY, at TEXT NOT NULL, turn_id INTEGER, slot TEXT NOT NULL, value TEXT NOT NULL,
+  status TEXT NOT NULL, date TEXT NOT NULL DEFAULT '', quote TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS memory_decision (  -- append only: the learner's answers and what they had forgotten
+  id INTEGER PRIMARY KEY, at TEXT NOT NULL, kind TEXT NOT NULL, observation_id INTEGER,
+  slot TEXT NOT NULL DEFAULT '', value TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS model_call (  -- no text: what was said is in turn, correction and paragraph
   id INTEGER PRIMARY KEY, at TEXT NOT NULL, task TEXT NOT NULL, model TEXT NOT NULL,
   outcome TEXT NOT NULL, attempts INTEGER NOT NULL, ms INTEGER NOT NULL, first_ms INTEGER,
@@ -259,6 +266,22 @@ INSERT INTO model_call (at, task, model, outcome, attempts, ms, first_ms, sent, 
 VALUES (:at, :task, :model, :outcome, :attempts, :ms, :first_ms, :sent, :received)
 """
 MODEL_CALLS = "SELECT task, outcome, ms FROM model_call ORDER BY task, ms"
+ADD_CORRECTION_TAG = "INSERT INTO correction_tag (correction_id, kind) VALUES (?, ?)"
+ERROR_KINDS = """
+SELECT t.kind, COUNT(*) AS n, MAX(c.at) AS last_at
+  FROM correction c JOIN correction_tag t ON t.correction_id = c.id
+ WHERE c.at >= ? AND c.vote != 'misheard'
+ GROUP BY t.kind ORDER BY n DESC, last_at DESC
+"""
+ADD_OBSERVATION = """
+INSERT INTO observation (at, turn_id, slot, value, status, date, quote)
+VALUES (:at, :turn_id, :slot, :value, :status, :date, :quote)
+"""
+OBSERVATIONS = "SELECT id, at, slot, value, status, date, quote, turn_id FROM observation ORDER BY id"
+ADD_DECISION = """
+INSERT INTO memory_decision (at, kind, observation_id, slot, value) VALUES (?, ?, ?, ?, ?)
+"""
+DECISIONS = "SELECT kind, observation_id, slot, value FROM memory_decision ORDER BY id"
 
 ARTICLE_FIELDS = """
 SELECT a.id, a.title, a.lang, a.created_at, a.read_at, a.view,

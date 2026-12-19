@@ -159,7 +159,7 @@ def chat_models():
         if "has_error" in required:
             return {"has_error": "goes" in user, "corrected": user.replace("goes", "go")}
         if "reason_zh" in required:
-            return {"reason_zh": "主语和动词要一致。", "translation_zh": "我回家。"}
+            return {"reason_zh": "主语和动词要一致。", "translation_zh": "我回家。", "kind": "agreement"}
         if "reply_en" in required:
             return {"reply_en": "I went to the park.", "reply_zh": "我去了公园。"}
         if "verdict" in required:  # a translation: a slip, a wrong meaning, or fine as said
@@ -169,6 +169,8 @@ def chat_models():
                     return {"problem_zh": "", "verdict": "minor", "better": said.replace(slip, fixed)}
             wrong = any(w in said for w in ("cat", "猫", "it again", "Sorry"))
             return {"problem_zh": "", "verdict": "wrong" if wrong else "right", "better": said}
+        if "facts" in required:
+            return {"facts": []}
         return {"zh": "你今天过得怎么样？"}
     return types.SimpleNamespace(ensure=lambda: None, ask=ask,
                                  chat=lambda messages, max_tokens=90: iter(["Hi! ", "How was your day?"]))
@@ -257,9 +259,9 @@ api = "transcriptions"
         used = []
         chosen = ModelChoice(config, records.settings, types.SimpleNamespace(use=lambda **kw: used.append(sorted(kw))))
         keys = Keys(["6",
-                     "7", "2", "enter",  # the 9B file is not there: nothing changes
-                     "7", "3", "enter",  # a cloud service: where the text goes is said
-                     "8", "1",  # back to built-in speech recognition
+                     "8", "2", "enter",  # the 9B file is not there: nothing changes
+                     "8", "3", "enter",  # a cloud service: where the text goes is said
+                     "9", "1",  # back to built-in speech recognition
                      "enter", "q"])
         self.check("models", lambda: menu.run(Sessions(records, None, chosen), None, SayVoice(mute=True)), keys)
         self.assertEqual(used, [["llm"], ["asr"]])
@@ -350,6 +352,34 @@ api = "transcriptions"
         ear = types.SimpleNamespace(listen=lambda: next(said), asr_ms=5, released_at=0.0)
         self.check("chat-targets", lambda: Chat(Sessions(records, chat_models()), ear, SayVoice(mute=True)).run(),
                    Keys(["enter", "enter", "q"]))
+
+    def test_memory(self):
+        """What the learner says about themselves: learned after a chat, a change asked about, then a mistake
+        counted, shown and forgotten in settings."""
+        records, _ = self.records()
+        records.settings.save(deck="daily", correct="off", chat_level="beginner")
+        models = chat_models()
+        working = models.ask
+
+        def fact(slot, value, quote, date=""):
+            return {"slot": slot, "value": value, "status": "now", "date": date, "quote": quote}
+
+        def ask(system, user, schema, max_tokens=200):
+            if "facts" not in schema["required"]:
+                return working(system, user, schema, max_tokens)
+            if "nurse" not in user:
+                return {"facts": [fact("job", "sales", "I work in sales"), fact("hobby", "cooking", "I like cooking")]}
+            return {"facts": [fact("job", "nurse", "I am a nurse now"),
+                              fact("event", "English exam", "exam is next week", "2026-12-26")]}
+        models.ask = ask
+        said = iter(["I work in sales.", "I like cooking.", "I am a nurse now.", "My exam is next week."])
+        ear = types.SimpleNamespace(listen=lambda: next(said), asr_ms=5, released_at=0.0)
+        records.talk.log_correction("I goes home.", "I go home.", "useful", "agreement")
+        keys = Keys(["4", "enter", "enter", "q", "enter",  # first chat: two facts learned
+                     "4", "enter", "enter", "q", "y", "enter",  # second: a new job, once the learner says so
+                     "6", "7", "3", "y",  # settings, memory: forget cooking
+                     "esc", "esc", "q"])
+        self.check("memory", lambda: menu.run(Sessions(records, models), ear, SayVoice(mute=True)), keys)
 
     def test_articles(self):
         """Pasted, translated paragraph by paragraph until one fails, read in each view and page by page, picked up

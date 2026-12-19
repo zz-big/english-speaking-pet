@@ -3,6 +3,7 @@ from ..core.ports import Records
 from . import stats, today
 from .articles import Reading
 from .chat import Chatting
+from .memory import Remembering
 from .settings import Setting
 from .study import Studying
 from .test import Testing
@@ -31,6 +32,9 @@ class Sessions:
 
     def reading(self):
         return Reading(self._records, self._models, self._model())
+
+    def remembering(self):
+        return Remembering(self._records)
 
     def setting(self):
         return Setting(self._records, self._chosen)

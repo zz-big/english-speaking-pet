@@ -2,7 +2,7 @@ from . import screens, ui
 from ..core.ports import ModelError
 from ..sessions.factory import Sessions
 from ..texts import Chat as T
-from ..texts import Common, Summary
+from ..texts import Common, Memory, Summary
 
 
 class Chat:
@@ -117,6 +117,17 @@ class Chat:
         ui.show(T.undone.format(text=text), last)
 
     def summary(self):
+        self.corrections()
+        self.remembered()
+
+    def remembered(self):
+        if not (r := self.session.remembered()):
+            return
+        if r.learned:
+            ui.show("", screens.learned(r.learned))
+        confirm(self.session.confirm, r.asks)
+
+    def corrections(self):
         s = self.session
         if not (r := s.review()):
             return
@@ -138,6 +149,17 @@ class Chat:
 
 
 VOTES = {"enter": "useful", "k": "misheard", "n": "unneeded"}
+
+
+def confirm(answer, asks):
+    """y or n for each change; Esc leaves the rest for later."""
+    for p in asks:
+        while (k := ui.key(screens.memory_ask(p) + " " + ui.keys(y=Memory.yes, n=Memory.no, esc=Memory.skip))) \
+                not in ("y", "n", "esc"):
+            pass
+        if k == "esc":
+            return
+        answer(p, k == "y")
 
 
 def ask_vote():

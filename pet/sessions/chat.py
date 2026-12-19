@@ -5,11 +5,12 @@ from collections.abc import Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 
-from ..core import context
+from ..core import context, profile
 from ..core.ports import ModelError, Records
-from ..core.rules import CHAT_LEVELS
+from ..core.rules import CHAT_LEVELS, learning_day, now
 from ..core.text import contains, words
 from ..agent import chat as talk
+from ..agent import memory
 from ..agent.correct import check, explain
 
 STOP = {"quit", "please quit", "stop", "please stop", "exit", "bye", "goodbye", "bye bye"}
@@ -31,6 +32,13 @@ class Correction:
     better: str
     reason: str | None = None
     zh: str = ""
+    kind: str = ""
+
+
+@dataclass(frozen=True)
+class Remembered:
+    learned: list
+    asks: list
 
 
 @dataclass
@@ -55,7 +63,10 @@ class Chatting:
         self.timing, self.level = settings.correct, settings.chat_level
         self.targets = records.progress.recent_phrases()
         self.used = set()
-        self.system = talk.persona(CHAT_LEVELS[self.level].talk, [t.en for t in self.targets])
+        facts, _ = profile.merge(records.profile.observations(), records.profile.decisions())
+        known = context.card(profile.current(facts, learning_day()))
+        self.system = talk.persona(CHAT_LEVELS[self.level].talk, [t.en for t in self.targets], known)
+        self.remembering = None
         self.messages = []
         # The oldest lines go into notes the model keeps, written in the background; messages[:folded] are in them.
         self.notes, self.folded, self.folding = "", 0, None
@@ -222,6 +233,32 @@ class Chatting:
         if self.pending:
             self.pending.cancel()  # the talk is over: the checks for the summary go first
         self.start_check()
+        if self.said and self.remembering is None:
+            self.remembering = self.pool.submit(self.remember, [(t.text, t.turn_id) for t in self.said])
+
+    def remember(self, said):
+        """What the learner said about themselves goes into the log; what it changes waits for their answer."""
+        log = self.records.profile
+        before = log.observations()
+        facts, _ = profile.merge(before, log.decisions())
+        found = memory.extract(self.models, learning_day().isoformat(), [(f.slot, f.value) for f in facts],
+                               [text for text, _ in said])
+        at = now().isoformat()
+        log.observe([profile.Observation(0, at, slot, value, status, date, said[line][0], said[line][1])
+                     for slot, value, status, date, line in found])
+        seen = max((o.id for o in before), default=0)
+        facts, waiting = profile.merge(log.observations(), log.decisions())
+        return Remembered([f for f in facts if f.observation_id > seen], waiting)
+
+    def remembered(self) -> "Remembered | None":
+        self.end()
+        try:
+            return self.remembering.result() if self.remembering else None
+        except ModelError:
+            return None
+
+    def confirm(self, proposal: profile.Proposal, yes):
+        self.records.profile.decide(profile.Decision("yes" if yes else "no", proposal.observation.id))
 
     def corrections(self):
         if self.timing == "off":
@@ -239,14 +276,14 @@ class Chatting:
     def explained(self, found):
         for heard, better in found:
             try:
-                reason, zh = explain(self.models, heard, better)
+                reason, zh, kind = explain(self.models, heard, better)
             except ModelError:
                 yield Correction(heard, better)
                 continue
-            yield Correction(heard, better, reason, zh)
+            yield Correction(heard, better, reason, zh, kind)
 
     def vote(self, c: Correction, vote):
-        self.records.talk.log_correction(c.heard, c.better, vote)
+        self.records.talk.log_correction(c.heard, c.better, vote, c.kind)
         if vote == "useful":
             return self.records.library.add_item(c.better, c.zh, "chat", changed(c.heard, c.better), c.reason or "")
         return None

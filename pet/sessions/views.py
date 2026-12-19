@@ -24,6 +24,7 @@ class SettingsView:
     speed: str
     timing: str
     silent: bool
+    remembered: int = 0
     models: tuple[str, str] | None = None  # "": built in
 
 

@@ -25,6 +25,12 @@ TRANSLATE_SCHEMA = {"type": "object", "additionalProperties": False, "required":
                     "properties": {"zh": {"type": "string"}}}
 EASIER = """Rewrite this for a beginner who did not understand it: {}
 Keep the same meaning and the same question. Use at most 6 very common words per sentence. Output only the new text."""
+KNOWN = """
+What you remember about the learner from earlier chats. Bring up one of them only when it fits the talk, as a friend
+would; never list them, never ask what you already know.
+- {}"""
+KNOWN_AS = {"job": "works as: {value}", "city": "lives in: {value}", "family": "family: {value}",
+            "hobby": "likes: {value}", "goal": "working towards: {value}", "event": "event: {value}{date}"}
 NOTES = """You keep short notes on a voice chat between a friend (assistant) and an adult learner of English (user),
 so the chat can go on once its old lines are dropped. You get the notes so far and the next lines.
 notes: the updated notes, at most 60 words, plain English, about the learner in the third person: what was talked about,
@@ -37,8 +43,11 @@ SORRY = "Sorry, could you say that again?"
 OPENING = "(Start: greet me briefly and ask one easy question.)"
 
 
-def persona(level, phrases):
+def persona(level, phrases, known=()):
     system = SYSTEM.format(level=level)
+    if known:
+        system += KNOWN.format("\n- ".join(KNOWN_AS[f.slot].format(value=f.value, date=f" on {f.date}" if f.date else "")
+                                           for f in known))
     if phrases:
         system += PHRASES.format("\n- ".join(phrases))
     return system

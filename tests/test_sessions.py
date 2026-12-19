@@ -19,8 +19,9 @@ from pet.sessions.rounds import Round
 from test_core import Book
 
 
-def models(reply=("Hi! ", "How was your day?"), fail=()):
-    """Models that answer every kind of request; kinds named in `fail` raise ModelError instead."""
+def models(reply=("Hi! ", "How was your day?"), fail=(), facts=(), sent=None):
+    """Models that answer every kind of request; kinds named in `fail` raise ModelError instead. `facts` are what
+    extraction finds, as (slot, value, status, quote); `sent` collects the system prompts of replies."""
     def ask(system, user, schema, max_tokens=200):
         required = set(schema["required"])
         for kind in fail:
@@ -29,12 +30,16 @@ def models(reply=("Hi! ", "How was your day?"), fail=()):
         if "has_error" in required:
             return {"has_error": "goes" in user, "corrected": user.replace("goes", "go")}
         if "reason_zh" in required:
-            return {"reason_zh": "主语和动词要一致。", "translation_zh": "我回家。"}
+            return {"reason_zh": "主语和动词要一致。", "translation_zh": "我回家。", "kind": "agreement"}
         if "verdict" in required:
             return {"problem_zh": "", "verdict": "wrong", "better": ""}
+        if "facts" in required:
+            return {"facts": [{"slot": s, "value": v, "status": st, "date": "", "quote": q} for s, v, st, q in facts]}
         return {"zh": f"<{user}>"}
 
     def chat(messages, max_tokens=90):
+        if sent is not None:
+            sent.append(messages[0]["content"])
         if "chat" in fail:
             raise ModelError("down")
         return iter(reply)
@@ -141,6 +146,50 @@ class Chatting(SessionCase):
         self.assertIn("The learner works in sales.", sent[-1][0]["content"])
         self.assertEqual(self.q("SELECT outcome FROM model_call WHERE task = 'summarize' ORDER BY id")[:2],
                          [("ok",), ("invalid",)])  # and the failed fold is tried again on the next turn
+
+    def talk(self, lines, **kw):
+        s = self.chat(**kw)
+        list(s.open())
+        for line in lines:
+            list(s.turn(line, voice=False))
+        return s, s.remembered()
+
+    def test_what_the_learner_says_about_themselves_is_remembered(self):
+        _, r = self.talk(["I work in sales.", "I like cooking."], facts=[
+            ("job", "sales", "now", "I work in sales"), ("hobby", "cooking", "now", "i LIKE cooking"),
+            ("city", "Paris", "now", "I live in Paris")])  # never said: dropped
+        self.assertEqual([(f.slot, f.value) for f in r.learned], [("job", "sales"), ("hobby", "cooking")])
+        self.assertEqual(r.asks, [])
+        self.assertEqual(self.q("SELECT o.slot, t.heard FROM observation o JOIN turn t ON t.id = o.turn_id"),
+                         [("job", "I work in sales."), ("hobby", "I like cooking.")])
+
+        s, r = self.talk(["Now I am a product manager."], facts=[("job", "product manager", "now", "product manager")])
+        self.assertEqual(r.learned, [])  # a change to what is known waits for the learner
+        ask, = r.asks
+        self.assertEqual((ask.fact.value, ask.observation.value), ("sales", "product manager"))
+        s.confirm(ask, yes=True)
+
+        sent = []
+        _, r = self.talk(["Fine."], sent=sent)
+        self.assertIn("works as: product manager", sent[0])
+        self.assertIn("likes: cooking", sent[0])
+        page = Sessions(self.records).remembering()
+        self.assertEqual([f.value for f in page.facts()], ["product manager", "cooking"])
+        page.forget(page.facts()[1])
+        self.talk(["I like cooking."], facts=[("hobby", "cooking", "now", "I like cooking")])
+        self.assertEqual([f.value for f in page.facts()], ["product manager"])  # forgotten for good
+
+    def test_nothing_is_remembered_when_the_model_fails(self):
+        _, r = self.talk(["I work in sales."], fail=("facts",))
+        self.assertIsNone(r)
+        self.assertEqual(self.q("SELECT COUNT(*) FROM observation"), [(0,)])
+
+    def test_correction_kinds_count_unless_misheard(self):
+        self.records.settings.save(correct="end")
+        s, _ = self.talk(["I goes home.", "He goes out."])
+        for c, vote in zip(s.review().corrections, ("useful", "misheard"), strict=True):
+            s.vote(c, vote)
+        self.assertEqual(Sessions(self.records).remembering().mistakes(), [("agreement", 1)])
 
     def test_review_without_explanations_or_corrections(self):
         self.records.settings.save(correct="end")
@@ -320,7 +369,7 @@ class Runtime(SessionCase):
         list(s.review().corrections)
         self.assertEqual([c[0] for c in self.calls()].count("check"), 2)
         self.assertEqual({c[0] for c in self.calls()}, {"open", "translate_line", "reply", "easier", "check",
-                                                         "explain"})
+                                                         "explain", "extract"})
         stats = {c.task: c for c in self.records.stats.tech().calls}
         self.assertEqual((stats["check"].n, stats["check"].failed), (2, 0))
 

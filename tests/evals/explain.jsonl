@@ -1,6 +1,10 @@
-{"original": "I goes home.", "corrected": "I go home."}
-{"original": "Yesterday I go to the park.", "corrected": "Yesterday I went to the park."}
-{"original": "She has two brother.", "corrected": "She has two brothers."}
-{"original": "I am agree with you.", "corrected": "I agree with you."}
-{"original": "He can sings.", "corrected": "He can sing."}
-{"original": "We discussed about it.", "corrected": "We discussed it."}
+{"original": "I goes home.", "corrected": "I go home.", "kinds": ["agreement"]}
+{"original": "Yesterday I go to the park.", "corrected": "Yesterday I went to the park.", "kinds": ["tense"]}
+{"original": "She has two brother.", "corrected": "She has two brothers.", "kinds": ["plural"]}
+{"original": "I am agree with you.", "corrected": "I agree with you.", "kinds": ["verb_form", "word_choice", "other"]}
+{"original": "He can sings.", "corrected": "He can sing.", "kinds": ["verb_form", "agreement"]}
+{"original": "We discussed about it.", "corrected": "We discussed it.", "kinds": ["preposition", "word_choice"]}
+{"original": "I want to buy a apple.", "corrected": "I want to buy an apple.", "kinds": ["article"]}
+{"original": "I am good in math.", "corrected": "I am good at math.", "kinds": ["preposition"]}
+{"original": "I very like it.", "corrected": "I like it very much.", "kinds": ["word_order"]}
+{"original": "I enjoy to swim.", "corrected": "I enjoy swimming.", "kinds": ["verb_form"]}

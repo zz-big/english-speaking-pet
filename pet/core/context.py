@@ -9,6 +9,7 @@ PER_MESSAGE = 4  # the chat template's own tokens around each message
 CHAT_WINDOW = 1200
 KEEP_LINES = 6
 GLOSSARY = 300
+LEARNER_CARD = 300
 
 
 def tokens(text):
@@ -37,6 +38,17 @@ def fit(messages, window=CHAT_WINDOW):
     while i > 0 and tokens_of(messages[i - 1:]) <= window:
         i -= 1
     return messages[max(i, 0):]
+
+
+def card(facts, budget=LEARNER_CARD):
+    """The facts already in order of importance, as many as the budget holds."""
+    chosen, used = [], 0
+    for f in facts:
+        used += tokens(f.value) + 6
+        if used > budget:
+            break
+        chosen.append(f)
+    return chosen
 
 
 def glossary_for(source, terms, budget=GLOSSARY):

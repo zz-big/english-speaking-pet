@@ -53,11 +53,12 @@
 | 模块 | 职责 |
 |---|---|
 | `model.py` | 各层之间传递的不可变值：`Item`、`Memory`、`Settings`、`Deck`、`Phrase`、统计行、文章的 `Article`、`Paragraph` 等。`sqlite3.Row` 和松散的 dict 不会传出存储层 |
-| `ports.py` | 接口和语音格式（`SAMPLE_RATE`）：`Recognizer`、`ChatModel`、`StructuredModel`（合起来是 `Models`）、`Voice`、`Microphone`、`Scheduler`，以及学习者数据 `Records`，分七部分：`library`、`progress`、`settings`、`talk`、`stats`、`articles`、`calls`（模型调用记录）；模型的回答格式不对时抛出 `MalformedAnswer`（`ModelError` 的一种） |
-| `rules.py` | 学习规则：练习步骤（`PATHS`）、能力、评分、学习日、`CHAT_LEVELS` |
+| `ports.py` | 接口和语音格式（`SAMPLE_RATE`）：`Recognizer`、`ChatModel`、`StructuredModel`（合起来是 `Models`）、`Voice`、`Microphone`、`Scheduler`，以及学习者数据 `Records`，分八部分：`library`、`progress`、`settings`、`talk`、`stats`、`articles`、`calls`（模型调用记录）、`profile`（关于学习者的观察和决定，只追加）；模型的回答格式不对时抛出 `MalformedAnswer`（`ModelError` 的一种） |
+| `rules.py` | 学习规则：练习步骤（`PATHS`）、能力、评分、学习日、`CHAT_LEVELS`、记忆槽位（`SLOTS`）和错误类型（`ERROR_KINDS`） |
+| `profile.py` | 关于学习者的事：`merge(观察, 决定)` 得出当前事实和要确认的改动，`current()` 选出今天还用得上的 |
 | `memory.py` | 基于 `Scheduler` 的评分规则：每项能力每个学习日只评一次，复习顺序 |
 | `agenda.py` | 今天要做什么：到期的复习和按设置来的新内容 |
-| `context.py` | 上下文预算：按字符估算 token，聊天什么时候把旧句子压成提要、提要没写好时发哪几句，文章一段该带哪些术语 |
+| `context.py` | 上下文预算：按字符估算 token，聊天什么时候把旧句子压成提要、提要没写好时发哪几句，文章一段该带哪些术语，学习者卡放几条 |
 | `text.py` | 文本规范化和匹配，用于比对口头回答；粘贴文本的分段、标题和语言判断（`split_article`） |
 
 ### 存储（`pet/storage/`）
@@ -92,8 +93,9 @@
 |---|---|
 | `runtime.py` | `Runner`：`ask(task, …)`、`chat(task, …)`，重试和记录；流式调用在读完、出错或被中途放弃时记录 |
 | `judge.py` | 把回答和参考答案比对判分（说出来、翻译） |
-| `correct.py` | 聊天的语法检查和解释 |
-| `chat.py` | 聊天对象的人设和目标短语、开场、简化重说、提示、单句翻译、前情提要（`notes`）、把流式回复切成句子 |
+| `correct.py` | 聊天的语法检查和解释（附错误类型） |
+| `memory.py` | `extract`：从学习者的话里找出关于自己的事，原话对不上聊天记录的丢掉 |
+| `chat.py` | 聊天对象的人设（含学习者卡）和目标短语、开场、简化重说、提示、单句翻译、前情提要（`notes`）、把流式回复切成句子 |
 | `render.py` | 文章一段的翻译：前一段原文和译文作为前一轮对话附上，这一段用到的术语写进系统提示，流式返回；`terms` 从译好的一段里提取术语，只留两边文本里都有的 |
 
 ### 会话（`pet/sessions/`）
@@ -107,7 +109,8 @@
 | `rounds.py` | `Round` / `Cards`：一轮里的排队，`next()` 给下一个内容和进度，`record(item, outcome, seconds)` 记录作答、决定是否重出、推进步骤；`confusions()` 给出混淆词，`heard()` 记录口头回答，`settle(judged, objection)` 在学习者提出异议（听错了 / 我这样说也行）后给出结果并标记听错 |
 | `exercises/` | 每种练习一个模块，`@register` 注册，只有逻辑；每轮用 `bind()` 拿到学习记录和模型：`flash` 的评分、`choose` 的选项和混淆记录、`order` / `fill` 的逐键输入状态（`Typing`）、`say` 的判分结果（`Said`）和争议处理 |
 | `translate.py` | `Translating`：本轮题目、`judge(question, said)`、`heard()`、`record(question, verdict, said, objection, seconds)`（异议和听错标记在这里处理），统计做了几句、对了几句 |
-| `chat.py` | `Chatting`：`open()` 开场、`turn(text, voice)` 一轮对话，都以事件（`Event`：中文、用上目标词、开始回复、一句回复、回复完、失败、当场纠错）按显示顺序交给界面；后台中文翻译、语法检查和把旧句子压成前情提要、`hint()`、`undo()`；`review()` 结束对话并逐条给出解释好的纠错（`Correction`），`vote(correction, vote)` 记下评价 |
+| `chat.py` | `Chatting`：`open()` 开场、`turn(text, voice)` 一轮对话，都以事件（`Event`：中文、用上目标词、开始回复、一句回复、回复完、失败、当场纠错）按显示顺序交给界面；后台中文翻译、语法检查和把旧句子压成前情提要、`hint()`、`undo()`；`review()` 结束对话并逐条给出解释好的纠错（`Correction`，带错误类型），`vote(correction, vote)` 记下评价；结束时在后台提取关于学习者的事，`remembered()` 给出新记住的和要确认的改动，`confirm(proposal, yes)` 记下回答 |
+| `memory.py` | `Remembering`：「它记得关于你的事」页面的事实 `facts()`、待确认 `waiting()`、`confirm()`、`forget()`、最近 30 天常犯的错 `mistakes()` |
 | `stats.py` | 统计页数据 `summary()`、单个内容 `detail()`、遗忘曲线 `curve()`、技术数据 `tech()` |
 | `settings.py` | `Setting`：设置页数据 `view()`、各项选项、保存、语速、按目标列词书；`ModelChoice`：配置里有哪些模型、当前用哪个、缺哪些文件、数据会不会发到别处（`Leaving`）、切换（`Switched`） |
 | `today.py` | 主菜单 / 首页数据 `today()`、默认是否静音、是否第一次运行 |
@@ -177,6 +180,9 @@ paragraph(article_id, n, source, target, model)       -- target NULL: not transl
 article_term(article_id, term, translation, n)        -- n: the paragraph it was found in; first translation wins
 model_call(id, at, task, model, outcome, attempts, ms, first_ms, sent, received)
     -- one row per model call; no text, sent/received are characters
+correction_tag(correction_id, kind)                   -- kind: rules.ERROR_KINDS
+observation(id, at, turn_id, slot, value, status, date, quote)   -- append only; status: now | ended
+memory_decision(id, at, kind, observation_id, slot, value)       -- append only; kind: yes | no | forget
 ```
 
 文章的原文永远保留，重译只覆盖 `target`，并清掉来自旧译文的 `article_term`。软件只在聊天纠错时新建 `my_entry`（`origin = 'chat'`）；已有的 `origin = 'mine'` 条目照常学习和复习。

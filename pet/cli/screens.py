@@ -1,7 +1,7 @@
 import datetime as dt
 import re
 
-from ..texts import (Articles, Chat, Common, Detail, Done, Drill, Errors, Exercises, Input, Menu, Review,
+from ..texts import (Articles, Chat, Common, Detail, Done, Drill, Errors, Exercises, Input, Memory, Menu, Review,
                     Settings, Stats, Summary, Tech, Translate)
 from .ui import blue, bold, dim, focus, green, keys, red, typed
 from .view import Screen, column, width
@@ -86,7 +86,8 @@ def settings(v: SettingsView):
             (Settings.chat_level, Settings.chat_levels[v.chat_level]),
             (Settings.speed, Settings.speeds[v.speed]),
             (Settings.correct, Settings.timings[v.timing]),
-            (Settings.voice, Settings.voice_states[v.silent])]
+            (Settings.voice, Settings.voice_states[v.silent]),
+            (Settings.memory, Memory.row.format(n=v.remembered))]
     if v.models:
         rows += [(Settings.llm, model_label("llm", v.models[0])), (Settings.asr, model_label("asr", v.models[1]))]
     return Screen(Settings.title, (*(column(f"{n}  {label}", value, LABELS + 3)
@@ -447,6 +448,42 @@ def article_page(a: Article, page, at, total, can_translate):
                                                                "d": Articles.delete}
     return Screen(clip(a.title, TITLE_WIDTH * 2), (f"{under}   {views}", "", *(line for _, line in page), "",
                                                    keys(**more)), labels, (at + 1, total))
+
+
+def fact_line(f):
+    return Memory.fact.format(slot=Memory.slots[f.slot], value=f.value,
+                              date=Memory.on.format(date=f.date) if f.date else "")
+
+
+def learned(facts):
+    return Memory.learned.format(list=Memory.joiner.join(fact_line(f) for f in facts))
+
+
+def memory_ask(p):
+    if p.observation.status == "ended":
+        return Memory.end_ask.format(old=p.fact.value)
+    return Memory.replace_ask.format(slot=Memory.slots[p.fact.slot], new=p.observation.value, old=p.fact.value)
+
+
+def memory_page(facts, waiting, mistakes):
+    if not facts and not waiting:
+        lines = [Memory.none]
+    else:
+        lines = [column(f"{n}  {fact_line(f)}", dim(Memory.since.format(since=f.since[:10], times=f.times)), 40)
+                 for n, f in enumerate(facts, 1)]
+        if waiting:
+            lines += ["", Memory.waiting, *(f"  {memory_ask(p)}" for p in waiting)]
+    if mistakes:
+        lines += ["", Memory.mistakes.format(list=Memory.list_joiner.join(
+            Memory.mistake.format(kind=Memory.kinds[k], n=n) for k, n in mistakes))]
+    lines += ["", dim(Memory.how)]
+    labels = {**({f"1-{len(facts)}": Memory.forget} if facts else {}), **({"c": Memory.confirm} if waiting else {}),
+              "esc": Common.back}
+    return Screen(Memory.title, (*lines, "", keys(**labels)))
+
+
+def forget_ask(f):
+    return Memory.forget_ask.format(value=f.value)
 
 
 def delete_ask(title):

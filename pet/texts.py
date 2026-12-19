@@ -70,6 +70,7 @@ class Settings:
     builtin_llm = "内置 Qwen3.5 4B"
     builtin_asr = "内置 Qwen3-ASR 1.7B"
     voice = "出声练习"
+    memory = "它记得的事"
     voice_ask = "平时练习时方便出声吗"
     voices = {False: "方便，练习时开口说", True: "不方便，默认不出声"}
     voice_states = {False: "开", True: "关"}
@@ -193,6 +194,33 @@ class Chat:
     targets = "这次试着用上："
     target = "· {en}"
     target_used = "✓ 用上了：{en}"
+
+
+class Memory:
+    title = "它记得关于你的事"
+    row = "记得 {n} 件"
+    slots = {"job": "工作", "city": "住在", "family": "家人", "hobby": "喜欢", "goal": "目标", "event": "事件"}
+    kinds = {"tense": "时态", "agreement": "主谓一致", "plural": "单复数", "article": "冠词", "verb_form": "动词形式",
+             "preposition": "介词", "word_choice": "用词", "word_order": "语序", "other": "其他"}
+    fact = "{slot}：{value}{date}"
+    on = "（{date}）"
+    since = "第一次提到 {since}，共 {times} 次"
+    none = "还没有。聊天时说到自己的工作、住在哪、家人、爱好、目标和近期的事，它会记下来。"
+    how = "只记你自己说过的话，录音不保存。删掉的事以后再提到也不会记。"
+    waiting = "等你确认"
+    mistakes = "最近 30 天常犯的错：{list}"
+    mistake = "{kind} {n} 次"
+    forget = "忘掉"
+    confirm = "确认改动"
+    forget_ask = "忘掉「{value}」？以后再提到也不会记。"
+    learned = "我记住了：{list}"
+    joiner = "；"
+    list_joiner = "，"
+    replace_ask = "{slot}现在是「{new}」，不再是「{old}」了吗？"
+    end_ask = "「{old}」已经不是这样了吗？"
+    yes = "是"
+    no = "不是"
+    skip = "以后再说"
 
 
 class Summary:

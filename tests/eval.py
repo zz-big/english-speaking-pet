@@ -11,12 +11,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from pet.agent import chat as talk  # noqa: E402
-from pet.agent import render  # noqa: E402
+from pet.agent import memory, render  # noqa: E402
 from pet.agent.correct import check, explain  # noqa: E402
 from pet.agent.judge import judge  # noqa: E402
 from pet.agent.runtime import Runner  # noqa: E402
 from pet.config import Config  # noqa: E402
 from pet.core.model import Term  # noqa: E402
+from pet.core.profile import Fact  # noqa: E402
 from pet.core.ports import ModelError  # noqa: E402
 from pet.core.rules import CHAT_LEVELS  # noqa: E402
 from pet.llm.models import ServerModels  # noqa: E402
@@ -46,9 +47,9 @@ def checked(run, case):
 
 
 def explained(run, case):
-    reason, zh = explain(run, case["original"], case["corrected"])
-    ok = bool(CHINESE.search(reason)) and len(reason) <= 30 and bool(CHINESE.search(zh))
-    return ok, f"{reason} / {zh}"
+    reason, zh, kind = explain(run, case["original"], case["corrected"])
+    ok = bool(CHINESE.search(reason)) and len(reason) <= 30 and bool(CHINESE.search(zh)) and kind in case["kinds"]
+    return ok, f"{reason} / {zh} / {kind}"
 
 
 def line_in_chinese(run, case):
@@ -81,9 +82,10 @@ def replied(run, case):
     messages = []
     for i, line in enumerate(case["said"]):
         messages.append({"role": "assistant" if i % 2 == 0 else "user", "content": line})
-    system = talk.persona(CHAT_LEVELS[case["level"]].talk, [])
+    known = [Fact(slot, value, "", "", 1, date) for slot, value, date in case.get("known", [])]
+    system = talk.persona(CHAT_LEVELS[case["level"]].talk, [], known)
     text = " ".join(talk.reply(run, "reply", system, messages))
-    problems = spoken(text, 40)
+    problems = spoken(text, 40) + [f for f in case.get("forbid", []) if re.search(f, text.lower())]
     return not problems, f"{case['said'][-1]!r} -> {text} {problems or ''}"
 
 
@@ -127,6 +129,15 @@ def terms_found(run, case):
     return not missing and not extra, f"{found} missing {missing}" + (f" extra {extra}" if extra else "")
 
 
+def extracted(run, case):
+    found = memory.extract(run, "2026-12-19", case["remembered"], case["lines"])
+    problems = [f"missing {e}" for e in case["expect"]
+                if not any(f[0] == e[0] and e[1].lower() in f[1].lower() and f[2] == e[2] for f in found)]
+    problems += [f"forbidden {f[:3]}" for f in found if f[0] in case["forbid"] or ("ended" in case["forbid"]
+                                                                                    and f[2] == "ended")]
+    return not problems, f"{case['lines']} -> {[f[:4] for f in found]} {problems or ''}"
+
+
 # task: (how a case is run, share of cases that must pass)
 TASKS = {
     "judge_to_en": (lambda run, c: judged(run, c, True), 0.85),
@@ -141,6 +152,7 @@ TASKS = {
     "summarize": (summarized, 0.8),
     "render": (rendered, 0.8),
     "terms": (terms_found, 0.8),
+    "extract": (extracted, 0.85),
 }
 
 

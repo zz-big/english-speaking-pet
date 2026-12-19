@@ -2,6 +2,7 @@ import datetime as dt
 from dataclasses import dataclass
 from typing import Iterator, Protocol, runtime_checkable
 
+from .profile import Decision, Observation
 from .model import (Article, CardState, Confusion, Deck, DeckProgress, Example, ExerciseStat, Forgotten, Graded,
                     Item, Memory, ModelCall, Paragraph, Term, Phrase, Sense, Sentence, Settings, Tech)
 
@@ -139,7 +140,7 @@ class TalkLog(Protocol):
 
     def mark_misheard(self, turn_id: int) -> None: ...
 
-    def log_correction(self, heard: str, corrected: str, vote: str) -> None: ...
+    def log_correction(self, heard: str, corrected: str, vote: str, kind: str = "") -> None: ...
 
 
 class Statistics(Protocol):
@@ -191,6 +192,22 @@ class Articles(Protocol):
     def delete(self, article_id: int) -> None: ...
 
 
+class Profile(Protocol):
+    """Both logs only grow; what is known is rebuilt from them by core.profile.merge."""
+
+    def observe(self, observations: list[Observation]) -> None: ...
+
+    def observations(self) -> list[Observation]: ...
+
+    def decide(self, decision: Decision) -> None: ...
+
+    def decisions(self) -> list[Decision]: ...
+
+    def error_kinds(self, since: str) -> list[tuple[str, int]]:
+        """Kinds of the corrections since then, the most frequent first; the ones the learner says were misheard
+        do not count."""
+
+
 class CallLog(Protocol):
     def log_call(self, call: ModelCall) -> None: ...
 
@@ -204,4 +221,5 @@ class Records:
     stats: Statistics
     articles: Articles
     calls: CallLog
+    profile: Profile
     scheduler: Scheduler

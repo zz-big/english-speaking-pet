@@ -1,5 +1,6 @@
 """Spec tables for the app's states and enumerations: change a value and its table together."""
 import ast
+import datetime as dt
 import types
 import unittest
 from pathlib import Path
@@ -8,7 +9,7 @@ from pet.storage.fsrs import GRADES
 from pet.cli import answer as cli_answer
 from pet.cli import chat as cli_chat
 from pet.cli import exercises as cli_exercises
-from pet.core import context, rules
+from pet.core import context, profile, rules
 from pet.core.model import ARTICLE_VIEWS, Article, Settings, Term
 from pet.core.text import language
 from pet.sessions import settings
@@ -221,6 +222,65 @@ class Context(unittest.TestCase):
         self.assertEqual(context.glossary_for("AI and OpenAI", terms, budget=10), [Term("AI", "人工智能")])
 
 
+class Remembering(unittest.TestCase):
+    """What the app knows about the learner, rebuilt from what they said and what they answered."""
+
+    def test_merge(self):
+        def o(i, slot, value, status="now"):
+            return profile.Observation(i, f"2026-12-{i:02}T10:00:00+00:00", slot, value, status)
+        yes, no = (lambda i: profile.Decision("yes", i)), (lambda i: profile.Decision("no", i))
+        table = [  # (observations, decisions): (facts as slot=value×times, waiting as slot: old -> new)
+            (([o(1, "job", "sales"), o(2, "hobby", "cooking")], []), (["job=sales×1", "hobby=cooking×1"], [])),
+            (([o(1, "hobby", "cooking"), o(2, "hobby", "cook")], []), (["hobby=cooking×2"], [])),
+            (([o(1, "hobby", "cooking"), o(2, "hobby", "running")], []), (["hobby=cooking×1", "hobby=running×1"], [])),
+            (([o(1, "job", "sales"), o(2, "job", "product manager")], []),
+             (["job=sales×1"], ["job: sales -> product manager"])),
+            (([o(1, "job", "sales"), o(2, "job", "product manager")], [yes(2)]), (["job=product manager×1"], [])),
+            (([o(1, "job", "sales"), o(2, "job", "product manager")], [no(2)]), (["job=sales×1"], [])),
+            (([o(1, "city", "Shanghai"), o(2, "city", "Hangzhou"), o(3, "city", "Hangzhou")], []),
+             (["city=Shanghai×1"], ["city: Shanghai -> Hangzhou"])),
+            (([o(1, "hobby", "cooking"), o(2, "hobby", "cook", "ended")], []),
+             (["hobby=cooking×1"], ["hobby: cooking -> (ended)"])),
+            (([o(1, "hobby", "cooking"), o(2, "hobby", "cook", "ended")], [yes(2)]), ([], [])),
+            (([o(1, "hobby", "cooking"), o(2, "hobby", "cooking", "ended"), o(3, "hobby", "cooking")], []),
+             (["hobby=cooking×2"], ["hobby: cooking -> (ended)"])),
+            (([o(1, "event", "job interview"), o(2, "event", "interview", "ended")], [yes(2)]), ([], [])),
+            (([o(1, "hobby", "golf", "ended")], []), ([], [])),
+            (([o(1, "hobby", "cooking"), o(2, "hobby", "cooking")],
+              [profile.Decision("forget", None, "hobby", "cook")]), ([], [])),
+        ]
+        for (observations, decisions), (facts, waiting) in table:
+            got, pending = profile.merge(observations, decisions)
+            changes = [f"{p.fact.slot}: {p.fact.value} -> "
+                       + (p.observation.value if p.observation.status == "now" else "(ended)") for p in pending]
+            self.assertEqual(([f"{f.slot}={f.value}×{f.times}" for f in got], changes), (facts, waiting),
+                             observations)
+
+    def test_what_is_brought_up(self):
+        today = dt.date(2026, 12, 19)
+
+        def f(slot, value, last="2026-12-18", date=""):
+            return profile.Fact(slot, value, last + "T10:00:00+00:00", last + "T10:00:00+00:00", 1, date)
+        facts = [f("hobby", "cooking"), f("job", "sales", "2026-09-01"), f("job", "nurse", "2026-08-01"),
+                 f("event", "exam", date="2026-12-18"), f("event", "trip", date="2026-12-17"),
+                 f("event", "wedding", "2026-11-18"), f("event", "move", "2026-11-20"), f("city", "Wuhan")]
+        self.assertEqual([x.value for x in profile.current(facts, today)],
+                         ["exam", "move", "Wuhan", "cooking"])  # sales: not mentioned for 109 days
+
+    def test_every_slot_and_kind_has_words(self):
+        from pet.agent.chat import KNOWN_AS
+        from pet.texts import Memory
+        self.assertEqual(tuple(Memory.slots), rules.SLOTS)
+        self.assertEqual(tuple(KNOWN_AS), rules.SLOTS)
+        self.assertEqual(tuple(Memory.kinds), rules.ERROR_KINDS)
+
+    def test_slots_and_error_kinds(self):
+        self.assertEqual(rules.SLOTS, ("job", "city", "family", "hobby", "goal", "event"))
+        self.assertEqual(rules.SINGLE_SLOTS, ("job", "city"))
+        self.assertEqual(rules.ERROR_KINDS, ("tense", "agreement", "plural", "article", "verb_form", "preposition",
+                                             "word_choice", "word_order", "other"))
+
+
 class Stored(unittest.TestCase):
     """Values written to enum columns of user.db."""
 
@@ -252,7 +312,7 @@ class Stored(unittest.TestCase):
             for node in ast.walk(ast.parse(p.read_text())):
                 found |= {c.value for c in tasks(node) if isinstance(c, ast.Constant) and isinstance(c.value, str)}
         self.assertEqual(found, {"judge_to_en", "judge_to_zh", "check", "explain", "translate_line", "hint", "open",
-                                 "reply", "easier", "summarize", "render", "terms"})
+                                 "reply", "easier", "summarize", "render", "terms", "extract"})
 
     def test_model_call_outcome(self):
         assigned = literals("agent/runtime.py", lambda n: n.value if isinstance(n, ast.Assign)

@@ -9,6 +9,7 @@ from ..core import memory as rules_of_memory
 from ..core.model import (Article, CallStat, CardState, Confusion, Deck, DeckProgress, Example, ExerciseStat, Forgotten,
                           Graded, Item, Memory, Paragraph, Phrase, Sense, Sentence, Settings, Tech, Term)
 from ..core.ports import Records
+from ..core.profile import Decision, Observation
 from ..core.rules import DONE, NEW, STUDY, grade_of, now
 from ..core.text import printable
 from . import sql
@@ -75,7 +76,7 @@ class Database:
         scheduler = scheduler or FsrsScheduler()
         return Records(library=SqlLibrary(self), progress=SqlProgress(self, scheduler), settings=SqlSettings(self),
                        talk=SqlTalkLog(self), stats=SqlStatistics(self), articles=SqlArticles(self),
-                       calls=SqlCallLog(self), scheduler=scheduler)
+                       calls=SqlCallLog(self), profile=SqlProfile(self), scheduler=scheduler)
 
 
 def open_records(path, content):
@@ -210,8 +211,11 @@ class SqlTalkLog:
     def mark_misheard(self, turn_id):
         self.db.run(sql.MISHEARD, turn_id)
 
-    def log_correction(self, heard, corrected, vote):
-        self.db.run(sql.ADD_CORRECTION, now().isoformat(), heard, corrected, vote)
+    def log_correction(self, heard, corrected, vote, kind=""):
+        with self.db.transaction():
+            correction_id = self.db.run(sql.ADD_CORRECTION, now().isoformat(), heard, corrected, vote).lastrowid
+            if kind:
+                self.db.run(sql.ADD_CORRECTION_TAG, correction_id, kind)
 
 
 class SqlStatistics:
@@ -251,6 +255,30 @@ class SqlStatistics:
             by_task.setdefault(r["task"], []).append(r)
         return tuple(CallStat(task, len(rows), sum(r["outcome"] != "ok" for r in rows),
                               statistics.median_low([r["ms"] for r in rows])) for task, rows in by_task.items())
+
+
+class SqlProfile:
+    def __init__(self, db: Database):
+        self.db = db
+
+    def observe(self, observations):
+        with self.db.transaction():
+            for o in observations:
+                self.db.run(sql.ADD_OBSERVATION, at=o.at, turn_id=o.turn_id, slot=o.slot, value=o.value,
+                            status=o.status, date=o.date, quote=o.quote)
+
+    def observations(self):
+        return [Observation(**r) for r in map(_values, self.db.all(sql.OBSERVATIONS))]
+
+    def decide(self, decision):
+        self.db.run(sql.ADD_DECISION, now().isoformat(), decision.kind, decision.observation_id, decision.slot,
+                    decision.value)
+
+    def decisions(self):
+        return [Decision(**r) for r in map(dict, self.db.all(sql.DECISIONS))]
+
+    def error_kinds(self, since):
+        return [(r["kind"], r["n"]) for r in self.db.all(sql.ERROR_KINDS, since)]
 
 
 class SqlCallLog:

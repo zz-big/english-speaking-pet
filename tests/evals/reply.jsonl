@@ -4,3 +4,6 @@
 {"level": "intermediate", "said": ["Do you like cooking?", "Blue table running fast window."]}
 {"level": "advanced", "said": ["Have you travelled anywhere recently?", "Yes, I went to Japan last month. The food was amazing."]}
 {"level": "advanced", "said": ["What are you working on these days?", "I'm preparing for a job interview next week."]}
+{"level": "intermediate", "known": [["job", "nurse", ""], ["hobby", "cooking", ""]], "said": ["Hi! How are you today?", "I'm tired, it was a long day."], "forbid": ["what do you do", "what is your job", "what's your job", "where do you work"]}
+{"level": "beginner", "known": [["event", "English exam", "2026-12-20"], ["city", "Hangzhou", ""]], "said": ["Hi! How are you today?", "I am OK. A little nervous."], "forbid": ["where do you live", "where are you from"]}
+{"level": "advanced", "known": [["goal", "pass IELTS", ""], ["family", "a daughter", ""], ["hobby", "running", ""]], "said": ["What did you do last weekend?", "I just stayed home and watched some movies."], "forbid": ["do you have (any )?(kids|children)", "pass ielts.*daughter.*running"]}

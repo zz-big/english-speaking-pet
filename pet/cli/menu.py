@@ -1,10 +1,11 @@
 from . import articles, screens, stats, ui
-from .chat import Chat
+from .chat import Chat, confirm
 from .drill import Drill
 from ..core.ports import ModelError
 from ..sessions.factory import Sessions
+from ..sessions.memory import Remembering
 from ..sessions.settings import LEVELS, MOST_PER_DAY, PER_DAY, SPEEDS, TIMINGS, VOICES, Setting
-from ..texts import Common, Menu, Settings, Translate
+from ..texts import Common, Memory, Menu, Settings, Translate
 from .translate import Translation
 
 
@@ -63,10 +64,10 @@ def pick_model(setting: Setting, kind):
         ui.key("\n" + ui.keys(enter=Common.go_on))
 
 
-def settings(setting: Setting, speaker):
+def settings(setting: Setting, speaker, remembering: Remembering):
     while True:
         ui.draw(screens.settings(setting.view()))
-        rows = 8 if setting.chosen else 6
+        rows = 9 if setting.chosen else 7
         hint = ui.keys(**screens.settings_keys(rows))
         while (pick := ui.key(hint)) not in ("enter", "esc", "q", *map(str, range(1, rows + 1))):
             hint = ""
@@ -85,11 +86,27 @@ def settings(setting: Setting, speaker):
                 setting.save(correct=timing)
         elif pick == "6":
             pick_voice(setting)
-        elif pick in ("7", "8") and setting.chosen:
-            pick_model(setting, "llm" if pick == "7" else "asr")
+        elif pick == "7":
+            memory(remembering)
+        elif pick in ("8", "9") and setting.chosen:
+            pick_model(setting, "llm" if pick == "8" else "asr")
         else:
             return
         apply_speed(setting, speaker)
+
+
+def memory(remembering: Remembering):
+    while True:
+        facts, waiting = remembering.facts(), remembering.waiting()
+        ui.draw(screens.memory_page(facts, waiting, remembering.mistakes()))
+        k = ui.key(echo=False)
+        if k.isdigit() and 1 <= int(k) <= len(facts):
+            if ui.key(screens.forget_ask(facts[int(k) - 1]) + " " + ui.keys(y=Memory.yes, n=Memory.no)) == "y":
+                remembering.forget(facts[int(k) - 1])
+        elif k == "c" and waiting:
+            confirm(remembering.confirm, waiting)
+        elif k in ("esc", "q"):
+            return
 
 
 # Each name is also the Sitting method that runs it.
@@ -128,7 +145,7 @@ class Sitting:
         return False
 
     def settings(self):
-        settings(self.sessions.setting(), self.speaker)
+        settings(self.sessions.setting(), self.speaker, self.sessions.remembering())
         self.silent = self.sessions.silent()
         return False
 

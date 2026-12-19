@@ -21,12 +21,24 @@ NEW, DONE, STUDY = "new", "done", "flash"
 PATHS = {"word": (STUDY, "fill"), "sentence": (STUDY, "choose", "order", "fill", "say")}
 SKILLS = ("recall_zh", "recall_en", "say")
 MISHEARD, FINE = "misheard", "fine"
+# What the app may remember about the learner; anything else they say (health, money, beliefs, other people's
+# lives) has no slot and is never kept. A single slot holds one value at a time.
+SLOTS = ("job", "city", "family", "hobby", "goal", "event")
+SINGLE_SLOTS = ("job", "city")
+NOW, ENDED = "now", "ended"
+ERROR_KINDS = ("tense", "agreement", "plural", "article", "verb_form", "preposition", "word_choice", "word_order",
+               "other")
 HARD_AFTER = 3  # lapses
 STRONG_DAYS = 21  # FSRS stability
 
 
 def now():
     return dt.datetime.now(dt.timezone.utc)
+
+
+def learning_day(at=None) -> dt.date:
+    at = at or dt.datetime.now().astimezone()
+    return (at - dt.timedelta(hours=DAY_STARTS)).date()
 
 
 def day_bounds(at=None):
