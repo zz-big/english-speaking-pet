@@ -28,6 +28,7 @@ class Reading:
     def __init__(self, records: Records, models=None, translator=""):
         self.articles, self.models, self.translator = records.articles, models, translator
         self.pool = ThreadPoolExecutor(1)  # terms are found on the other model slot while the next paragraph renders
+        self.finding = []
 
     def all(self) -> list[Article]:
         return self.articles.all()
@@ -44,7 +45,7 @@ class Reading:
     def translate(self, article_id) -> Iterator[Rendered]:
         article = self.articles.get(article_id)
         paragraphs = self.articles.paragraphs(article_id)
-        finding = []
+        finding = self.finding = []
         for i, p in enumerate(paragraphs):
             if p.target is not None:
                 continue
@@ -77,7 +78,13 @@ class Reading:
         except ModelError:
             pass  # the glossary only helps; the paragraph before still goes along
 
+    def terms_found(self):
+        """Terms still being found come from the old translation: they land before it is cleared, not after."""
+        for f in self.finding:
+            f.result()
+
     def retranslate(self, article_id) -> Iterator[Rendered]:
+        self.terms_found()
         self.articles.untranslate(article_id)
         return self.translate(article_id)
 
@@ -91,6 +98,7 @@ class Reading:
         return view
 
     def delete(self, article_id):
+        self.terms_found()
         self.articles.delete(article_id)
 
     def close(self):

@@ -27,7 +27,7 @@ from pet.sessions.exercises import EXERCISES, base, choose, say
 from pet.sessions.rounds import Round
 from pet.voice.audio import SayVoice, quality
 from pet.llm.llama import LlamaServer, form, post, stream
-from pet.llm.models import Endpoint, ServerModels
+from pet.llm.models import Endpoint, ServerModels, unlike
 from pet.config import Config, ConfigError, Model
 from pet.storage.store import Database
 from pet.cli.chat import Chat
@@ -326,6 +326,30 @@ class ModelFailures(unittest.TestCase):
             models.ask("", "", {})
 
 
+class AnswerShape(unittest.TestCase):
+    def test_answers_that_break_the_schema(self):
+        from pet.agent.memory import SCHEMA
+        fact = {"slot": "job", "value": "nurse", "status": "now", "date": "", "quote": "I am a nurse"}
+        table = [  # answer: what breaks the schema
+            ({"facts": [fact]}, None),
+            ({"facts": []}, None),
+            ({"facts": [{**fact, "slot": "salary"}]}, "answer.facts[0].slot is not one of"),
+            ({"facts": [{**fact, "status": "maybe"}]}, "answer.facts[0].status is not one of"),
+            ({"facts": [{**fact, "value": None}]}, "answer.facts[0].value is not string"),
+            ({"facts": [{k: v for k, v in fact.items() if k != "quote"}]}, "answer.facts[0] lacks ['quote']"),
+            ({"facts": "none"}, "answer.facts is not array"),
+            ({}, "answer lacks ['facts']"),
+            ([], "answer is not object"),
+        ]
+        for answer, problem in table:
+            found = unlike(answer, SCHEMA)
+            self.assertEqual(found and found[:len(problem)], problem, answer)
+        self.assertIsNone(unlike({"has_error": True, "corrected": "x"}, {
+            "type": "object", "required": ["has_error"], "properties": {"has_error": {"type": "boolean"}}}))
+        self.assertEqual(unlike({"has_error": 1}, {"type": "object", "properties": {"has_error": {"type": "boolean"}}}),
+                         "answer.has_error is not boolean")
+
+
 class ModelConfig(unittest.TestCase):
     """config.toml chooses the models; without it the built-in files are used."""
 
@@ -573,6 +597,7 @@ class StoreCase(unittest.TestCase):
         with mock.patch("builtins.print"):
             c.turn("Well, this is sentence 0 I think", voice=True)
             c.turn("This is sentence0", voice=True)
+        c.session.end()
         c.session.close()
         self.assertEqual(c.session.used, {"s:this is sentence0"})
         self.assertEqual(self.q("SELECT exercise, skill, grade FROM review"), [("chat", "say", "good")])

@@ -291,7 +291,7 @@ ADD_CORRECTION_TAG = "INSERT INTO correction_tag (correction_id, kind) VALUES (?
 ERROR_KINDS = """
 SELECT t.kind, COUNT(*) AS n, MAX(c.at) AS last_at
   FROM correction c JOIN correction_tag t ON t.correction_id = c.id
- WHERE c.at >= ? AND c.vote != 'misheard'
+ WHERE c.at >= ? AND c.vote = 'useful'  -- a misheard line or a needless fix is no mistake of the learner's
  GROUP BY t.kind ORDER BY n DESC, last_at DESC
 """
 ADD_OBSERVATION = """

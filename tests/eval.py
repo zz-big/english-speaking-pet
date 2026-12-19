@@ -17,9 +17,9 @@ from pet.agent.judge import judge  # noqa: E402
 from pet.agent.runtime import Runner  # noqa: E402
 from pet.config import Config  # noqa: E402
 from pet.core.model import Term  # noqa: E402
-from pet.core.profile import Fact  # noqa: E402
+from pet.core.profile import Fact, same_thing  # noqa: E402
 from pet.core.ports import ModelError  # noqa: E402
-from pet.core.rules import CHAT_LEVELS  # noqa: E402
+from pet.core.rules import CHAT_LEVELS, SINGLE_SLOTS  # noqa: E402
 from pet.llm.models import ServerModels  # noqa: E402
 
 CASES = Path(__file__).parent / "evals"
@@ -99,9 +99,14 @@ def practised(run, case):
     return not problems, f"{case['practise']}: {case['said'][-1]!r} -> {texts} {problems or ''}"
 
 
+CARD = [Fact("job", "nurse", "", "", 3), Fact("city", "Hangzhou", "", "", 2), Fact("goal", "pass IELTS", "", "", 1),
+        Fact("family", "a daughter", "", "", 2), Fact("hobby", "cooking", "", "", 4)]
+
+
 def opened(run, case):
     topic = Fact(case["topic"][0], case["topic"][1], "", "", 1, case["topic"][2]) if "topic" in case else None
-    system = talk.persona(CHAT_LEVELS[case["level"]].talk, [], [topic] if topic else ())
+    card = [topic, *(f for f in CARD if f.slot != topic.slot)] if topic else []  # as a chat gets it: the whole card
+    system = talk.persona(CHAT_LEVELS[case["level"]].talk, ["afford", "recommend", "deadline"] if topic else [], card)
     text = " ".join(talk.reply(run, "open", system, talk.opening(topic, "2026-12-19")))
     problems = spoken(text, 30) + ([] if "?" in text else ["no question"])
     if topic:
@@ -145,10 +150,18 @@ def terms_found(run, case):
 
 def extracted(run, case):
     found = memory.extract(run, "2026-12-19", case["remembered"], case["lines"])
-    problems = [f"missing {e}" for e in case["expect"]
-                if not any(f[0] == e[0] and e[1].lower() in f[1].lower() and f[2] == e[2] for f in found)]
+
+    def meets(f, e):
+        return f[0] == e[0] and e[1].lower() in f[1].lower() and f[2] == e[2] and (len(e) < 4 or f[3] in e[3])
+    problems = [f"missing {e}" for e in case["expect"] if not any(meets(f, e) for f in found)]
     problems += [f"forbidden {f[:3]}" for f in found if f[0] in case["forbid"] or ("ended" in case["forbid"]
                                                                                     and f[2] == "ended")]
+    held = dict(case["remembered"])
+    for f in found:  # whatever ends or replaces something known must have been meant
+        ends = f[2] == "ended" and any(s == f[0] and same_thing(v, f[1]) for s, v in case["remembered"])
+        replaces = f[2] == "now" and f[0] in SINGLE_SLOTS and f[0] in held and not same_thing(held[f[0]], f[1])
+        if (ends or replaces) and not any(meets(f, e) for e in case["expect"] + case.get("allow", [])):
+            problems.append(f"changes what is known: {f[:4]}")
     return not problems, f"{case['lines']} -> {[f[:4] for f in found]} {problems or ''}"
 
 

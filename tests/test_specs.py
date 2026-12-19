@@ -292,6 +292,9 @@ class Remembering(unittest.TestCase):
         def o(i, slot, value, status="now"):
             return profile.Observation(i, f"2026-12-{i:02}T10:00:00+00:00", slot, value, status)
         yes, no = (lambda i: profile.Decision("yes", i)), (lambda i: profile.Decision("no", i))
+
+        def gone(slot, value):
+            return profile.Decision("forget", None, slot, value)
         table = [  # (observations, decisions): (facts as slot=value×times, waiting as slot: old -> new)
             (([o(1, "job", "sales"), o(2, "hobby", "cooking")], []), (["job=sales×1", "hobby=cooking×1"], [])),
             (([o(1, "hobby", "cooking"), o(2, "hobby", "cook")], []), (["hobby=cooking×2"], [])),
@@ -310,7 +313,19 @@ class Remembering(unittest.TestCase):
             (([o(1, "event", "job interview"), o(2, "event", "interview", "ended")], [yes(2)]), ([], [])),
             (([o(1, "hobby", "golf", "ended")], []), ([], [])),
             (([o(1, "hobby", "cooking"), o(2, "hobby", "cooking")],
-              [profile.Decision("forget", None, "hobby", "cook")]), ([], [])),
+              [gone("hobby", "cook")]), ([], [])),
+            (([o(1, "city", "Shanghai"), o(2, "city", "Beijing"), o(3, "city", "Beijing")], [no(3)]),
+             (["city=Shanghai×1"], [])),  # said twice in one chat, answered once
+            (([o(1, "city", "Shanghai"), o(2, "city", "Beijing"), o(3, "city", "Beijing")], [yes(3)]),
+             (["city=Beijing×1"], [])),
+            (([o(1, "job", "teacher"), o(2, "job", "sales")], [yes(2), gone("job", "sales")]),
+             ([], [])),  # what was replaced does not come back
+            (([o(1, "job", "sales"), o(2, "job", "nurse")], [gone("job", "sales")]),
+             (["job=nurse×1"], [])),  # nothing left to replace
+            (([o(1, "job", "sales"), o(2, "job", "nurse"), o(3, "job", "sales")], [yes(2), gone("job", "sales")]),
+             (["job=nurse×1"], [])),  # a forgotten value is not asked about again
+            (([o(1, "job", "IT"), o(2, "job", "IT")], []), (["job=IT×2"], [])),
+            (([o(1, "hobby", "Go"), o(2, "hobby", "go")], []), (["hobby=Go×2"], [])),
         ]
         for (observations, decisions), (facts, waiting) in table:
             got, pending = profile.merge(observations, decisions)
@@ -329,6 +344,19 @@ class Remembering(unittest.TestCase):
                  f("event", "wedding", "2026-11-18"), f("event", "move", "2026-11-20"), f("city", "Wuhan")]
         self.assertEqual([x.value for x in profile.current(facts, today)],
                          ["exam", "move", "Wuhan", "cooking"])  # sales: not mentioned for 109 days
+
+    def test_a_weekday_is_the_next_one(self):
+        from pet.agent.memory import on_weekday
+        saturday = dt.date(2026, 12, 19)
+        table = {
+            "I have a job interview next Friday.": "2026-12-25",
+            "My exam is on Monday.": "2026-12-21",
+            "We fly on Saturday.": "2026-12-26",  # today is Saturday: the coming one
+            "I have an exam tomorrow.": None,
+            "Friday or Sunday, I don't know.": None,
+        }
+        for line, date in table.items():
+            self.assertEqual(on_weekday(saturday, line), date, line)
 
     def test_every_slot_and_kind_has_words(self):
         from pet.agent.chat import KNOWN_AS

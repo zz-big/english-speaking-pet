@@ -75,7 +75,7 @@
 | 模块 | 实现 | 依靠 |
 |---|---|---|
 | `llama.py` | — | 启动、等待、停止 llama-server 进程；HTTP 请求和流式读取 |
-| `models.py` | `Models` | 自己启动的 llama-server，或任何 OpenAI 兼容服务；两个通道（聊天、检查）；把录音打包成 wav 发给语音识别 |
+| `models.py` | `Models` | 自己启动的 llama-server，或任何 OpenAI 兼容服务；两个通道（聊天、检查）；结构化回答按 schema 检查字段、类型和枚举，不合格抛 `MalformedAnswer`；把录音打包成 wav 发给语音识别 |
 
 ### 语音（`pet/voice/`）
 

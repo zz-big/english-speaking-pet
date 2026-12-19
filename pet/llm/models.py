@@ -147,9 +147,40 @@ class ServerModels:
             raise MalformedAnswer(f"not JSON: {e}") from e
         if not isinstance(answer, dict):
             raise MalformedAnswer(f"not the JSON object asked for: {answer!r:.80}")
-        if missing := set(schema.get("required", ())) - set(answer):
-            raise MalformedAnswer(f"answer lacks {sorted(missing)}")
-        return {k: printable(v) if isinstance(v, str) else v for k, v in answer.items()}
+        # Not every server enforces the schema; an answer that breaks it must not reach the learner's records.
+        if problem := unlike(answer, schema):
+            raise MalformedAnswer(f"{problem}: {answer!r:.80}")
+        return cleaned(answer)
+
+
+TYPES = {"object": dict, "array": list, "string": str, "boolean": bool, "integer": int, "number": (int, float)}
+
+
+def unlike(value, schema, where="answer"):
+    """What in the value breaks the schema, as far as the tasks use schemas; None if nothing does."""
+    if "enum" in schema:
+        return None if value in schema["enum"] else f"{where} is not one of {schema['enum']}"
+    kind = TYPES.get(schema.get("type"))
+    if kind and (not isinstance(value, kind) or isinstance(value, bool) and schema["type"] != "boolean"):
+        return f"{where} is not {schema['type']}"
+    if isinstance(value, dict):
+        if missing := set(schema.get("required", ())) - set(value):
+            return f"{where} lacks {sorted(missing)}"
+        return next(filter(None, (unlike(value[k], s, f"{where}.{k}") for k, s in schema.get("properties", {}).items()
+                                  if k in value)), None)
+    if isinstance(value, list) and "items" in schema:
+        return next(filter(None, (unlike(v, schema["items"], f"{where}[{i}]") for i, v in enumerate(value))), None)
+    return None
+
+
+def cleaned(value):
+    if isinstance(value, str):
+        return printable(value)
+    if isinstance(value, dict):
+        return {k: cleaned(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [cleaned(v) for v in value]
+    return value
 
 
 def _text(response, *path):

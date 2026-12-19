@@ -29,15 +29,29 @@ SCHEMA = {"type": "object", "additionalProperties": False, "required": ["facts"]
 def extract(run: Runner, today, remembered, lines):
     """Facts whose quote is not in what the learner said are dropped: the model may not put words in their mouth."""
     said = {i: " ".join(words(line)) for i, line in enumerate(lines)}
-    user = json.dumps({"today": today, "remembered": [{"slot": s, "value": v} for s, v in remembered],
+    day = dt.date.fromisoformat(today)
+    user = json.dumps({"today": f"{day:%A} {today}", "remembered": [{"slot": s, "value": v} for s, v in remembered],
                        "lines": lines}, ensure_ascii=False)
     found = []
     for f in run.ask("extract", EXTRACT, user, SCHEMA, max_tokens=500)["facts"]:
         quote = " ".join(words(f["quote"]))
         line = next((i for i, text in said.items() if quote and quote in text), None)
         if line is not None and f["value"].strip():
-            found.append((f["slot"], f["value"].strip(), f["status"], iso_date(f["date"]), line))
+            date = on_weekday(day, lines[line]) if f["slot"] == "event" and f["status"] == NOW else None
+            found.append((f["slot"], f["value"].strip(), f["status"], date or iso_date(f["date"]), line))
     return found
+
+
+WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+
+
+def on_weekday(today, line):
+    """The model miscounts weekdays ("next Friday" came out as a Thursday): a coming event on a named weekday is
+    on the first such day after today."""
+    named = [WEEKDAYS.index(w) for w in words(line) if w in WEEKDAYS]
+    if len(named) != 1:
+        return None
+    return (today + dt.timedelta(days=(named[0] - today.weekday() - 1) % 7 + 1)).isoformat()
 
 
 def iso_date(text):

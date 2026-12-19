@@ -77,8 +77,24 @@ class Chatting(SessionCase):
         self.assertEqual(self.kinds(s.turn("I goes aterm0 home.", voice=True, asr_ms=5, started=0.0)),
                          [("used", "aterm0"), ("reply", ""), ("sentence", "Hi!"), ("sentence", "How was your day?"),
                           ("done", ""), ("chinese", "<Hi! How was your day?>"), ("better", "I go aterm0 home.")])
+        self.assertEqual(self.q("SELECT exercise, skill FROM review"), [])  # it may still be misheard
+        list(s.turn("Fine.", voice=True))
         self.assertEqual(self.q("SELECT exercise, skill FROM review"), [("chat", "say")])
-        self.assertEqual(self.q("SELECT kind, heard FROM turn"), [("chat", "I goes aterm0 home.")])
+        self.assertEqual(self.q("SELECT kind, heard FROM turn"), [("chat", "I goes aterm0 home."), ("chat", "Fine.")])
+
+    def test_a_target_in_a_turn_taken_back_or_unanswered_is_not_graded(self):
+        self.records.progress.set_step("w:aterm0", "done")
+        s = self.chat()
+        list(s.open())
+        list(s.turn("I like aterm0.", voice=True))
+        s.undo()
+        self.assertEqual(s.used, set())
+        s = self.chat(fail=("chat",))
+        s.messages = [{"role": "assistant", "content": "Hi!"}]
+        self.assertEqual(self.kinds(s.turn("I like aterm0.", voice=True))[-1], ("failed", ""))
+        self.assertEqual(s.used, set())
+        s.end()
+        self.assertEqual(self.q("SELECT COUNT(*) FROM review"), [(0,)])
 
     def test_the_last_chinese_comes_once_answered(self):
         self.records.settings.save(chat_level="intermediate")
@@ -184,10 +200,10 @@ class Chatting(SessionCase):
         self.assertIsNone(r)
         self.assertEqual(self.q("SELECT COUNT(*) FROM observation"), [(0,)])
 
-    def test_correction_kinds_count_unless_misheard(self):
+    def test_only_useful_corrections_count_as_mistakes(self):
         self.records.settings.save(correct="end")
-        s, _ = self.talk(["I goes home.", "He goes out."])
-        for c, vote in zip(s.review().corrections, ("useful", "misheard"), strict=True):
+        s, _ = self.talk(["I goes home.", "He goes out.", "She goes away."])
+        for c, vote in zip(s.review().corrections, ("useful", "misheard", "unneeded"), strict=True):
             s.vote(c, vote)
         self.assertEqual(Sessions(self.records).remembering().mistakes(), [("agreement", 1)])
 
@@ -247,6 +263,9 @@ class Planning(SessionCase):
             list(s.open())
             opened.append(s.topic.value if s.topic else None)
         self.assertEqual(opened, ["English exam", "nurse", None, None, "English exam"])
+        before = self.q("SELECT COUNT(*) FROM chat_topic")
+        list(self.chat(fail=("chat",)).open())
+        self.assertEqual(self.q("SELECT COUNT(*) FROM chat_topic"), before)  # an opening not heard uses nothing up
 
     def test_the_next_step(self):
         today = Sessions(self.records, models()).today

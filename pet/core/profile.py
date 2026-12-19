@@ -1,7 +1,7 @@
 import datetime as dt
 from dataclasses import dataclass, replace
 
-from .rules import ENDED, NOW, SINGLE_SLOTS
+from .rules import ENDED, NOW, SINGLE_SLOTS, learning_day
 from .text import words
 
 STALE_DAYS = 90  # unmentioned this long, a fact is kept but no longer brought up
@@ -57,8 +57,8 @@ def same_thing(a, b):
     interview."""
     wa, wb = key(a).split(), key(b).split()
     short, long = sorted((wa, wb), key=len)
-    return bool(short) and all(any(w.startswith(s) or s.startswith(w) for w in long if min(len(s), len(w)) >= 3)
-                               for s in short)
+    return bool(short) and all(any(w == s or min(len(s), len(w)) >= 3 and (w.startswith(s) or s.startswith(w))
+                                   for w in long) for s in short)
 
 
 def merge(observations, decisions):
@@ -68,40 +68,47 @@ def merge(observations, decisions):
     forgotten = [(d.slot, d.value) for d in decisions if d.kind == "forget"]
     facts, waiting = [], {}
 
+    def forgot(slot, value):
+        return any(s == slot and same_thing(v, value) for s, v in forgotten)
+
     def find(o):
         return next((f for f in facts if f.slot == o.slot and same_thing(f.value, o.value)), None)
 
+    # Forgetting takes a fact away at the end, not its history: what it replaced stays replaced.
     for o in sorted(observations, key=lambda o: o.id):
-        if any(s == o.slot and same_thing(v, o.value) for s, v in forgotten):
-            continue
         known = find(o)
         if o.status == NOW and known:
             facts[facts.index(known)] = replace(known, last=o.at, times=known.times + 1, date=o.date or known.date)
             continue
-        held = next((f for f in facts if f.slot == o.slot), None) if o.slot in SINGLE_SLOTS else None
+        held = next((f for f in facts if f.slot == o.slot and not forgot(f.slot, f.value)), None) \
+            if o.slot in SINGLE_SLOTS else None
         changes = known if o.status == ENDED else held
         if o.status == ENDED and not known:
             continue
         if changes is None:
             facts.append(Fact(o.slot, o.value, o.at, o.at, 1, o.date, o.quote, o.id))
             continue
+        change = (o.slot, key(changes.value), o.status, key(o.value))
         answer = answers.get(o.id)
+        if answer is None:
+            waiting[change] = Proposal(o, changes)
+            continue
+        waiting.pop(change, None)  # the same change said twice in a chat is asked once and answered for both
         if answer == "yes":
             facts.remove(changes)
             if o.status == NOW:
                 facts.append(Fact(o.slot, o.value, o.at, o.at, 1, o.date, o.quote, o.id))
-        elif answer is None:
-            waiting[(o.slot, key(changes.value), o.status, key(o.value))] = Proposal(o, changes)
+    facts = [f for f in facts if not forgot(f.slot, f.value)]
     held_now = {f.observation_id: f for f in facts}
     pending = [replace(p, fact=held_now[p.fact.observation_id]) for p in waiting.values()
-               if p.fact.observation_id in held_now]
+               if p.fact.observation_id in held_now and not forgot(p.observation.slot, p.observation.value)]
     return facts, pending
 
 
 def current(facts, today: dt.date):
     """The facts worth bringing up today, the most pressing first: what is coming, then who the learner is."""
     def age(at):
-        return (today - dt.datetime.fromisoformat(at).date()).days
+        return (today - learning_day(dt.datetime.fromisoformat(at))).days
 
     def live(f):
         if f.slot != "event":

@@ -57,10 +57,10 @@ OPENING_ON = ("(Start: today is {today}. Greet me briefly and ask one easy quest
 
 def persona(level, phrases, known=(), practise=None):
     system = SYSTEM.format(level=level)
-    if practise:
-        system += FOCUS.format(*FOCUS_ON[practise])
     if known:
         system += KNOWN.format("\n- ".join(map(known_line, known)))
+    if practise:
+        system += FOCUS.format(*FOCUS_ON[practise])
     if phrases:
         system += PHRASES.format("\n- ".join(phrases))
     return system

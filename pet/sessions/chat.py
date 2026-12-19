@@ -54,6 +54,9 @@ class Said:
     turn_id: int
     text: str
     check: Future | None = None
+    used: tuple[str, ...] = ()  # targets first used in this turn
+    voice: bool = False
+    graded: bool = False
 
 
 class Chatting:
@@ -87,27 +90,35 @@ class Chatting:
 
     def open(self):
         self.models.ensure()
-        self.records.profile.opened_with(self.topic)
-        return self.reply(talk.opening(self.topic, learning_day().isoformat()), task="open")
+        failed = False
+        for e in self.reply(talk.opening(self.topic, learning_day().isoformat()), task="open"):
+            failed = failed or e.kind == "failed"
+            yield e
+        if not failed:  # a topic is used up only by an opening that was heard
+            self.records.profile.opened_with(self.topic)
 
     def turn(self, text, voice, asr_ms=None, started=None):
         started = time.perf_counter() if started is None else started
         self.start_check()  # already under way if the interface said when the learner began to answer
+        self.settle()
         if zh := self.answered_chinese():
             yield Event("chinese", zh)
-        for t in self.notice(text, voice):
+        used = self.notice(text)
+        for t in used:
             yield Event("used", t.en)
         messages, at_once = self.answer(text)
         first = None
         for e in self.reply(messages, at_once, "easier" if at_once else "reply"):
             if e.kind == "failed":
                 self.unanswered()
+                self.used -= {t.id for t in used}
             yield e
             if e.kind == "sentence" and first is None:
                 first = time.perf_counter()
             if e.kind == "failed":
                 return
-        if better := self.log(text, voice, asr_ms, round((first - started) * 1000) if first else None):
+        if better := self.log(text, voice, asr_ms, round((first - started) * 1000) if first else None,
+                              tuple(t.id for t in used)):
             yield Event("better", better)
 
     def reply(self, messages, translate=False, task="reply"):
@@ -166,17 +177,24 @@ class Chatting:
     def is_stop(self, text):
         return " ".join(words(text)) in STOP
 
-    def notice(self, text, voice):
-        """Saying a target unprompted is the strongest sign it can be said: a spoken one also grades say."""
+    def notice(self, text):
         used = []
         for t in self.targets:
             if t.id in self.used or not any(contains(text, form) for form in (t.en, *t.forms)):
                 continue
             self.used.add(t.id)
             used.append(t)
-            if voice:
-                self.records.progress.log(t.id, "chat", skill="say", answer=text)
         return used
+
+    def settle(self):
+        """Saying a target unprompted is the strongest sign it can be said, so a spoken one grades say; but only
+        once the turn stands: until the next turn or the end, the learner can still say it was misheard."""
+        if not self.said or self.said[-1].graded:
+            return
+        last = self.said[-1]
+        last.graded = True
+        for entry_id in last.used if last.voice else ():
+            self.records.progress.log(entry_id, "chat", skill="say", answer=last.text)
 
     def answer(self, text):
         lost = bool(LOST.search(text))
@@ -201,9 +219,9 @@ class Chatting:
     def unanswered(self):
         self.messages.pop()
 
-    def log(self, text, voice, asr_ms, first_ms):
+    def log(self, text, voice, asr_ms, first_ms, used=()):
         turn_id = self.records.talk.log_turn("chat", text, voice, asr_ms, self.last, first_ms)
-        self.said.append(Said(turn_id, text))
+        self.said.append(Said(turn_id, text, used=used, voice=voice))
         if self.timing == "now":
             self.start_check()
             return self.better(self.said[-1])
@@ -216,6 +234,7 @@ class Chatting:
         if not self.said:
             return None
         turn = self.said.pop()
+        self.used -= set(turn.used)
         self.pending, self.shown = None, False  # it was the reply to the words taken back
         self.records.talk.mark_misheard(turn.turn_id)
         del self.messages[-2:]
@@ -237,6 +256,7 @@ class Chatting:
         if self.pending:
             self.pending.cancel()  # the talk is over: the checks for the summary go first
         self.start_check()
+        self.settle()
         if self.said and self.remembering is None:
             self.remembering = self.pool.submit(self.remember, [(t.text, t.turn_id) for t in self.said])
 
