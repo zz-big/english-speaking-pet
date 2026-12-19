@@ -119,7 +119,7 @@
 | `views.py` | 各页面的数据结构：`MenuView`、`SettingsView`、`StatsView`、`SkillView` |
 | `articles.py` | `Reading`：文章列表 `all()`、粘贴 `paste()`、打开 `open()`、`translate()` 逐段翻译还没有译文的段落（以 `Rendered` 事件给出片段、译好、失败；每段译好就写回，失败即停，下次从这里接着翻；每段译好后在后台提取术语，供后面的段落用）、`retranslate()`、`next_view()`、`rename()`、`delete()`、`close()` |
 
-耗时的结果以生成器交给界面：聊天的一轮是事件流，回复逐句 `yield`，界面边收边显示、边朗读；模型失败也是一个事件，会话自己把这一轮撤出对话。中文翻译和语法检查在会话的后台线程里做，界面在需要时取。界面只把按键翻译成动作（比如 `k` → `rules.MISHEARD`），一轮要调用什么、出错后怎么收拾都由会话决定。
+耗时的结果以生成器交给界面：聊天的一轮是事件流，回复逐句 `yield`，界面边收边显示、边朗读；模型失败也是一个事件，会话自己把这一轮撤出对话。中文翻译和语法检查在会话的后台线程里做，界面在需要时取。界面只把按键翻译成动作（比如 `q` → `rules.MISHEARD`），一轮要调用什么、出错后怎么收拾都由会话决定。
 
 ### 界面
 
@@ -196,7 +196,7 @@ memory_decision(id, at, kind, observation_id, slot, value)       -- append only;
 - `Models` 有三种能力：`transcribe`（语音识别）、`chat`（流式文本）、`ask`（按 JSON schema 返回一个结果）。功能按固定步骤调用它们，不由模型决定下一步做什么。
 - 内置对话模型跑在 llama-server 上，两个通道各 8,192 token，分别用于聊天和检查，判分不用排在回复后面。
 - `config.toml` 可以列出其他后端：模型文件、OpenAI 兼容服务或云端服务（语音识别还可以用 `/audio/transcriptions`）。由 `app.py` 构建选中的那个，其他模块都不知道用的是哪个。
-- 生命周期：`ServerModels` 和软件同生同灭。`app.py` 在打开界面前调用 `start()`，在后台线程里为每个本地模型文件启动 llama-server；调用来得比加载完更早时等待，并提示一次"正在加载"。离开 `with models` 时停掉所有服务，包括还在加载的；关闭 App 窗口、CLI 里的 `q`、Ctrl+C、关终端窗口（SIGHUP）和 SIGTERM 都会走到这里。切换模型时旧服务立即停止、新服务在后台启动。配置成 url 的模型不启动任何进程。
+- 生命周期：`ServerModels` 和软件同生同灭。`app.py` 在打开界面前调用 `start()`，在后台线程里为每个本地模型文件启动 llama-server；调用来得比加载完更早时等待，并提示一次"正在加载"。离开 `with models` 时停掉所有服务，包括还在加载的；关闭 App 窗口、CLI 里退出、Ctrl+C、关终端窗口（SIGHUP）和 SIGTERM 都会走到这里。切换模型时旧服务立即停止、新服务在后台启动。配置成 url 的模型不启动任何进程。
 - 每次调用都可能抛出 `ModelError`，由调用方降级。
 - 每个任务在 `tests/evals/<任务>.jsonl` 里有带答案的样例，`tests/eval.py` 用真实模型跑并对照各任务的门槛；改了提示词或换了默认模型就重跑。
 

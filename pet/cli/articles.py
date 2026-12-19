@@ -24,7 +24,7 @@ def browse(reading: Reading, speaker):
         k, at = ui.pick(partial(screens.articles, items), len(items) + 1, at)
         if k == "enter" and at < len(items):
             Page(reading, items[at].id, speaker).run()
-        elif k in ("enter", "p"):
+        elif k == "enter":
             if (text := ui.paste(screens.pasting)) is None:
                 continue
             if article_id := reading.paste(text):
@@ -32,7 +32,7 @@ def browse(reading: Reading, speaker):
             else:
                 ui.show(T.nothing)
                 ui.press({"enter": Common.go_on})
-        elif k in ("esc", "q"):
+        elif k == "esc":
             return
 
 
@@ -97,13 +97,13 @@ class Page:
             return True
         if k == "enter":
             k = self.lit
-        if k in ("esc", "q"):
+        if k == "esc":
             return False
         if k == "down":
             self.at += 1
-        elif k in ("b", "up"):
+        elif k == "up":
             self.at = max(0, self.at - 1)
-        elif k == "v":
+        elif k == "a":
             first = self.pages()[self.at][0][0]  # stay at the paragraph the page starts with
             self.article = replace(self.article, view=self.reading.next_view(self.article))
             self.at = next(i for i, page in enumerate(self.pages()) if any(n >= first for n, _ in page))
@@ -114,17 +114,18 @@ class Page:
                                       and (en := english(self.article, p))))
         elif self.translating:
             pass
-        elif k == "t" and any(p.target is None for p in self.paragraphs):
+        elif k == "go_on" and any(p.target is None for p in self.paragraphs):
             return self.translate(self.reading.translate(self.article.id))
-        elif k == "r":
+        elif k == "retranslate":
             self.paragraphs = [replace(p, target=None) for p in self.paragraphs]
             return self.translate(self.reading.retranslate(self.article.id))
-        elif k == "e":
+        elif k == "rename":
             if title := ui.line(T.rename_ask):
                 self.reading.rename(self.article.id, title)
                 self.article = replace(self.article, title=title)
-        elif k == "d":
-            if ui.press({"esc": Common.cancel, "y": T.delete}, screens.delete_ask(self.article.title) + "  ") == "y":
+        elif k == "delete":
+            if ui.press({"esc": Common.cancel, "delete": T.delete}, screens.delete_ask(self.article.title) + "  ") \
+                    == "delete":
                 self.reading.delete(self.article.id)
                 ui.show(T.deleted)
                 return False

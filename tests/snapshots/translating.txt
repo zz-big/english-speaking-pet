@@ -28,7 +28,7 @@
 
   我们今天需要c2word2。
 
-  [回车] 说英文  [i] 打字  [s] 看答案  [Esc] 返回 <enter>
+  [回车] 说英文  [e] 打字  [a] 看答案  [Esc] 返回 <enter>
   你说：We goes there today.
   ✓ 意思对
   更好：We go there today.
@@ -39,18 +39,18 @@
 
   我同意你的看法。
 
-  [回车] 说英文  [i] 打字  [s] 看答案  [Esc] 返回 <enter>
+  [回车] 说英文  [e] 打字  [a] 看答案  [Esc] 返回 <enter>
   你说：A cat.
   ✗ 意思不对
   参考：I agree with you.
 
-  [回车] 下一条  [o] 我这样说也行  [k] 听错了  [Tab] 再听  [Esc] 返回 <o>
+  [回车] 下一条  [w] 我这样说也行  [q] 听错了  [Tab] 再听  [Esc] 返回 <w>
 
   翻译  ━━━  2/3
 
   我们今天需要b1word2。
 
-  [回车] 说英文  [i] 打字  [s] 看答案  [Esc] 返回 <i>
+  [回车] 说英文  [e] 打字  [a] 看答案  [Esc] 返回 <e>
   你的翻译（回车提交）：
 <We need it today.>
   ✓ 对了
@@ -92,7 +92,7 @@
 
   We need a2word5 today.
 
-  [回车] 说中文  [i] 打字  [s] 看答案  [Tab] 再听  [Esc] 返回 <enter>
+  [回车] 说中文  [e] 打字  [a] 看答案  [Tab] 再听  [Esc] 返回 <enter>
   你说：我们今天需要它。
   ✓ 对了
 
@@ -102,7 +102,7 @@
 
   We need c2word1 today.
 
-  [回车] 说中文  [i] 打字  [s] 看答案  [Tab] 再听  [Esc] 返回 <q>
+  [回车] 说中文  [e] 打字  [a] 看答案  [Tab] 再听  [Esc] 返回 <esc>
 
   翻译
 
@@ -125,5 +125,6 @@
     9  退出
 
   [↑↓] 选择  [回车] 开始
-<q>
+<esc>
+  要退出吗？  退出  [Esc] 取消 <enter>
   再见。

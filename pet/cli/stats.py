@@ -14,14 +14,14 @@ def show(sessions: Sessions, drill_for):
         k, at = ui.pick(partial(screens.stats, s, MIN_REVIEWS, TARGET, HARD_AFTER), len(s.forgotten), at)
         if k == "enter" and s.forgotten:
             detail(sessions, s.forgotten[at].entry_id, drill_for)
-        elif k in ("enter", "esc", "q"):
+        elif k in ("enter", "esc"):
             return
 
 
 def detail(sessions: Sessions, entry_id, drill_for):
     item, confusions, skills = sessions.detail(entry_id)
     ui.draw(screens.detail(item, confusions, skills))
-    if ui.press({"p": Detail.practise, "esc": Common.back}, gap=True) == "p":
+    if ui.press({"practise": Detail.practise, "esc": Common.back}, gap=True) == "practise":
         drill_for().practise_one(item)
 
 

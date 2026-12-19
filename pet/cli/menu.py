@@ -7,7 +7,7 @@ from ..core.ports import ModelError
 from ..sessions.factory import Sessions
 from ..sessions.memory import Remembering
 from ..sessions.settings import LEVELS, MOST_PER_DAY, PER_DAY, SPEEDS, TIMINGS, VOICES, Setting
-from ..texts import Common, Memory, Settings, Translate
+from ..texts import Common, Memory, Menu, Settings, Translate
 from .translate import Translation
 
 
@@ -19,7 +19,7 @@ def choose(title, options, current=None, cancel=True):
         k, at = ui.pick(partial(screens.options, title, labels, now, cancel), len(values), at)
         if k == "enter":
             return values[at]
-        if cancel and k in ("esc", "q"):
+        if cancel and k == "esc":
             return None
 
 
@@ -36,7 +36,7 @@ def pick_deck(setting: Setting, first=False):
         if k == "enter":
             setting.pick_deck(str(at + 1))
             return
-        if not first and k in ("esc", "q"):
+        if not first and k == "esc":
             return
 
 
@@ -80,7 +80,7 @@ def settings(setting: Setting, speaker, remembering: Remembering):
     while True:
         view, s = setting.view(), setting.load()
         k, at = ui.pick(partial(screens.settings, view), 9 if setting.chosen else 7, at)
-        if k in ("esc", "q"):
+        if k == "esc":
             return
         if k != "enter":
             continue
@@ -114,18 +114,18 @@ def memory(remembering: Remembering):
         at = min(at, max(0, len(facts) - 1))
         k, at = ui.pick(partial(screens.memory_page, facts, waiting, mistakes), len(facts) + bool(waiting), at)
         if k == "enter" and at < len(facts):
-            if ui.press({"esc": Common.cancel, "y": Memory.forget}, screens.forget_ask(facts[at]) + "  ") == "y":
+            if ui.press({"esc": Common.cancel, "forget": Memory.forget}, screens.forget_ask(facts[at]) + "  ") \
+                    == "forget":
                 remembering.forget(facts[at])
-        elif k in ("enter", "c") and waiting:
+        elif k == "enter" and waiting:
             confirm(remembering.confirm, waiting)
-        elif k in ("esc", "q"):
+        elif k == "esc":
             return
 
 
 # Each name is also the Sitting method that runs it.
 MENU = ("study", "test", "translate", "chat", "articles", "settings", "stats")
 ROWS = (*MENU, "voice", "quit")
-LETTERS = {"m": "voice", "q": "quit"}
 
 
 class Sitting:
@@ -172,7 +172,9 @@ class Sitting:
 def menu(sessions: Sessions, silent):
     v = sessions.today(MENU, silent)
     k, at = ui.pick(partial(screens.main_menu, v), len(ROWS), MENU.index(v.next) if v.next else 0)
-    return ROWS[at] if k == "enter" else LETTERS.get(k, k)
+    if k == "esc":
+        return "quit" if ui.press({"quit": Menu.quit, "esc": Common.cancel}, Menu.quit_ask + "  ") == "quit" else k
+    return ROWS[at] if k == "enter" else k
 
 
 def loading():

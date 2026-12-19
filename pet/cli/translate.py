@@ -41,10 +41,10 @@ class Translation:
         started, turn = time.perf_counter(), None
         while True:
             k = answer.key(screens.translate_keys(to_english, self.silent), before)
-            if k == "s":
+            if k == "a":
                 said = None
                 break
-            if k == "i" or (k == "enter" and self.silent):
+            if k == "e" or (k == "enter" and self.silent):
                 if said := ui.line(T.typing):
                     break
             elif k == "enter":

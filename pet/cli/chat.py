@@ -28,9 +28,9 @@ class Chat:
         try:
             while True:
                 k = ui.press(screens.KEYS["chat"], margin=False, erase=True)  # the talk runs at column 0
-                if k not in ("h", "t"):
+                if k not in ("r", "a"):
                     self.speaker.stop()
-                if k in ("esc", "q"):
+                if k == "esc":
                     break
                 try:
                     if self.handle(k):
@@ -53,17 +53,17 @@ class Chat:
                 if s.is_stop(text) and ui.press(screens.KEYS["stop"], T.stop + "  ") == "enter":
                     return True
                 self.turn(text, voice=True)
-        elif k == "i":
+        elif k == "e":
             s.start_check()
             if text := ui.line(T.typing, margin=False):
                 self.turn(text, voice=False)
-        elif k in ("tab", "r"):
+        elif k == "tab":
             self.speaker.say(s.last)
-        elif k == "h":
+        elif k == "r":
             ui.show(*screens.hint(*s.hint()))
-        elif k == "t":
+        elif k == "a":
             self.translate()
-        elif k == "k":
+        elif k == "q":
             self.undo()
         return False
 
@@ -146,18 +146,18 @@ class Chat:
             ui.show(*screens.more_corrections(r.more))
 
 
-VOTES = {"enter": "useful", "k": "misheard", "n": "unneeded"}
+VOTES = {"enter": "useful", "w": "unneeded", "q": "misheard"}
 
 
 def confirm(answer, asks):
-    """y or n for each change; Esc leaves the rest for later."""
+    """Yes or no for each change; Esc leaves the rest for later."""
     for p in asks:
-        while (k := ui.press({"y": Memory.yes, "n": Memory.no, "esc": Memory.skip}, screens.memory_ask(p) + "  ")) \
-                not in ("y", "n", "esc"):
+        while (k := ui.press({"yes": Memory.yes, "no": Memory.no, "esc": Memory.skip}, screens.memory_ask(p) + "  ")) \
+                not in ("yes", "no", "esc"):
             pass
         if k == "esc":
             return
-        answer(p, k == "y")
+        answer(p, k == "yes")
 
 
 def ask_vote():

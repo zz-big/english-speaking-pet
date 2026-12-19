@@ -724,7 +724,7 @@ class StoreCase(unittest.TestCase):
     def test_unjudged_answer_can_be_accepted_by_the_learner(self):
         ear = types.SimpleNamespace(listen=lambda: "I like it", asr_ms=1)
         d = drill.Drill(Sessions(self.records, self.failing_models()), ear, SayVoice(mute=True))
-        presses = iter(["enter", "o"])
+        presses = iter(["enter", "w"])
         with mock.patch.object(ui, "key", lambda *a, **k: next(presses)), mock.patch.object(ui, "frame"), \
              mock.patch("builtins.print"):
             d.practice.round = Round(self.records, EXERCISES["say"], [], "review",

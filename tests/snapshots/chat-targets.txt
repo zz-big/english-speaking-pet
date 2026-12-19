@@ -6,16 +6,16 @@
   · Could you say that again?
 
 小精灵：Hi! How was your day? 
-[回车] 说话  [t] 看中文  [h] 提示  [i] 打字  [Tab] 重听  [k] 听错了  [Esc] 结束<enter>
+[回车] 说话  [a] 看中文  [r] 提示  [e] 打字  [Tab] 重听  [q] 听错了  [Esc] 结束<enter>
 你：    Yes, I agree with you.
         你今天过得怎么样？
   ✓ 用上了：I agree with you.
 小精灵：Hi! How was your day? 
-[回车] 说话  [t] 看中文  [h] 提示  [i] 打字  [Tab] 重听  [k] 听错了  [Esc] 结束<enter>
+[回车] 说话  [a] 看中文  [r] 提示  [e] 打字  [Tab] 重听  [q] 听错了  [Esc] 结束<enter>
 你：    I agree with you.
         你今天过得怎么样？
 小精灵：Hi! How was your day? 
-[回车] 说话  [t] 看中文  [h] 提示  [i] 打字  [Tab] 重听  [k] 听错了  [Esc] 结束<q>
+[回车] 说话  [a] 看中文  [r] 提示  [e] 打字  [Tab] 重听  [q] 听错了  [Esc] 结束<esc>
 
 总结  你说了 2 次。
   没发现明显的语法错误（识别有时会悄悄改对）。

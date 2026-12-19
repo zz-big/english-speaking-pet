@@ -28,6 +28,7 @@ from pet.storage.sql import CONTENT_SCHEMA
 from pet.core.model import ModelCall
 from pet.core.ports import ModelError
 from pet.cli import exercises
+from pet.texts import Menu
 from pet.sessions.exercises import choose
 
 SNAPSHOTS = Path(__file__).resolve().parent / "snapshots"
@@ -134,7 +135,7 @@ class Keys:
         elif self.answers:
             k = self.answers.pop(0)
         else:
-            k = "q" if self.finished else "enter"
+            k = ("enter" if Menu.quit_ask in prompt else "esc") if self.finished else "enter"
         if k == "space":
             k = "enter"  # as ui.key: space is enter
         print(f"<{k}>")
@@ -229,7 +230,7 @@ class Screens(unittest.TestCase):
                      "3", "1", "4", "esc", "4", "1", "5", "2", "6", "2", "esc",
                      "5", "esc",  # articles: none yet
                      "7", "1", "esc", "x", "esc",  # statistics, detail
-                     "m", "m", "q"],
+                     "8", "8", "esc", "enter"],  # voice off and on again, then quit
                     lines=["abc", "25"])
         ear = types.SimpleNamespace(listen=lambda: "I goes home.", asr_ms=5, released_at=0.0)
         self.check("menu", lambda: menu.run(Sessions(records, chat_models()), ear, SayVoice(mute=True)), keys)
@@ -263,7 +264,7 @@ api = "transcriptions"
                      "8", "2", "enter",  # the 9B file is not there: nothing changes
                      "8", "3", "enter",  # a cloud service: where the text goes is said
                      "9", "1",  # back to built-in speech recognition
-                     "esc", "q"])
+                     "esc", "esc", "enter"])
         self.check("models", lambda: menu.run(Sessions(records, None, chosen), None, SayVoice(mute=True)), keys)
         self.assertEqual(used, [["llm"], ["asr"]])
         s = records.settings.load()
@@ -324,11 +325,12 @@ api = "transcriptions"
         ear = types.SimpleNamespace(listen=lambda chinese=False: next(said), asr_ms=5, released_at=0.0)
         keys = Keys(["3", "1",  # Chinese to English
                      "enter", "enter",  # said with a slip: the meaning is right
-                     "enter", "o",  # said wrong, but the learner says it is fine
-                     "i", "enter",  # typed, right as typed
+                     "enter", "w",  # said wrong, but the learner says it is fine
+                     "e", "enter",  # typed, right as typed
                      "enter",
                      "3", "2", "enter", "enter",  # English to Chinese, said in Chinese
-                     "q", "enter", "q"], lines=["We need it today."])  # left after one: what was done is shown
+                     "esc", "enter",  # left after one: what was done is shown
+                     "esc", "enter"], lines=["We need it today."])
         with mock.patch("pet.sessions.translate.ROUND", 3):
             self.check("translating",
                        lambda: menu.run(Sessions(records, chat_models()), ear, SayVoice(mute=True)), keys)
@@ -336,7 +338,7 @@ api = "transcriptions"
     def test_chat(self):
         said = iter(["I goes home.", "I have a cat.", "It was fun.", "I goes home.", "Fine."])
         ear = types.SimpleNamespace(listen=lambda: next(said), asr_ms=5, released_at=0.0)
-        for mode, keys in (("end", ["enter", "h", "t", "t", "enter", "i", "k", "k", "q", "enter", "n", "k"]),
+        for mode, keys in (("end", ["enter", "r", "a", "a", "enter", "e", "q", "q", "esc", "enter", "w", "q"]),
                            ("now", ["enter", "space", "?", "tab", "esc", "enter"])):
             records, _ = self.records(f"{mode}.db")
             records.settings.save(correct=mode, chat_level="beginner")
@@ -352,7 +354,7 @@ api = "transcriptions"
         said = iter(["Yes, I agree with you.", "I agree with you."])
         ear = types.SimpleNamespace(listen=lambda: next(said), asr_ms=5, released_at=0.0)
         self.check("chat-targets", lambda: Chat(Sessions(records, chat_models()), ear, SayVoice(mute=True)).run(),
-                   Keys(["enter", "enter", "q"]))
+                   Keys(["enter", "enter", "esc"]))
 
     def test_memory(self):
         """What the learner says about themselves: learned after a chat, a change asked about, then a mistake
@@ -377,10 +379,10 @@ api = "transcriptions"
         ear = types.SimpleNamespace(listen=lambda: next(said), asr_ms=5, released_at=0.0)
         records.talk.log_correction("I goes home.", "I go home.", "useful", "agreement")
         records.talk.log_correction("She go out.", "She goes out.", "useful", "agreement")  # twice: practised
-        keys = Keys(["4", "enter", "enter", "q", "enter",  # first chat: two facts learned
-                     "4", "enter", "enter", "q", "y", "enter",  # second: a new job, once the learner says so
-                     "6", "7", "3", "y",  # settings, memory: forget cooking
-                     "esc", "esc", "q"])
+        keys = Keys(["4", "enter", "enter", "esc", "enter",  # first chat: two facts learned
+                     "4", "enter", "enter", "esc", "enter", "enter",  # second: a new job, once the learner says so
+                     "6", "7", "3", "right", "enter",  # settings, memory: forget cooking
+                     "esc", "esc", "esc", "enter"])
         self.check("memory", lambda: menu.run(Sessions(records, models), ear, SayVoice(mute=True)), keys)
 
     def test_articles(self):
@@ -401,18 +403,18 @@ api = "transcriptions"
                    "The effects build up over weeks, and people rarely notice them.\n\n"
                    "A storm of studies followed.\n\nThe last paragraph waits.")
         chinese = "如何准备雅思口语\n\n先练最常见的话题。\n每天说十分钟。\n\n录下来，再听一遍。"
-        keys = Keys(["5", "p",  # paste the English one; it is translated up to the storm
-                     "v", "v", "v",  # English only, Chinese only, back to both
+        keys = Keys(["5", "enter",  # paste the English one; it is translated up to the storm
+                     "a", "a", "a",  # English only, Chinese only, back to both
                      "down", "up",  # the next page and back
-                     "t",  # try the storm again: it fails again
+                     "right", "right", "right", "right", "right", "enter",  # Go on: the storm fails again
                      "esc", "1", "esc",  # from the list, still partly translated; opening it carries on
-                     "1", "e",  # rename
-                     "left", "enter", "enter",  # left from Next page goes round to Delete: Enter keeps it
-                     "right", "enter", "v",  # right again to Next page, pressed; a view by its key
-                     "d", "y",  # d, then y, deletes it
-                     "p",  # nothing pasted, the Esc way
+                     "1", "left", "left", "enter",  # round from Next page to Rename
+                     "right", "enter", "enter",  # Delete: Cancel is lit, so Enter keeps it
+                     "right", "enter", "a",  # right again to Next page, pressed; a view by its key
+                     "left", "enter", "right", "enter",  # Delete, then Delete in the question
+                     "enter",  # nothing pasted, the Esc way
                      "enter", "esc",  # the row to paste, the only one left: the Chinese one, English first
-                     "esc", "q"],
+                     "esc", "esc", "enter"],
                     lines=["Sleep"], texts=[english, None, chinese])
         self.check("articles", lambda: menu.run(Sessions(records, models), None, SayVoice(mute=True)), keys)
 
@@ -438,7 +440,7 @@ api = "transcriptions"
         records, _ = self.records()
         records.settings.save(correct="end")
         self.check("failures-chat", lambda: Chat(Sessions(records, models), ear, SayVoice(mute=True)).run(),
-                   Keys(["enter", "t", "q", "enter"]))
+                   Keys(["enter", "a", "esc", "enter"]))
 
 
 if __name__ == "__main__":

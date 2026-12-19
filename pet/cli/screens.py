@@ -15,19 +15,18 @@ STATS_LABELS = 8
 STREAK_GAP = " " * 10
 
 
-# Space is Enter everywhere, so hints name only Enter. Tab and Esc on practice screens are listed once, in the
-# main menu. Shared dicts: treat as read only.
+# Space is Enter everywhere, so hints name only Enter; answer.key adds Tab and Esc. Shared dicts: treat as read only.
 KEYS = {
     "front": {"enter": Exercises.show_meaning},
-    "back": {"enter": Exercises.knew, "2": Exercises.unsure, "3": Exercises.forgot},
+    "back": {"1": Exercises.knew, "2": Exercises.unsure, "3": Exercises.forgot, "report": Exercises.report},
     "next": {"enter": Common.next},
-    "said": {"enter": Common.next, "o": Exercises.mine_ok, "k": Exercises.misheard},
+    "said": {"enter": Common.next, "w": Exercises.mine_ok, "q": Exercises.misheard},
     "continue": {"enter": Common.go_on},
     "order": {Exercises.first_letter: Exercises.order_how, "enter": Exercises.hint},
-    "say": {"enter": Exercises.speak, "s": Exercises.show_answer},
-    "vote": {"enter": Summary.add, "k": Summary.misheard, "n": Summary.fine},
-    "chat": {"enter": Chat.talk, "t": Chat.translate, "h": Chat.hint, "i": Chat.type, "tab": Chat.again,
-             "k": Chat.undo, "esc": Chat.end},
+    "say": {"enter": Exercises.speak, "a": Exercises.show_answer},
+    "vote": {"enter": Summary.add, "w": Summary.fine, "q": Summary.misheard},
+    "chat": {"enter": Chat.talk, "a": Chat.translate, "r": Chat.hint, "e": Chat.type, "tab": Chat.again,
+             "q": Chat.undo, "esc": Chat.end},
     "stop": {"enter": Chat.stop_yes, "esc": Chat.stop_no},
 }
 
@@ -198,9 +197,9 @@ def translate_prompt(source, progress):
 
 def translate_keys(to_english, silent):
     if silent:
-        return {"enter": Translate.type, "s": Exercises.show_answer}
-    return {"enter": Translate.speak_en if to_english else Translate.speak_zh, "i": Translate.type,
-            "s": Exercises.show_answer}
+        return {"enter": Translate.type, "a": Exercises.show_answer}
+    return {"enter": Translate.speak_en if to_english else Translate.speak_zh, "e": Translate.type,
+            "a": Exercises.show_answer}
 
 
 def better_line(better, changed):
@@ -215,9 +214,9 @@ def reference_line(reference):
 def translated_keys(can_overrule, heard):
     labels = {"enter": Common.next}
     if can_overrule:
-        labels["o"] = Exercises.mine_ok
+        labels["w"] = Exercises.mine_ok
         if heard:
-            labels["k"] = Exercises.misheard
+            labels["q"] = Exercises.misheard
     return labels
 
 
@@ -440,15 +439,15 @@ def pages(lines, rows):
     return found + [page] if page or not found else found
 
 
-READING_KEYS = {"down": Articles.next_page, "up": Articles.prev_page, "v": Articles.view, "tab": Articles.read,
+READING_KEYS = {"down": Articles.next_page, "up": Articles.prev_page, "a": Articles.view, "tab": Articles.read,
                 "esc": Common.back}
 
 
 def article_actions(can_translate, translating):
     if translating:
         return {}
-    return ({"t": Articles.go_on} if can_translate else {}) | {"r": Articles.retranslate, "e": Articles.rename,
-                                                               "d": Articles.delete}
+    return ({"go_on": Articles.go_on} if can_translate else {}) | {
+        "retranslate": Articles.retranslate, "rename": Articles.rename, "delete": Articles.delete}
 
 
 def article_page(a: Article, page, at, total, actions, lit):

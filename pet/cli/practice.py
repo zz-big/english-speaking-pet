@@ -23,9 +23,9 @@ class Practice:
         if asked or not self.silent:
             self.speaker.say(item.use_en if phrase and item.kind == "word" else item.en)
 
-    def key(self, labels=None, item=None, letters=False, phrase=False, back=True):
+    def key(self, labels=None, item=None, phrase=False, back=True):
         replay = (lambda: self.play(item, asked=True, phrase=phrase)) if item else None
-        return answer.key(labels, replay, letters, back)
+        return answer.key(labels, replay, back)
 
     def screen(self, *body, labels=None):
         return Screen(self.title, body, labels or {}, self.progress)

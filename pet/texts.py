@@ -43,6 +43,7 @@ class Menu:
     switch = "切换"
     on, off = "开", "关"
     quit = "退出"
+    quit_ask = "要退出吗？"
     new = "新词 {n}"
     review = "复习 {n}"
     tests = "待巩固 {n}"
@@ -100,8 +101,8 @@ class Articles:
     directions = {"en": "英→中", "zh": "中→英"}
     views = {"both": "对照", "en": "英文", "zh": "中文"}
     translating = "正在翻译 …"
-    untranslated = "（还没翻译，按 t 接着翻）"
-    failed = "这一段没有翻译成功，按 t 重试。"
+    untranslated = "（还没翻译，按「接着翻」继续）"
+    failed = "这一段没有翻译成功，按「接着翻」重试。"
     next_page = "下一页"
     prev_page = "上一页"
     view = "换看法"
@@ -157,6 +158,7 @@ class Exercises:
     knew = "认识"
     unsure = "模糊"
     forgot = "忘了"
+    report = "内容有错"
     choose = "选意思"
     pick = "选这个"
     order = "拼句子"

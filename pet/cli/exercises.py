@@ -7,8 +7,8 @@ from ..texts import Exercises as T
 
 PAUSE = 0.35
 PAUSE_NOTE = 2.5
-RATINGS = {"enter": "knew", "1": "knew", "2": "unsure", "3": "forgot"}
-REPORT = "!"
+RATINGS = {"1": "knew", "2": "unsure", "3": "forgot"}
+REPORT = "report"
 TITLES = {"flash": (T.study, T.study_review), "choose": (T.choose, ""), "order": (T.order, ""),
           "fill": (T.fill, T.fill_review), "say": (T.say_learn, T.say)}
 
@@ -34,9 +34,9 @@ def pick_meaning(p: Practice, item):
         k, at = ui.pick(partial(screens.choice, p.title, p.progress, item, shown, None), len(shown), at)
         if k == "enter":
             break
-        if k in ("esc", "q"):
+        if k == "esc":
             raise answers.Quit
-        if k in ("tab", "r"):
+        if k == "tab":
             p.play(item, asked=True)
     picked = shown[at]
     outcome = p.round.exercise.pick(item, picked)
@@ -50,7 +50,7 @@ def pick_meaning(p: Practice, item):
 def type_out(p: Practice, item, task, prompt, answer, render, labels):
     while not task.finished:
         ui.draw(screens.typing(p.title, p.progress, prompt, render(task.done, task.misses > 0)))
-        task.press(p.key(labels, item, letters=True, phrase=True))
+        task.press(p.key(labels, item, phrase=True))
     result = task.result()
     ui.draw(screens.typed_result(p.title, p.progress, item, prompt, answer, result.clean))
     p.play(item, phrase=True)
@@ -83,7 +83,7 @@ def speak(p: Practice, item):
     answer = None
     while not answer:
         k = p.key(screens.KEYS["say"])
-        if k == "s":
+        if k == "a":
             break
         if k == "enter":
             p.speaker.stop()

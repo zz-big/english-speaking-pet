@@ -156,7 +156,7 @@ def press(labels, before="", margin=True, erase=False, held=(), gap=False):
     key in place (replay) and waits on. erase wipes the row once a key is taken, so the talk keeps no key hints.
     Pressed again with nothing written since, the row is drawn again where it is; gap puts a new row under an empty
     line."""
-    names = [k for k in labels if k in KEY_NAMES or len(k) == 1]
+    names = [k for k in labels if k in KEY_NAMES or len(k) == 1 or button(k)]
     at = 0
 
     def read():
@@ -334,6 +334,12 @@ def note(text):
     show(dim(text))
 
 
+def button(k):
+    """An action with no key of its own, pressed only by lighting it and pressing Enter (rare or risky ones)."""
+    return len(k) > 1 and k.isascii() and k.isidentifier() and k not in KEY_NAMES and k not in Common.key_names
+
+
 def keys(lit=None, **labels):
-    return "  ".join((inverse if k == lit else dim)(f"[{Common.key_names.get(k, k)}] {v}") for k, v in labels.items())
+    return "  ".join((inverse if k == lit else dim)(v if button(k) else f"[{Common.key_names.get(k, k)}] {v}")
+                     for k, v in labels.items())
 

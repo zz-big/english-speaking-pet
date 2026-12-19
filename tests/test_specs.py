@@ -9,6 +9,8 @@ from pet.storage.fsrs import GRADES
 from pet.cli import answer as cli_answer
 from pet.cli import chat as cli_chat
 from pet.cli import exercises as cli_exercises
+from pet.cli import screens
+from pet.texts import Articles, Chat, Exercises, Summary, Translate
 from pet.core import coach, context, profile, rules
 from pet.core.model import ARTICLE_VIEWS, Article, Sentence, Settings, Term, Today
 from pet.core.text import language
@@ -107,13 +109,29 @@ class Learning(unittest.TestCase):
     def test_card_ratings(self):
         table = {"knew": "good", "unsure": "hard", "forgot": "again"}
         self.assertEqual({r: Flash.rate(r).grade for r in table}, table)
-        self.assertEqual(cli_exercises.RATINGS, {"enter": "knew", "1": "knew", "2": "unsure", "3": "forgot"})
+        self.assertEqual(cli_exercises.RATINGS, {"1": "knew", "2": "unsure", "3": "forgot"})
 
 
 class Judging(unittest.TestCase):
     def test_objections(self):
         self.assertEqual((rules.MISHEARD, rules.FINE), ("misheard", "fine"))
-        self.assertEqual(cli_answer.OBJECTIONS, {"k": "misheard", "o": "fine"})
+        self.assertEqual(cli_answer.OBJECTIONS, {"q": "misheard", "w": "fine"})
+
+    def test_a_letter_means_one_thing_on_every_page(self):
+        meanings = {  # letter: what it does, whatever the page
+            "q": {Exercises.misheard, Summary.misheard, Chat.undo},  # it heard wrong
+            "w": {Exercises.mine_ok, Summary.fine},  # I was right
+            "e": {Translate.type, Chat.type},
+            "r": {Chat.hint},
+            "a": {Exercises.show_answer, Chat.translate, Articles.view},  # look
+        }
+        bars = [*screens.KEYS.values(), screens.READING_KEYS, screens.article_actions(True, False),
+                *(screens.translate_keys(*a) for a in ((True, False), (False, False), (True, True))),
+                screens.translated_keys(True, True)]
+        letters = {(k, v) for bar in bars for k, v in bar.items() if len(k) == 1 and k.isalpha()}
+        self.assertEqual({k for k, _ in letters}, set(meanings))
+        for k, label in letters:
+            self.assertIn(label, meanings[k], k)
 
     def test_spoken_answer_outcomes(self):
         table = {  # (verdict, objection): outcome

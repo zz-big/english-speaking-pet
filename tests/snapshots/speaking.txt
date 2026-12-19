@@ -20,7 +20,7 @@
 
   我同意你的看法。
 
-  [回车] 说英文  [s] 看答案  [Esc] 返回 <enter>
+  [回车] 说英文  [a] 看答案  [Esc] 返回 <enter>
   你说：I agree with you.
   ✓ 对了
 
@@ -28,20 +28,20 @@
 
   你能再说一遍吗？
 
-  [回车] 说英文  [s] 看答案  [Esc] 返回 <enter>
+  [回车] 说英文  [a] 看答案  [Esc] 返回 <enter>
   你说：Could you say it again?
 
   Could you say that again?
   你能再说一遍吗？
   没听到：that
 
-  [回车] 下一条  [o] 我这样说也行  [k] 听错了  [Tab] 再听  [Esc] 返回 <enter>
+  [回车] 下一条  [w] 我这样说也行  [q] 听错了  [Tab] 再听  [Esc] 返回 <enter>
 
   说出来  ━━  1/2
 
   你能再说一遍吗？
 
-  [回车] 说英文  [s] 看答案  [Esc] 返回 <enter>
+  [回车] 说英文  [a] 看答案  [Esc] 返回 <enter>
   你说：I am agree you.
   ✓ 也可以。参考说法：Could you say that again?
   更好：I agree with you.
@@ -52,7 +52,7 @@
 
   这一轮巩固完了。
 
-  [回车] 回到菜单 <q>
+  [回车] 回到菜单 <esc>
 
   小精灵
 
@@ -69,5 +69,6 @@
     9  退出
 
   [↑↓] 选择  [回车] 开始
-<q>
+<esc>
+  要退出吗？  退出  [Esc] 取消 <enter>
   再见。
