@@ -8,7 +8,8 @@ class Common:
     loading = "正在加载模型……"
     goodbye = "再见。"
     you_said = "你说：{text}"
-    key_names = {"enter": "回车", "space": "空格", "back": "退格", "tab": "Tab", "esc": "Esc"}
+    key_names = {"enter": "回车", "space": "空格", "back": "退格", "tab": "Tab", "esc": "Esc",
+                 "right": "→", "left": "←"}
     move = "选择"
     ok = "确定"
     cancel = "取消"
@@ -98,10 +99,10 @@ class Articles:
     directions = {"en": "英→中", "zh": "中→英"}
     views = {"both": "对照", "en": "英文", "zh": "中文"}
     translating = "正在翻译 …"
-    untranslated = "（还没翻译，在「更多」里选接着翻）"
-    failed = "这一段没有翻译成功，在「更多」里选接着翻重试。"
-    turn = "翻页"
-    more = "更多"
+    untranslated = "（还没翻译，按 t 接着翻）"
+    failed = "这一段没有翻译成功，按 t 重试。"
+    next_page = "下一页"
+    prev_page = "上一页"
     view = "换看法"
     read = "朗读本页"
     go_on = "接着翻"

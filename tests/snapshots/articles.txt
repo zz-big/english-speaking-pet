@@ -54,9 +54,8 @@
   正在翻译 …
 
   A storm of studies followed.
-  正在翻译 …
 
-  [←→] 翻页  [回车] 更多  [Esc] 返回
+  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
 
   Why We Sleep  ━━  1/2
 
@@ -71,26 +70,8 @@
   正在翻译 …
 
   A storm of studies followed.
-  正在翻译 …
 
-  [←→] 翻页  [回车] 更多  [Esc] 返回
-
-  Why We Sleep  ━━  1/2
-
-  英→中 · 机器翻译 · 对照
-
-  Researchers have found that people who sleep less than
-  six hours a night perform worse on memory tests.
-    译文：Researchers have found t
-
-  The effects build up over weeks, and people rarely notice
-  them.
-    译文：The effects build up ove
-
-  A storm of studies followed.
-  正在翻译 …
-
-  [←→] 翻页  [回车] 更多  [Esc] 返回
+  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
 
   Why We Sleep  ━━  1/2
 
@@ -105,9 +86,8 @@
     译文：The effects build up ove
 
   A storm of studies followed.
-  这一段没有翻译成功，在「更多」里选接着翻重试。
 
-  [←→] 翻页  [回车] 更多  [Esc] 返回
+  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
 
   Why We Sleep  ━━  1/2
 
@@ -122,9 +102,25 @@
     译文：The effects build up ove
 
   A storm of studies followed.
-  这一段没有翻译成功，在「更多」里选接着翻重试。
 
-  [←→] 翻页  [回车] 更多  [Esc] 返回
+  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+
+  Why We Sleep  ━━  1/2
+
+  英→中 · 机器翻译 · 对照
+
+  Researchers have found that people who sleep less than
+  six hours a night perform worse on memory tests.
+    译文：Researchers have found t
+
+  The effects build up over weeks, and people rarely notice
+  them.
+    译文：The effects build up ove
+
+  A storm of studies followed.
+
+  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+  [t] 接着翻  [r] 重译  [e] 改标题  [d] 删除
 <v>
 
   Why We Sleep  ━  1/1
@@ -141,7 +137,8 @@
 
   The last paragraph waits.
 
-  [回车] 更多  [Esc] 返回
+  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+  [t] 接着翻  [r] 重译  [e] 改标题  [d] 删除
 <v>
 
   Why We Sleep  ━  1/1
@@ -152,11 +149,12 @@
 
   译文：The effects build up ove
 
-  这一段没有翻译成功，在「更多」里选接着翻重试。
+  这一段没有翻译成功，按 t 重试。
 
-  （还没翻译，在「更多」里选接着翻）
+  （还没翻译，按 t 接着翻）
 
-  [回车] 更多  [Esc] 返回
+  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+  [t] 接着翻  [r] 重译  [e] 改标题  [d] 删除
 <v>
 
   Why We Sleep  ━━  1/2
@@ -172,19 +170,22 @@
     译文：The effects build up ove
 
   A storm of studies followed.
-  这一段没有翻译成功，在「更多」里选接着翻重试。
 
-  [←→] 翻页  [回车] 更多  [Esc] 返回
+  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+  [t] 接着翻  [r] 重译  [e] 改标题  [d] 删除
 <right>
 
   Why We Sleep  ━━  2/2
 
   英→中 · 机器翻译 · 对照
 
-  The last paragraph waits.
-  （还没翻译，在「更多」里选接着翻）
+  这一段没有翻译成功，按 t 重试。
 
-  [←→] 翻页  [回车] 更多  [Esc] 返回
+  The last paragraph waits.
+  （还没翻译，按 t 接着翻）
+
+  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+  [t] 接着翻  [r] 重译  [e] 改标题  [d] 删除
 <left>
 
   Why We Sleep  ━━  1/2
@@ -200,22 +201,10 @@
     译文：The effects build up ove
 
   A storm of studies followed.
-  这一段没有翻译成功，在「更多」里选接着翻重试。
 
-  [←→] 翻页  [回车] 更多  [Esc] 返回
-<enter>
-
-  更多
-
-  › 1  换看法
-    2  朗读本页
-    3  接着翻
-    4  重译
-    5  改标题
-    6  删除
-
-  [↑↓] 选择  [回车] 确定  [Esc] 返回
-<3>
+  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+  [t] 接着翻  [r] 重译  [e] 改标题  [d] 删除
+<t>
 
   Why We Sleep  ━━  1/2
 
@@ -230,26 +219,8 @@
     译文：The effects build up ove
 
   A storm of studies followed.
-  正在翻译 …
 
-  [←→] 翻页  [回车] 更多  [Esc] 返回
-
-  Why We Sleep  ━━  1/2
-
-  英→中 · 机器翻译 · 对照
-
-  Researchers have found that people who sleep less than
-  six hours a night perform worse on memory tests.
-    译文：Researchers have found t
-
-  The effects build up over weeks, and people rarely notice
-  them.
-    译文：The effects build up ove
-
-  A storm of studies followed.
-  这一段没有翻译成功，在「更多」里选接着翻重试。
-
-  [←→] 翻页  [回车] 更多  [Esc] 返回
+  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
 
   Why We Sleep  ━━  1/2
 
@@ -264,9 +235,25 @@
     译文：The effects build up ove
 
   A storm of studies followed.
-  这一段没有翻译成功，在「更多」里选接着翻重试。
 
-  [←→] 翻页  [回车] 更多  [Esc] 返回
+  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+
+  Why We Sleep  ━━  1/2
+
+  英→中 · 机器翻译 · 对照
+
+  Researchers have found that people who sleep less than
+  six hours a night perform worse on memory tests.
+    译文：Researchers have found t
+
+  The effects build up over weeks, and people rarely notice
+  them.
+    译文：The effects build up ove
+
+  A storm of studies followed.
+
+  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+  [t] 接着翻  [r] 重译  [e] 改标题  [d] 删除
 <esc>
 
   文章
@@ -290,26 +277,8 @@
     译文：The effects build up ove
 
   A storm of studies followed.
-  正在翻译 …
 
-  [←→] 翻页  [回车] 更多  [Esc] 返回
-
-  Why We Sleep  ━━  1/2
-
-  英→中 · 机器翻译 · 对照
-
-  Researchers have found that people who sleep less than
-  six hours a night perform worse on memory tests.
-    译文：Researchers have found t
-
-  The effects build up over weeks, and people rarely notice
-  them.
-    译文：The effects build up ove
-
-  A storm of studies followed.
-  这一段没有翻译成功，在「更多」里选接着翻重试。
-
-  [←→] 翻页  [回车] 更多  [Esc] 返回
+  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
 
   Why We Sleep  ━━  1/2
 
@@ -324,9 +293,25 @@
     译文：The effects build up ove
 
   A storm of studies followed.
-  这一段没有翻译成功，在「更多」里选接着翻重试。
 
-  [←→] 翻页  [回车] 更多  [Esc] 返回
+  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+
+  Why We Sleep  ━━  1/2
+
+  英→中 · 机器翻译 · 对照
+
+  Researchers have found that people who sleep less than
+  six hours a night perform worse on memory tests.
+    译文：Researchers have found t
+
+  The effects build up over weeks, and people rarely notice
+  them.
+    译文：The effects build up ove
+
+  A storm of studies followed.
+
+  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+  [t] 接着翻  [r] 重译  [e] 改标题  [d] 删除
 <esc>
 
   文章
@@ -350,26 +335,8 @@
     译文：The effects build up ove
 
   A storm of studies followed.
-  正在翻译 …
 
-  [←→] 翻页  [回车] 更多  [Esc] 返回
-
-  Why We Sleep  ━━  1/2
-
-  英→中 · 机器翻译 · 对照
-
-  Researchers have found that people who sleep less than
-  six hours a night perform worse on memory tests.
-    译文：Researchers have found t
-
-  The effects build up over weeks, and people rarely notice
-  them.
-    译文：The effects build up ove
-
-  A storm of studies followed.
-  这一段没有翻译成功，在「更多」里选接着翻重试。
-
-  [←→] 翻页  [回车] 更多  [Esc] 返回
+  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
 
   Why We Sleep  ━━  1/2
 
@@ -384,9 +351,25 @@
     译文：The effects build up ove
 
   A storm of studies followed.
-  这一段没有翻译成功，在「更多」里选接着翻重试。
 
-  [←→] 翻页  [回车] 更多  [Esc] 返回
+  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+
+  Why We Sleep  ━━  1/2
+
+  英→中 · 机器翻译 · 对照
+
+  Researchers have found that people who sleep less than
+  six hours a night perform worse on memory tests.
+    译文：Researchers have found t
+
+  The effects build up over weeks, and people rarely notice
+  them.
+    译文：The effects build up ove
+
+  A storm of studies followed.
+
+  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+  [t] 接着翻  [r] 重译  [e] 改标题  [d] 删除
 <e>
   新标题（回车不改）：
 <Sleep>
@@ -404,22 +387,28 @@
     译文：The effects build up ove
 
   A storm of studies followed.
-  这一段没有翻译成功，在「更多」里选接着翻重试。
 
-  [←→] 翻页  [回车] 更多  [Esc] 返回
+  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+  [t] 接着翻  [r] 重译  [e] 改标题  [d] 删除
+<up>
+
+  Sleep  ━━  1/2
+
+  英→中 · 机器翻译 · 对照
+
+  Researchers have found that people who sleep less than
+  six hours a night perform worse on memory tests.
+    译文：Researchers have found t
+
+  The effects build up over weeks, and people rarely notice
+  them.
+    译文：The effects build up ove
+
+  A storm of studies followed.
+
+  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+  [t] 接着翻  [r] 重译  [e] 改标题  [d] 删除
 <enter>
-
-  更多
-
-  › 1  换看法
-    2  朗读本页
-    3  接着翻
-    4  重译
-    5  改标题
-    6  删除
-
-  [↑↓] 选择  [回车] 确定  [Esc] 返回
-<6>
   删除《Sleep》？原文和译文都会删掉。  [Esc] 取消  [y] 删除 <enter>
 
   Sleep  ━━  1/2
@@ -435,9 +424,58 @@
     译文：The effects build up ove
 
   A storm of studies followed.
-  这一段没有翻译成功，在「更多」里选接着翻重试。
 
-  [←→] 翻页  [回车] 更多  [Esc] 返回
+  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+  [t] 接着翻  [r] 重译  [e] 改标题  [d] 删除
+<down>
+
+  Sleep  ━━  1/2
+
+  英→中 · 机器翻译 · 对照
+
+  Researchers have found that people who sleep less than
+  six hours a night perform worse on memory tests.
+    译文：Researchers have found t
+
+  The effects build up over weeks, and people rarely notice
+  them.
+    译文：The effects build up ove
+
+  A storm of studies followed.
+
+  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+  [t] 接着翻  [r] 重译  [e] 改标题  [d] 删除
+<enter>
+
+  Sleep  ━━  2/2
+
+  英→中 · 机器翻译 · 对照
+
+  这一段没有翻译成功，按 t 重试。
+
+  The last paragraph waits.
+  （还没翻译，按 t 接着翻）
+
+  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+  [t] 接着翻  [r] 重译  [e] 改标题  [d] 删除
+<v>
+
+  Sleep  ━  1/1
+
+  英→中 · 机器翻译 · 英文
+
+  Researchers have found that people who sleep less than
+  six hours a night perform worse on memory tests.
+
+  The effects build up over weeks, and people rarely notice
+  them.
+
+  A storm of studies followed.
+
+  The last paragraph waits.
+
+  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+  [t] 接着翻  [r] 重译  [e] 改标题  [d] 删除
 <d>
   删除《Sleep》？原文和译文都会删掉。  [Esc] 取消  [y] 删除 <y>
   已删除。
@@ -492,7 +530,7 @@
   正在翻译 …
     录下来，再听一遍。
 
-  [回车] 更多  [Esc] 返回
+  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
 
   如何准备雅思口语  ━  1/1
 
@@ -504,7 +542,7 @@
   正在翻译 …
     录下来，再听一遍。
 
-  [回车] 更多  [Esc] 返回
+  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
 
   如何准备雅思口语  ━  1/1
 
@@ -516,7 +554,7 @@
   Translated: 9 characters.
     录下来，再听一遍。
 
-  [回车] 更多  [Esc] 返回
+  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
 
   如何准备雅思口语  ━  1/1
 
@@ -528,7 +566,8 @@
   Translated: 9 characters.
     录下来，再听一遍。
 
-  [回车] 更多  [Esc] 返回
+  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+  [r] 重译  [e] 改标题  [d] 删除
 <esc>
 
   文章

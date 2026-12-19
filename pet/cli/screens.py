@@ -364,7 +364,7 @@ def review_card(e, left):
 
 TITLE_WIDTH = 40
 ARTICLES_LISTED = 8  # one key each, with the row to paste
-READING_ROWS = 8  # rows of a reading screen that are not the article: title bar, the line under it, keys
+READING_ROWS = 9  # rows of a reading screen that are not the article: title bar, the line under it, two of keys
 PAD = "  "
 
 
@@ -439,18 +439,23 @@ def pages(lines, rows):
     return found + [page] if page or not found else found
 
 
-def article_page(a: Article, page, at, total):
-    under = dim(Articles.machine.format(direction=Articles.directions[a.lang], view=Articles.views[a.view]))
-    labels = ({"←→": Articles.turn} if total > 1 else {}) | {"enter": Articles.more, "esc": Common.back}
-    return Screen(clip(a.title, TITLE_WIDTH * 2), (under, "", *(line for _, line in page)), labels, (at + 1, total))
+READING_KEYS = {"right": Articles.next_page, "left": Articles.prev_page, "v": Articles.view, "tab": Articles.read,
+                "esc": Common.back}
 
 
 def article_actions(can_translate, translating):
-    actions = {"v": Articles.view, "tab": Articles.read}
     if translating:
-        return actions
-    return actions | ({"t": Articles.go_on} if can_translate else {}) | {"r": Articles.retranslate,
-                                                                          "e": Articles.rename, "d": Articles.delete}
+        return {}
+    return ({"t": Articles.go_on} if can_translate else {}) | {"r": Articles.retranslate, "e": Articles.rename,
+                                                               "d": Articles.delete}
+
+
+def article_page(a: Article, page, at, total, actions, lit):
+    """Two rows of keys under the article, one of them lit: ↑↓ moves it, Enter presses it."""
+    under = dim(Articles.machine.format(direction=Articles.directions[a.lang], view=Articles.views[a.view]))
+    rows = [keys(lit=lit, **labels) for labels in (READING_KEYS, actions) if labels]
+    return Screen(clip(a.title, TITLE_WIDTH * 2), (under, "", *(line for _, line in page), "", *rows),
+                  progress=(at + 1, total))
 
 
 def fact_line(f):

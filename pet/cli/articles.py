@@ -40,7 +40,7 @@ class Page:
     def __init__(self, reading: Reading, article_id, speaker):
         self.reading, self.speaker = reading, speaker
         self.article, self.paragraphs = reading.open(article_id)
-        self.at = 0
+        self.at, self.lit, self.order = 0, "right", []
         self.failed, self.translating = set(), False
 
     def run(self):
@@ -63,7 +63,11 @@ class Page:
     def draw(self):
         pages = self.pages()
         self.at = min(self.at, len(pages) - 1)
-        ui.draw(screens.article_page(self.article, pages[self.at], self.at, len(pages)))
+        actions = screens.article_actions(any(p.target is None for p in self.paragraphs), self.translating)
+        self.order = [*screens.READING_KEYS, *actions]
+        if self.lit not in self.order:
+            self.lit = self.order[0]
+        ui.draw(screens.article_page(self.article, pages[self.at], self.at, len(pages), actions, self.lit))
 
     def translate(self, rendered):
         self.translating = True
@@ -79,22 +83,22 @@ class Page:
                     self.paragraphs[r.n] = replace(self.paragraphs[r.n], target=r.text)
                 self.article = replace(self.article, translated=sum(p.target is not None for p in self.paragraphs))
                 self.draw()
-                if (k := ui.key(timeout=0, echo=False)) and not self.handle(k):
-                    return False
+                if k := ui.key(timeout=0, echo=False):
+                    if not self.handle(k):
+                        return False
+                    self.draw()
         finally:
             self.translating = False
         return True
 
-    def more(self):
-        actions = screens.article_actions(any(p.target is None for p in self.paragraphs), self.translating)
-        k, at = ui.pick(partial(screens.options, T.more, list(actions.values()), None, True), len(actions))
-        return list(actions)[at] if k == "enter" else None
-
     def handle(self, k):
+        if k in ui.MOVES:
+            self.lit = self.order[(self.order.index(self.lit) + ui.MOVES[k]) % len(self.order)]
+            return True
+        if k == "enter":
+            k = self.lit
         if k in ("esc", "q"):
             return False
-        if k in ("enter", "m"):
-            k = self.more()
         if k == "right":
             self.at += 1
         elif k in ("b", "left"):
