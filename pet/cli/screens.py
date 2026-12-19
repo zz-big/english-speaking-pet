@@ -164,8 +164,8 @@ def choice(title, progress, item, shown, picked=None, at=0):
                   {} if picked else {"↑↓": Common.move, "enter": Exercises.pick}, progress)
 
 
-def typing(title, progress, prompt, answer_line, hints):
-    return Screen(title, (f"{bold(prompt)}\n", answer_line), hints, progress)
+def typing(title, progress, prompt, answer_line):
+    return Screen(title, (f"{bold(prompt)}\n", answer_line), progress=progress)
 
 
 def typed_result(title, progress, item, prompt, answer, clean):

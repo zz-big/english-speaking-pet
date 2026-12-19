@@ -49,8 +49,8 @@ def pick_meaning(p: Practice, item):
 
 def type_out(p: Practice, item, task, prompt, answer, render, labels):
     while not task.finished:
-        ui.draw(screens.typing(p.title, p.progress, prompt, render(task.done, task.misses > 0), labels))
-        task.press(p.key(item=item, letters=True, phrase=True))
+        ui.draw(screens.typing(p.title, p.progress, prompt, render(task.done, task.misses > 0)))
+        task.press(p.key(labels, item, letters=True, phrase=True))
     result = task.result()
     ui.draw(screens.typed_result(p.title, p.progress, item, prompt, answer, result.clean))
     p.play(item, phrase=True)

@@ -805,18 +805,23 @@ class Player:
     def __init__(self, book, wrong_fills=0, quit_at_fill=False, hints_only=False, more=0, forgot=0, wrong_choice=0):
         self.book, self.wrong_fills, self.quit_at_fill, self.hints_only = book, wrong_fills, quit_at_fill, hints_only
         self.more, self.forgot, self.wrong_choice = more, forgot, wrong_choice
-        self.screen, self.queued, self.title, self.fills = "", [], None, []
+        self.screen, self.queued, self.title, self.fills, self.asked = "", [], None, [], None
 
     def see(self, *parts):
         title = "".join(parts[:2])
         fresh, self.title = title != self.title, title
         self.screen = "\n".join(parts)
-        prompt = parts[1].strip() if len(parts) > 1 else ""
-        if fresh and Exercises.order_how in self.screen:
+        if fresh:
+            self.asked = parts[1].strip() if len(parts) > 1 else ""
+
+    def typing(self, keys):
+        """The keys to type, read from the row of keys under a new question."""
+        prompt, self.asked = self.asked, None
+        if Exercises.order_how in keys:
             self.queued = [w[0].lower() for w in self.book.zh_en[prompt].split()]
-        elif fresh and Exercises.type_it in self.screen:
+        else:
             gap = self.book.prompt_gap[prompt]
-            given = Exercises.type_it_given in self.screen  # the first letter of each word is already there
+            given = Exercises.type_it_given in keys  # the first letter of each word is already there
             self.fills.append((prompt, given))
             self.queued = ["esc"] if self.quit_at_fill else \
                 [c for i, c in enumerate(gap) if c.isalnum() and not (given and (i == 0 or not gap[i - 1].isalnum()))]
@@ -835,7 +840,9 @@ class Player:
             if self.more < 0:
                 return "esc"
             return "enter"
-        if Exercises.type_it in self.screen or Exercises.order_how in self.screen:
+        if Exercises.type_it in prompt or Exercises.order_how in prompt:
+            if self.asked is not None:
+                self.typing(prompt)
             return self.queued.pop(0)
         lines = self.screen.split("\n")
         if f"] {Exercises.pick}" in self.screen:
