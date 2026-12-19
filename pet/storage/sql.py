@@ -173,9 +173,9 @@ SELECT s.entry_id, s.en, s.zh FROM ({TRANSLATABLE}) s
 """
 MISSED_TRANSLATIONS = """
 SELECT entry_id FROM review r
- WHERE exercise = 'translate' AND mistakes > 0
+ WHERE exercise = 'translate' AND mistakes > 0 AND at < :before
    AND id = (SELECT MAX(id) FROM review WHERE entry_id = r.entry_id AND exercise = 'translate')
- ORDER BY id DESC LIMIT ?
+ ORDER BY id DESC LIMIT :n
 """
 SET_STEP = """
 INSERT INTO progress (entry_id, step, first_seen, last_seen)

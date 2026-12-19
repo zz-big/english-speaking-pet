@@ -41,9 +41,11 @@ def done_today(records: Records):
 
 def translations(records: Records, n):
     level = CHAT_LEVELS[records.settings.load().chat_level]
-    end, library = day_bounds()[1], records.library
+    start, end = day_bounds()
+    library = records.library
     weak = [i.id for skill in ("recall_en", "recall_zh") for i in records.progress.due(skill, end)]
-    return coach.translations(library.translations_of(records.progress.missed_translations(n)),
+    missed = records.progress.missed_translations(coach.MISSED_MOST, start)  # not again the same learning day
+    return coach.translations(library.translations_of(missed),
                               library.translations_of(weak[:n * 2]), library.to_translate(level.translate_rank, n), n)
 
 

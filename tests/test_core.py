@@ -784,6 +784,18 @@ class StoreCase(unittest.TestCase):
         db.close()
         self.assertEqual(self.records.library.item("w:aterm0").zh, "词[31m")
 
+    def test_a_missed_translation_comes_back_on_a_later_day(self):
+        start = dt.datetime(2026, 12, 19, 10, tzinfo=dt.timezone.utc)
+        log = self.records.progress.log
+        with mock.patch("pet.storage.store.now", return_value=start):
+            log("w:aterm0", "translate", mistakes=2)
+            log("w:aterm1", "translate", mistakes=2)
+            log("w:aterm1", "translate", mistakes=0)  # right the second time: done with it
+        missed = self.records.progress.missed_translations
+        today, tomorrow = rules.day_bounds(start), rules.day_bounds(start + dt.timedelta(days=1))
+        self.assertEqual(missed(5, today[0]), [])  # not again the same day
+        self.assertEqual(missed(5, tomorrow[0]), ["w:aterm0"])
+
     def test_reported_entry_disappears(self):
         self.records.library.report("s:this is sentence0")
         self.assertNotIn("This is sentence0", [r.en for r in agenda.more(self.records, 5)])

@@ -136,7 +136,7 @@ class Judging(unittest.TestCase):
                                                                       translations_of=lambda ids: []),
                                         progress=types.SimpleNamespace(log=lambda *a, **k: None,
                                                                        due=lambda skill, before: [],
-                                                                       missed_translations=lambda n: []))
+                                                                       missed_translations=lambda n, before: []))
         t = Translating(None, records, to_english=True)
         q = types.SimpleNamespace(entry_id="s:x")
         for (verdict, said, objection), ok in table.items():
@@ -256,6 +256,9 @@ class Planning(unittest.TestCase):
         s = [Sentence(f"w:{n}", f"Sentence {n}.", "") for n in range(12)]
         self.assertEqual([x.entry_id for x in coach.translations([s[3]], [s[3], s[5]], s, 10)],
                          ["w:3", "w:5", "w:0", "w:1", "w:2", "w:4", "w:6", "w:7", "w:8", "w:9"])
+        missed = s[6:11]  # five missed: three come back, the rest of the round is new
+        self.assertEqual([x.entry_id for x in coach.translations(missed, [], s, 10)],
+                         ["w:6", "w:7", "w:8", "w:0", "w:1", "w:2", "w:3", "w:4", "w:5", "w:9"])
 
     def test_chat_targets(self):
         table = [  # (to say, at risk, recent): targets

@@ -132,8 +132,8 @@ class Progress(Protocol):
 
     def phrases(self, entry_ids: list[str]) -> list[Phrase]: ...
 
-    def missed_translations(self, n: int) -> list[str]:
-        """Entries whose last translation was wrong, the latest first."""
+    def missed_translations(self, n: int, before: str) -> list[str]:
+        """Entries whose last translation was wrong and made before `before`, the latest first."""
 
 
 class SettingsStore(Protocol):

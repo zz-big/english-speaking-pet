@@ -1,8 +1,10 @@
 """The sessions on their own, with no interface: what each feature's flow does, as any interface would drive it."""
+import datetime as dt
 import tempfile
 import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from pet.agent.runtime import Runner
 from pet.storage.store import Database
@@ -227,14 +229,16 @@ class Planning(SessionCase):
 
     def test_translation_starts_with_what_went_wrong_then_what_is_slipping(self):
         log = self.records.progress.log
-        log("w:aterm1", "translate", mistakes=2)
-        log("w:aterm2", "translate", mistakes=2)
-        log("w:aterm2", "translate", mistakes=0)  # right the second time
+        with mock.patch("pet.storage.store.now", return_value=dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=1)):
+            log("w:aterm1", "translate", mistakes=2)  # yesterday
+            log("w:aterm2", "translate", mistakes=2)
+            log("w:aterm2", "translate", mistakes=0)  # right the second time
+        log("w:aterm0", "translate", mistakes=2)  # today: not again until tomorrow
         self.due("w:bterm0", skill="recall_en")
         questions = Sessions(self.records, models()).translating(True).questions
         self.assertEqual([q.entry_id for q in questions[:2]], ["w:aterm1", "w:bterm0"])
         self.assertEqual(len(questions), 10)
-        self.assertEqual(len({q.english for q in questions}), 10)
+        self.assertEqual(len({q.entry_id for q in questions}), 10)  # one sentence of each word
 
     def test_chat_targets_what_is_due_to_be_said_first(self):
         for e in ("w:aterm0", "w:aterm2"):

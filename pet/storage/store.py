@@ -187,8 +187,8 @@ class SqlProgress:
         found = {r["id"]: _phrase(r) for r in self.db.all(sql.PHRASES_OF, json.dumps(entry_ids))}
         return [found[i] for i in entry_ids if i in found]
 
-    def missed_translations(self, n):
-        return [r["entry_id"] for r in self.db.all(sql.MISSED_TRANSLATIONS, n)]
+    def missed_translations(self, n, before):
+        return [r["entry_id"] for r in self.db.all(sql.MISSED_TRANSLATIONS, n=n, before=before)]
 
 
 class SqlSettings:

@@ -2,6 +2,7 @@ from .model import Today
 from .profile import same_thing
 
 TRANSLATIONS = 10
+MISSED_MOST = 3  # of a round of translations, the rest new
 CHAT_TARGETS = 5
 FOCUS_AFTER = 2  # times in the last 30 days before a kind of mistake is practised on purpose
 TOPIC_GAP = 3  # chats before the same thing about the learner opens one again
@@ -20,8 +21,9 @@ def first(*groups, n, key=lambda x: x):
 
 
 def translations(missed, weak, filler, n):
-    """Sentences translated wrongly last time, then sentences of words about to be forgotten, then any."""
-    return first(missed, weak, filler, n=n, key=lambda s: s.en.lower())
+    """A few sentences translated wrongly on an earlier day, then sentences of words about to be forgotten, then
+    any; one sentence of each word."""
+    return first(missed[:MISSED_MOST], weak, filler, n=n, key=lambda s: s.entry_id)
 
 
 def chat_targets(to_say, at_risk, recent, n=CHAT_TARGETS):
