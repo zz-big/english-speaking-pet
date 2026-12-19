@@ -23,7 +23,7 @@ def browse(reading: Reading, speaker):
         if k.isdigit() and 1 <= int(k) <= len(items):
             Page(reading, items[int(k) - 1].id, speaker).run()
         elif k == "p":
-            if (text := ui.text(T.paste_how)) is None:
+            if (text := ui.paste(screens.pasting)) is None:
                 continue
             if article_id := reading.paste(text):
                 Page(reading, article_id, speaker).run()

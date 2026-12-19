@@ -326,6 +326,24 @@ class ModelFailures(unittest.TestCase):
             models.ask("", "", {})
 
 
+class Pasting(unittest.TestCase):
+    def test_the_text_in_what_the_terminal_sent(self):
+        table = {  # what the terminal sent: the text
+            "\x1b[200~Title\r\rFirst line\rsecond line\x1b[201~": "Title\n\nFirst line\nsecond line",
+            "\x1b[200~One\r\nTwo\x1b[201~": "One\nTwo",  # Windows line ends
+            "\x1b[200~Pasted\x1b[201~ and typed": "Pasted and typed",
+            "typo\x7f\x7fpe": "type",
+            "\x1b[Aup\x1b[Bdown": "updown",  # arrow keys are not text
+            "\x1b[200~日常对话\x1b[201~": "日常对话",
+            "": "",
+        }
+        for raw, text in table.items():
+            self.assertEqual(ui.pasted(raw), text, raw)
+        whole = "\x1b[200~Split mark\x1b[201~"
+        self.assertEqual(ui.pasted(whole[:3]), "")  # a mark cut between two reads shows nothing yet
+        self.assertEqual(ui.pasted(whole), "Split mark")  # and is whole once read again
+
+
 class AnswerShape(unittest.TestCase):
     def test_answers_that_break_the_schema(self):
         from pet.agent.memory import SCHEMA

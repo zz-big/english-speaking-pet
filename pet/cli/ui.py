@@ -123,22 +123,59 @@ def line(prompt="", margin=True):
     return printable(text).strip()
 
 
-def text(prompt=""):
-    """Keys are read raw: a terminal's line editing would cut long lines short."""
-    show(prompt)
+PASTE_ON, PASTE_OFF = "\033[?2004h", "\033[?2004l"
+PASTE_START, PASTE_END = "\x1b[200~", "\x1b[201~"
+OTHER_KEY = re.compile(r"\x1b\[[0-9;]*[~A-Za-z]?|\x1b.?")
+
+
+def paste(preview):
+    """Text pasted or typed, shown as it comes by preview(text) -> Screen; Enter keeps it, Esc drops it (None).
+    Keys are read raw: a terminal's line editing would cut long lines short. The terminal marks what is pasted
+    (bracketed paste), so a newline inside it is text and only Enter pressed on its own keeps the text."""
     if not TTY:
-        return sys.stdin.read()
+        text = sys.stdin.read()
+        draw(preview(text))
+        return text
     _pending.clear()
     _key_mode()
-    fd, data = sys.stdin.fileno(), bytearray()
-    while chunk := os.read(fd, 65536):
-        if not data and chunk == b"\x1b":
-            return None
-        if b"\x04" in chunk:
-            data += chunk[:chunk.index(b"\x04")]
-            break
-        data += chunk
-    return data.decode(errors="ignore")
+    sys.stdout.write(PASTE_ON)
+    fd, raw = sys.stdin.fileno(), bytearray()
+    draw(preview(""))
+    try:
+        while chunk := os.read(fd, 65536):
+            if chunk == b"\x1b":
+                return None
+            if chunk in (b"\r", b"\n") and pasted(raw.decode(errors="ignore")).strip():
+                break
+            done = b"\x04" in chunk
+            raw += chunk[:chunk.index(b"\x04")] if done else chunk
+            draw(preview(pasted(raw.decode(errors="ignore"))))
+            if done:
+                break
+    finally:
+        sys.stdout.write(PASTE_OFF)
+        sys.stdout.flush()
+    return pasted(raw.decode(errors="ignore"))
+
+
+def pasted(raw):
+    """The text in what the terminal sent: paste marks and other keys dropped, backspace applied. Read again from
+    the start each time, so a mark split between two reads is whole by the end."""
+    out, i = [], 0
+    while i < len(raw):
+        if raw.startswith(PASTE_START, i) or raw.startswith(PASTE_END, i):
+            i += len(PASTE_START)
+        elif raw[i] == "\x1b":
+            i += len(OTHER_KEY.match(raw, i).group())
+        elif raw[i] in "\x7f\b":
+            out = out[:-1]
+            i += 1
+        elif raw.startswith("\r\n", i):
+            i += 1
+        else:
+            out.append("\n" if raw[i] == "\r" else raw[i])
+            i += 1
+    return "".join(out)
 
 
 def size():

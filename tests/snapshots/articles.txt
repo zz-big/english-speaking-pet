@@ -24,8 +24,22 @@
 
   [p] 粘贴新文章   [Esc] 返回
 <p>
-  粘贴文章（中文或英文都行），粘贴完按 Ctrl+D；不粘了按 Esc。
-<'Why We Sleep\n\nResearchers have found that people who sleep less than six hours a night perform worse\non memory tests.\n\nThe effects build up over weeks, and people rarely notice them.\n\nA storm of studies followed.\n\nThe last paragraph waits.'>
+
+  粘贴新文章
+
+  把文章粘贴到这里，中文或英文都行。
+
+  Why We Sleep
+  Researchers have found that people who sleep less than six …
+  on memory tests.
+  The effects build up over weeks, and people rarely notice t…
+  A storm of studies followed.
+  The last paragraph waits.
+
+  《Why We Sleep》 · 英文 · 4 段 · 38 词
+
+  [回车] 保存   [Esc] 不粘了
+<enter>
 
   Why We Sleep  ━━  1/2
 
@@ -452,8 +466,14 @@
 
   [p] 粘贴新文章   [Esc] 返回
 <p>
-  粘贴文章（中文或英文都行），粘贴完按 Ctrl+D；不粘了按 Esc。
-<None>
+
+  粘贴新文章
+
+  把文章粘贴到这里，中文或英文都行。
+
+
+  [Esc] 不粘了
+<esc>
 
   文章
 
@@ -468,8 +488,20 @@
 
   [p] 粘贴新文章   [Esc] 返回
 <p>
-  粘贴文章（中文或英文都行），粘贴完按 Ctrl+D；不粘了按 Esc。
-<'如何准备雅思口语\n\n先练最常见的话题。\n每天说十分钟。\n\n录下来，再听一遍。'>
+
+  粘贴新文章
+
+  把文章粘贴到这里，中文或英文都行。
+
+  如何准备雅思口语
+  先练最常见的话题。
+  每天说十分钟。
+  录下来，再听一遍。
+
+  《如何准备雅思口语》 · 中文 · 2 段 · 25 字
+
+  [回车] 保存   [Esc] 不粘了
+<enter>
 
   如何准备雅思口语  ━  1/1
 

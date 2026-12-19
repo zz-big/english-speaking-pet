@@ -86,7 +86,12 @@ class Articles:
     none = "还没有文章。粘贴一篇中文或英文文章，会逐段翻译成另一种语言，对照着读。"
     open = "打开"
     paste = "粘贴新文章"
-    paste_how = "粘贴文章（中文或英文都行），粘贴完按 Ctrl+D；不粘了按 Esc。"
+    paste_how = "把文章粘贴到这里，中文或英文都行。"
+    pasted = "《{title}》 · {lang} · {n} 段 · {size}"
+    langs = {"en": "英文", "zh": "中文"}
+    sizes = {"en": "{n} 词", "zh": "{n} 字"}
+    save = "保存"
+    cancel = "不粘了"
     nothing = "没有读到文字。"
     partly = "已译 {done}/{total}"
     machine = "{direction} · 机器翻译"

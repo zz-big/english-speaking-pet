@@ -146,10 +146,10 @@ class Keys:
         print(f"<{text}>")
         return text
 
-    def text(self, prompt=""):
-        ui.show(prompt)
+    def paste(self, preview):
         text = self.texts.pop(0) if self.texts else None
-        print(f"<{text!r}>")
+        ui.draw(preview(text or ""))
+        print("<enter>" if text else "<esc>")
         return text
 
 
@@ -202,7 +202,7 @@ class Screens(unittest.TestCase):
     def check(self, name, run, keys):
         out = io.StringIO()
         with mock.patch.object(ui, "key", keys.key), mock.patch.object(ui, "line", keys.line), \
-                mock.patch.object(ui, "text", keys.text), mock.patch.object(ui, "size", lambda: (60, 18)), \
+                mock.patch.object(ui, "paste", keys.paste), mock.patch.object(ui, "size", lambda: (60, 18)), \
                 contextlib.ExitStack() as stack, contextlib.redirect_stdout(out):
             for patch in keys.patches:
                 stack.enter_context(patch)

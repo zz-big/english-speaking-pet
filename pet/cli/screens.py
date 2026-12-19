@@ -6,6 +6,7 @@ from ..texts import (Articles, Chat, Common, Detail, Done, Drill, Errors, Exerci
 from .ui import blue, bold, dim, focus, green, keys, red, typed
 from .view import Screen, column, width
 from ..core.model import Article, Paragraph
+from ..core.text import split_article
 from ..sessions.articles import chinese, english
 from ..sessions.views import MenuView, SettingsView, SkillView, StatsView
 
@@ -492,6 +493,25 @@ def memory_page(facts, waiting, mistakes):
 
 def forget_ask(f):
     return Memory.forget_ask.format(value=f.value)
+
+
+PREVIEW_LINES = 6
+PREVIEW_WIDTH = 60
+
+
+def pasting(text):
+    """What has been pasted so far: the start and end of it, and the title and paragraphs it will be saved as."""
+    body = [Articles.paste_how, ""]
+    if parts := split_article(text):
+        title, lang, paragraphs = parts
+        lines = [line.strip() for line in text.splitlines() if line.strip()]
+        shown = lines if len(lines) <= PREVIEW_LINES + 1 else [*lines[:PREVIEW_LINES], "…", lines[-1]]
+        size = sum(len(p.split()) if lang == "en" else len(p) for p in paragraphs)
+        body += [*(dim(clip(line, PREVIEW_WIDTH)) for line in shown), "",
+                 Articles.pasted.format(title=title, lang=Articles.langs[lang], n=len(paragraphs),
+                                        size=Articles.sizes[lang].format(n=size))]
+    keys = {"enter": Articles.save, "esc": Articles.cancel} if parts else {"esc": Articles.cancel}
+    return Screen(Articles.paste, tuple(body), keys)
 
 
 def delete_ask(title):
