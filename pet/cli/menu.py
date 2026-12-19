@@ -1,4 +1,3 @@
-"""The main menu and settings in the terminal; the sessions (pet/sessions/settings.py, today.py) do the rest."""
 from . import articles, screens, stats, ui
 from .chat import Chat
 from .drill import Drill
@@ -10,8 +9,6 @@ from .translate import Translation
 
 
 def choose(title, options, extra=(), cancel=True):
-    """Ask for one of `options`, a list of (value, label) pairs numbered from 1, or of `extra`, (key, value, label)
-    triples shown after them; return the value, or None when the learner leaves with Esc (only if `cancel`)."""
     numbered = {str(n): option for n, option in enumerate(options, 1)} | {k: (v, label) for k, v, label in extra}
     labels = {k: label for k, (_, label) in numbered.items()} | ({"esc": Common.back} if cancel else {})
     ui.show(screens.options_line(title, labels))
@@ -26,8 +23,6 @@ def apply_speed(setting: Setting, speaker):
 
 
 def pick_deck(setting: Setting, first=False):
-    """Every deck on one screen under its goal; the learner types its number. An empty answer keeps the deck,
-    except the first time, when there is none to keep."""
     ui.draw(screens.decks(setting.decks(), setting.load().deck, first))
     while True:
         answer = ui.line(Settings.deck_ask_first if first else Settings.deck_ask)
@@ -36,14 +31,12 @@ def pick_deck(setting: Setting, first=False):
 
 
 def pick_voice(setting: Setting, first=False):
-    """Whether practice speaks and asks the learner to speak by default; m in the menu changes it for one sitting."""
     silent = choose(Settings.voice_ask, [(v, Settings.voices[v]) for v in VOICES], cancel=not first)
     if silent is not None:
         setting.save(silent=silent)
 
 
 def pick_per_day(setting: Setting):
-    """10, 20 or 30 new words a day, or a number of the learner's own."""
     n = choose(Settings.per_day_pick, [*((n, Settings.per_day_option.format(n=n)) for n in PER_DAY),
                                        ("own", Settings.per_day_own)])
     if n is None:
@@ -51,13 +44,12 @@ def pick_per_day(setting: Setting):
     while n == "own":
         answer = ui.line(screens.per_day_ask(MOST_PER_DAY))
         if not answer:
-            return  # nothing answer: keep what it was
+            return
         n = setting.per_day(answer) or "own"
     setting.save(new_per_day=int(n))
 
 
 def pick_model(setting: Setting, kind):
-    """Switch the conversation or speech model; say what is missing, or where data now goes."""
     options, current = setting.models(kind)
     pick = choose(Settings.llm if kind == "llm" else Settings.asr,
                   [(id, screens.model_label(kind, label)) for id, label in options])
@@ -72,7 +64,6 @@ def pick_model(setting: Setting, kind):
 
 
 def settings(setting: Setting, speaker):
-    """The model rows are there only when models can be switched."""
     while True:
         ui.draw(screens.settings(setting.view()))
         rows = 8 if setting.chosen else 6
@@ -101,18 +92,16 @@ def settings(setting: Setting, speaker):
         apply_speed(setting, speaker)
 
 
-# The main menu, in order: each item is numbered by its place and done by the Sitting method of its name.
+# Each name is also the Sitting method that runs it.
 MENU = ("study", "test", "translate", "chat", "articles", "settings", "stats")
 
 
 class Sitting:
-    """One run of the program: what the menu items work with, and silent mode for this sitting."""
-
     def __init__(self, sessions: Sessions, ear, speaker):
         self.sessions, self.ear, self.speaker = sessions, ear, speaker
         self.silent = sessions.silent()
 
-    # Each item returns True when it ended with something to read, so the menu waits for a key.
+    # An item returns True when it ended with something to read, so the menu waits for a key.
 
     def drill(self):
         return Drill(self.sessions, self.ear, self.speaker, self.silent)
@@ -140,7 +129,7 @@ class Sitting:
 
     def settings(self):
         settings(self.sessions.setting(), self.speaker)
-        self.silent = self.sessions.silent()  # a new default applies at once
+        self.silent = self.sessions.silent()
         return False
 
     def stats(self):
@@ -154,21 +143,14 @@ def menu(sessions: Sessions, silent):
 
 
 def loading():
-    """A model is still loading when it is first needed (said once)."""
     ui.show(Common.loading)
 
 
 def run(sessions: Sessions, ear, speaker):
-    """Say where data leaves the computer, if it does; on first run choose a deck and whether to speak; then
-    the menu until q.
-
-    Silent mode starts from the learner's default and m changes it for this sitting only,
-    so a quiet moment in the office does not switch speaking off for good.
-    """
     try:
         setting = sessions.setting()
         if leaving := setting.leaving():
-            ui.show(*map(screens.leaving, leaving))  # said once, before anything is sent
+            ui.show(*map(screens.leaving, leaving))  # before anything is sent
             ui.key("\n" + ui.keys(enter=Common.go_on))
         if sessions.first_run():
             pick_deck(setting, first=True)
@@ -185,7 +167,7 @@ def run(sessions: Sessions, ear, speaker):
             try:
                 if not getattr(sitting, items[pick])():
                     continue
-            except ModelError:  # anything a screen did not handle itself: back to the menu, not out
+            except ModelError:
                 speaker.stop()
                 ui.bad(Common.no_model)
             ui.key("\n" + ui.keys(enter=Common.to_menu))

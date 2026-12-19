@@ -1,4 +1,3 @@
-"""The memory model: FSRS through the fsrs package. Implements ports.Scheduler."""
 from fsrs import Card, Rating, Scheduler
 
 GRADES = {"good": Rating.Good, "hard": Rating.Hard, "again": Rating.Again}

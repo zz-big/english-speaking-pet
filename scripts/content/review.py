@@ -1,10 +1,7 @@
-"""A person checks the dictionary's draft words, one card at a time, and the dictionary keeps the decision.
+"""Each decision is written to the dictionary at once, so review can stop and resume anywhere.
 
-Keys: Enter confirms, e edits the card in $EDITOR, n writes a tip, x drops the word, s skips, q quits.
-Confirming sets the word's status to "confirmed", dropping to "rejected" (the build leaves it out); each decision
-is written to the dictionary (dictionary/words/) at once, so review can stop and resume anywhere.
 Run: uv run python scripts/content/review.py [--deck ielts] [--word agree]
-Draft words come the most common first. Rebuild the library afterwards: uv run python scripts/content/build.py
+Rebuild the library afterwards: uv run python scripts/content/build.py
 """
 import argparse
 import json
@@ -22,12 +19,10 @@ from pet.texts import Review  # noqa: E402
 from build import decks, load, save  # noqa: E402
 from check import word_problems  # noqa: E402
 
-EDITABLE = ("zh", "senses", "sentences", "note")  # what a person may change on a card
+EDITABLE = ("zh", "senses", "sentences", "note")
 
 
 def edit(w):
-    """Open the editable fields as JSON in $EDITOR; the changed fields, or None when the result breaks the format.
-    A Tatoeba sentence whose English was changed is no longer Tatoeba's, so it loses its ids."""
     with tempfile.NamedTemporaryFile("w+", suffix=".json", encoding="utf-8", delete=False) as f:
         json.dump({k: w.get(k) for k in EDITABLE}, f, ensure_ascii=False, indent=2)
         path = f.name
@@ -35,6 +30,7 @@ def edit(w):
         subprocess.run([*os.environ.get("EDITOR", "vi").split(), path], check=True)
         changed = json.loads(Path(path).read_text(encoding="utf-8"))
         changed = {k: changed[k] for k in EDITABLE if isinstance(changed, dict) and k in changed}
+        # A Tatoeba sentence whose English was changed is no longer Tatoeba's, so it loses its ids.
         original = {tuple(s["tatoeba"]): s["en"] for s in w["sentences"] if "tatoeba" in s}
         for s in changed.get("sentences", []):
             if isinstance(s, dict) and "tatoeba" in s and original.get(tuple(s["tatoeba"])) != s.get("en"):

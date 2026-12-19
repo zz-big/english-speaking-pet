@@ -32,6 +32,12 @@ replaces the ffmpeg input (e.g. a wav file).
 - Wording only in `pet/texts.py`, terminal layout only in `pet/cli/screens.py`, terminal output only in `pet/cli/ui.py`
   (`tests/test_layout.py` checks it). Code, comments and commits are English; Chinese only in `texts.py`, `setup`,
   `README.zh-CN.md`, the dictionary, test data and `docs/`.
+- The code is the truth about logic. Write no comments, or very few: only what the code cannot say, such as why a
+  non-obvious choice was made or a constraint from outside (a model, a server, the terminal). No docstring that
+  restates a name, no module overviews (they belong in `docs/`), no lists of allowed values.
+- Complex states and enumerations (learning steps, grades, verdicts, objections, event kinds, setting values, stored
+  enum columns) are pinned by table-driven spec tests in `tests/test_specs.py`, not by comments. Change a value and
+  its table together.
 - Every model call can fail: catch `ModelError` and degrade on the current screen, never exit. The judging and
   correction prompts were measured on the built-in 4B; change them with care.
 - `Progress.log` changes `skill` and appends to `review` in one transaction; keep it so.

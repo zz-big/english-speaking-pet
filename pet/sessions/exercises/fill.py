@@ -1,4 +1,3 @@
-"""Type the missing part of a sentence, or a word, letter by letter."""
 import random
 
 from ...core.rules import DONE
@@ -6,7 +5,6 @@ from .base import EXERCISES, Exercise, Typing, gap_of, register
 
 
 def first_letters(gap):
-    """Positions of each word's first letter."""
     return {i for i, c in enumerate(gap) if c.isalnum() and (i == 0 or not gap[i - 1].isalnum())}
 
 
@@ -32,7 +30,6 @@ class Fill(Exercise):
 
     @staticmethod
     def rebuild_first(item):
-        """A weak sentence is put in order before it is written."""
         return item.kind == "sentence" and item.weak and "order" in EXERCISES
 
     def task(self, item):
@@ -43,7 +40,6 @@ class Fill(Exercise):
 
 
 def another_sentence(records, item):
-    """A weak word is practised in a sentence other than the usual one."""
     others = [c for c in records.library.sentences(item.id) if c.en != item.use_en and c.zh and c.gap in c.en]
     if others:
         c = random.choice(others)

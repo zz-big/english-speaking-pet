@@ -1,4 +1,3 @@
-"""Grammar checking."""
 from ..core.text import same
 
 SYSTEM = """You check one sentence spoken by an adult learner of English.
@@ -19,7 +18,6 @@ EXPLAIN_SCHEMA = {"type": "object", "additionalProperties": False, "required": [
 
 
 def check(models, sentence):
-    """Return the corrected sentence, or None if nothing needs changing."""
     a = models.ask(SYSTEM, sentence, SCHEMA)
     return a["corrected"] if a["has_error"] and not same(a["corrected"], sentence) else None
 

@@ -1,5 +1,3 @@
-"""The conversation in the terminal: the session (pet/sessions/chat.py) keeps the talk and gives each turn as
-events; this shows and speaks them."""
 from . import screens, ui
 from ..core.ports import ModelError
 from ..sessions.factory import Sessions
@@ -11,7 +9,7 @@ class Chat:
     def __init__(self, sessions: Sessions, ear, speaker):
         self.ear, self.speaker = ear, speaker
         self.session = sessions.chatting()
-        # The Chinese of the friend's last line goes on the line left under it.
+        # a line left by ui.reserve() under the friend's last line, for its Chinese
         self.slot = None
 
     def run(self):
@@ -47,7 +45,6 @@ class Chat:
         s.close()
 
     def handle(self, k):
-        """Act on one key of the chat; return True to end the chat."""
         s = self.session
         if k == "enter":
             s.start_check()
@@ -73,22 +70,18 @@ class Chat:
         return False
 
     def translate(self):
-        """The friend's last line in Chinese, now. Once it is under the line, asking again does nothing."""
         if (zh := self.session.chinese_of_last()) is not None:
             self.put_chinese(zh)
 
     def put_chinese(self, zh):
-        """Under the friend's line, or here once that line is used up."""
         ui.fill(self.slot, screens.pet_chinese(zh))
         self.slot = None
 
     def turn(self, text, voice):
-        """Return False when the model failed and the words are not part of the talk."""
         started = self.ear.released_at if voice else None
         return self.show(self.session.turn(text, voice, self.ear.asr_ms if voice else None, started))
 
     def show(self, events):
-        """Show and say a turn's events as they come; return False when the model failed."""
         for e in events:
             if e.kind == "chinese":
                 self.put_chinese(e.text)

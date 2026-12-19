@@ -1,19 +1,18 @@
-"""What the pages are given: the data, already worked out, that each needs, for any interface to lay out."""
 from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
 class MenuView:
-    items: tuple[str, ...]  # the menu's item names in order, numbered from 1
+    items: tuple[str, ...]
     new: int
     due: int
     tests: int
     deck: str
     silent: bool
-    learned: int = 0  # the deck's progress, as agenda.deck_progress gives it
+    learned: int = 0
     total: int = 0
     days: int | None = None
-    article: str = ""  # the title of the article read last
+    article: str = ""
 
 
 @dataclass(frozen=True)
@@ -25,22 +24,21 @@ class SettingsView:
     speed: str
     timing: str
     silent: bool
-    models: tuple[str, str] | None = None  # labels of the conversation and speech models ("": built in), when
-    # they can be switched
+    models: tuple[str, str] | None = None  # "": built in
 
 
 @dataclass(frozen=True)
 class StatsView:
     due: int
     new: int
-    minutes: float  # rough time today's work takes
+    minutes: float
     streak: int
-    memory: dict  # bucket to how many items: strong, learning, fading, weak
-    recalled: int  # spaced reviews this week that were remembered
-    graded: int  # spaced reviews this week
-    spent: float  # minutes practised this week
-    forgotten: tuple = ()  # core.model.Forgotten, most missed first
-    deck: str = ""  # the deck's title and progress, as agenda.deck_progress gives it
+    memory: dict
+    recalled: int
+    graded: int
+    spent: float
+    forgotten: tuple = ()  # core.model.Forgotten
+    deck: str = ""
     learned: int = 0
     total: int = 0
     days: int | None = None
@@ -49,7 +47,6 @@ class StatsView:
 
 @dataclass(frozen=True)
 class SkillView:
-    """One skill of an item, on its detail page."""
     skill: str
     lapses: int
     due: object  # local datetime

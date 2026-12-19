@@ -1,8 +1,3 @@
-"""Where things are. The only module that reads the environment and the config file.
-
-Models come built in (two files under models/, run on llama-server). config.toml can add others, one or
-several per kind, and settings switches between them: see config.example.toml.
-"""
 import os
 import tomllib
 from dataclasses import dataclass
@@ -14,19 +9,17 @@ LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
 ASR_APIS = ("chat", "transcriptions")
 
 
-class ConfigError(Exception):
-    """config.toml asks for something that cannot work; the message says what."""
+class ConfigError(Exception): ...
 
 
 @dataclass(frozen=True)
 class Model:
-    """One model: a file the app runs on llama-server, or an OpenAI-compatible server already running."""
     file: Path | None = None
-    projector: Path | None = None  # the audio projector a speech model on llama-server needs
-    url: str = ""                  # the server's base, e.g. http://localhost:11434/v1
-    name: str = ""                 # the model name the server expects, if it serves several
-    api: str = "chat"              # speech only: audio in a chat message (chat) or /audio/transcriptions
-    key: str = ""                  # API key, read from the environment variable the config names
+    projector: Path | None = None
+    url: str = ""
+    name: str = ""
+    api: str = "chat"
+    key: str = ""
 
     @property
     def host(self):
@@ -34,13 +27,11 @@ class Model:
 
     @property
     def remote(self):
-        """True when what is sent to this model leaves the computer."""
         return bool(self.url) and self.host not in LOCAL_HOSTS
 
 
 @dataclass(frozen=True)
 class Choice:
-    """A model the learner can pick in settings. The built-in one has the id "builtin" and no label."""
     id: str
     label: str
     model: Model
@@ -52,7 +43,7 @@ class Config:
     user_db: Path
     content_db: Path
     logs: Path
-    asr_choices: tuple  # of Choice, the built-in first
+    asr_choices: tuple
     llm_choices: tuple
     mic_input: str
     voice: str = "Samantha"
@@ -85,7 +76,6 @@ class Config:
             logs=root / "logs",
             asr_choices=_choices(table.get("asr"), builtin_asr, root, speech=True),
             llm_choices=_choices(table.get("llm"), builtin_llm, root, speech=False),
-            # PET_MIC replaces the ffmpeg input, so a wav file can stand in for the microphone.
             mic_input=os.environ.get("PET_MIC", "-f avfoundation -i :default"))
 
 
@@ -98,8 +88,6 @@ def _read(path):
 
 
 def _choices(section, builtin, root, speech):
-    """The built-in model, then those a config section adds: [llm] with keys for one model, or named
-    tables [llm.<id>] for several. An optional label names a model in settings."""
     what = "asr" if speech else "llm"
     choices = [Choice("builtin", "", builtin)]
     if not section:
@@ -116,7 +104,6 @@ def _choices(section, builtin, root, speech):
 
 
 def _model(section, root, speech, what):
-    """The model one config table describes."""
     allowed = {"label", "file", "url", "model", "api_key_env"} | ({"projector", "api"} if speech else set())
     if unknown := set(section) - allowed:
         raise ConfigError(f"[{what}]: unknown key {sorted(unknown)}")

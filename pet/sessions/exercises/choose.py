@@ -1,4 +1,3 @@
-"""Pick the meaning of an English word or sentence from three."""
 import random
 
 from ...core.model import Item
@@ -8,7 +7,6 @@ from .base import MISSED, RIGHT, Exercise, register
 
 
 def options(records: Records, item: Item):
-    """The right meaning and two wrong ones; things this learner has mixed up before come first."""
     wrong = [c.item for c in records.progress.confusions(item.id) if c.item.zh != item.zh][:1]
     mine = set(words(item.en))
     similar_first = sorted(records.library.neighbours(item), key=lambda o: -len(mine & set(words(o.en))))
@@ -31,7 +29,6 @@ class Choose(Exercise):
         return options(self.records, item)
 
     def pick(self, item: Item, picked: Item):
-        """One wrong choice is already a miss, and the mix-up is remembered."""
         if picked.id == item.id:
             return RIGHT
         self.records.progress.confused(item.id, picked.id)

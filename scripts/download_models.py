@@ -1,7 +1,5 @@
-"""Download the app's built-in models, pinned to exact revisions, into models/.
+"""huggingface_hub does not compare LFS hashes by default, so check them here.
 
-huggingface_hub does not compare LFS hashes by default, so check them here.
-Only the models config.toml leaves built in are fetched, and files already there are skipped.
 Run: uv run --group tools python scripts/download_models.py
 """
 import hashlib
@@ -23,7 +21,6 @@ FILES = [
 ]
 
 config = Config.from_env(ROOT)
-# The built-in models, unless config.toml replaces them; a model of the user's own is never downloaded.
 app = {p.relative_to(MODELS) for m in (config.asr, config.llm) for p in (m.file, m.projector)
        if p and p.is_relative_to(MODELS)}
 

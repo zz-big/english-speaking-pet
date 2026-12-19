@@ -1,23 +1,17 @@
-"""Each exercise on screen: shows it, reads the keys and hands the answer to its logic (pet/sessions/exercises).
-
-A new exercise type needs a view here, registered by its name in VIEWS, and its round titles in TITLES.
-"""
 from . import answer as answers, screens, ui
 from .practice import Practice
 from ..sessions.exercises import EXERCISES, REPORTED, RIGHT
 from ..texts import Exercises as T
 
-PAUSE = 0.35  # seconds a right answer stays on screen; any key skips it
-PAUSE_NOTE = 2.5  # the same when there were mistakes and a note is shown
-RATINGS = {"enter": "knew", "1": "knew", "2": "unsure", "3": "forgot"}  # Space or Enter: knew it
+PAUSE = 0.35
+PAUSE_NOTE = 2.5
+RATINGS = {"enter": "knew", "1": "knew", "2": "unsure", "3": "forgot"}
 REPORT = "!"
-# Round titles by exercise: (as a learning step or new cards, as a review or due cards)
 TITLES = {"flash": (T.study, T.study_review), "choose": (T.choose, ""), "order": (T.order, ""),
           "fill": (T.fill, T.fill_review), "say": (T.say_learn, T.say)}
 
 
 def card(p: Practice, item):
-    """Study a card: the English first, a key shows the meaning, and the learner says how well they knew it."""
     front = screens.card_front(item)
     ui.draw(p.screen(*front, labels=screens.KEYS["front"]))
     p.play(item)
@@ -47,7 +41,6 @@ def pick_meaning(p: Practice, item):
 
 
 def type_out(p: Practice, item, task, prompt, answer, render, labels):
-    """Shared by order and fill: `render(done, missed)` gives the answer line so far."""
     while not task.finished:
         ui.draw(screens.typing(p.title, p.progress, prompt, render(task.done, task.misses > 0), labels))
         task.press(p.key(item=item, letters=True, phrase=True))
@@ -68,7 +61,7 @@ def order(p: Practice, item):
 def fill(p: Practice, item):
     fill_ = p.round.exercise
     if fill_.rebuild_first(item):
-        rebuilt = order(p, item)  # rebuild it first, then write it
+        rebuilt = order(p, item)
         if rebuilt.grade == "again":
             return rebuilt
     task = fill_.task(item)
@@ -79,7 +72,6 @@ def fill(p: Practice, item):
 
 
 def speak(p: Practice, item):
-    """Say the English for the Chinese; another wording with the same meaning is fine too."""
     ui.draw(screens.say_prompt(p.title, p.progress, item))
     answer = None
     while not answer:
@@ -96,7 +88,7 @@ def speak(p: Practice, item):
         ui.good(T.right)
         p.rest(PAUSE)
         return RIGHT
-    if said.verdict == "also_right":  # another wording, or the meaning right with a slip: shown fixed
+    if said.verdict == "also_right":
         ui.good(T.also_right.format(answer=item.use_en))
         if said.better:
             ui.show(screens.better_line(said.better, said.changed))

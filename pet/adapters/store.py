@@ -1,7 +1,3 @@
-"""What is learned (content.db, read only) and how it went (user.db, the learner's own), in SQLite.
-
-One connection holds both; each part of the records (core.ports) is a class over it. Every query is in sql.py.
-"""
 import contextlib
 import dataclasses
 import sqlite3
@@ -17,21 +13,18 @@ from . import sql
 from .fsrs import FsrsScheduler
 
 
-class LibraryMissing(FileNotFoundError):
-    """content.db has not been built yet."""
+class LibraryMissing(FileNotFoundError): ...
 
 
 ITEM_FIELDS = ("id", "kind", "en", "zh", "use_en", "use_zh", "gap", "ipa", "note", "rank")
 
 
 def _values(row):
-    """A row as a dict, its text made safe to print: the library comes from public sources and the learner's
-    own entries from the keyboard or a model, and all of it ends up on the terminal."""
+    """Text is made safe to print: library, keyboard and model text all end up on the terminal."""
     return {k: printable(v) if isinstance(v, str) else v for k, v in dict(row).items()}
 
 
 def _item(row, step=None, memory=None):
-    """An item from a row of the item view, with the progress and memory columns a query added."""
     v = _values(row)
     return Item(**{f: v[f] for f in ITEM_FIELDS}, mine=bool(v["mine"]),
                 step=step or v.get("step") or NEW, memory=memory)
@@ -42,8 +35,6 @@ def _memory(row):
 
 
 class Database:
-    """The connection: user.db with content.db attached. Builds the records over it."""
-
     def __init__(self, path, content):
         if not Path(content).exists():
             raise LibraryMissing(content)
@@ -64,7 +55,6 @@ class Database:
 
     @contextlib.contextmanager
     def transaction(self):
-        """All statements inside are written together or not at all."""
         self.conn.execute("BEGIN")
         try:
             yield
@@ -81,7 +71,6 @@ class Database:
 
 
 def open_records(path, content):
-    """The records in user.db at `path`, over the library in `content`."""
     return Database(path, content).records()
 
 
@@ -178,14 +167,13 @@ class SqlProgress:
 
 
 class SqlSettings:
-    """Settings are stored as text; their types come from core.model.Settings."""
     FIELDS = {f.name: f.type for f in dataclasses.fields(Settings)}
 
     def __init__(self, db: Database):
         self.db = db
 
     def load(self):
-        # a key no longer in Settings (say, the old level) is left alone
+        # A key no longer in Settings (say, the old level) is left alone.
         return Settings(**{r["key"]: self._parse(r["key"], r["value"]) for r in self.db.all(sql.SETTINGS)
                            if r["key"] in self.FIELDS})
 

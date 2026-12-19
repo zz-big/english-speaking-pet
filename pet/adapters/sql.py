@@ -1,16 +1,15 @@
-"""Every query the store runs, and the two schemas.
-Values are always passed as ? parameters, never put into the text."""
+"""Values are always passed as ? parameters, never put into the text."""
 
-# user.db: the learner's own, created on first start and never rebuilt.
+# user.db is the learner's own and never rebuilt.
 USER_SCHEMA = """
 CREATE TABLE IF NOT EXISTS setting (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS my_entry (
   id INTEGER PRIMARY KEY, kind TEXT NOT NULL DEFAULT 'sentence', en TEXT NOT NULL UNIQUE, zh TEXT NOT NULL,
   gap TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '',
-  origin TEXT NOT NULL,                 -- mine | chat
+  origin TEXT NOT NULL,
   created_at TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS progress (   -- one row per item the learner has started
-  entry_id TEXT PRIMARY KEY, step TEXT NOT NULL,   -- the next learning exercise, or 'done'
+CREATE TABLE IF NOT EXISTS progress (
+  entry_id TEXT PRIMARY KEY, step TEXT NOT NULL,
   first_seen TEXT NOT NULL, last_seen TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS skill (      -- FSRS memory state; can be rebuilt from review
   entry_id TEXT NOT NULL, skill TEXT NOT NULL, card TEXT NOT NULL, due TEXT NOT NULL,
@@ -18,59 +17,57 @@ CREATE TABLE IF NOT EXISTS skill (      -- FSRS memory state; can be rebuilt fro
 CREATE INDEX IF NOT EXISTS skill_due ON skill (due);
 CREATE TABLE IF NOT EXISTS review (     -- every answer, append only
   id INTEGER PRIMARY KEY, at TEXT NOT NULL, entry_id TEXT NOT NULL,
-  exercise TEXT NOT NULL,               -- flash choose order fill say translate implied chat
-  skill TEXT,                           -- set when this answer graded a skill
-  grade TEXT,                           -- good | hard | again
+  exercise TEXT NOT NULL,
+  skill TEXT,
+  grade TEXT,
   mistakes INTEGER NOT NULL DEFAULT 0, hints INTEGER NOT NULL DEFAULT 0, ms INTEGER NOT NULL DEFAULT 0,
-  answer TEXT, elapsed_days REAL);       -- days since this skill was last graded
+  answer TEXT, elapsed_days REAL);
 CREATE INDEX IF NOT EXISTS review_entry ON review (entry_id, skill);
-CREATE TABLE IF NOT EXISTS confusion (  -- chose or wrote the other one instead
+CREATE TABLE IF NOT EXISTS confusion (
   entry_id TEXT NOT NULL, other_id TEXT NOT NULL, n INTEGER NOT NULL, last_at TEXT NOT NULL,
   PRIMARY KEY (entry_id, other_id));
-CREATE TABLE IF NOT EXISTS report (entry_id TEXT PRIMARY KEY, at TEXT NOT NULL); -- learner says the card is wrong
+CREATE TABLE IF NOT EXISTS report (entry_id TEXT PRIMARY KEY, at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS turn (
-  id INTEGER PRIMARY KEY, at TEXT NOT NULL, kind TEXT NOT NULL,   -- chat | drill | translate
+  id INTEGER PRIMARY KEY, at TEXT NOT NULL, kind TEXT NOT NULL,
   heard TEXT NOT NULL, reply TEXT NOT NULL DEFAULT '', voice INTEGER NOT NULL,
   asr_ms INTEGER, first_sound_ms INTEGER, misheard INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS correction (
   id INTEGER PRIMARY KEY, at TEXT NOT NULL, heard TEXT NOT NULL, corrected TEXT NOT NULL,
-  vote TEXT NOT NULL);                  -- useful | misheard | unneeded
+  vote TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS article (
   id INTEGER PRIMARY KEY, title TEXT NOT NULL,
-  lang TEXT NOT NULL,                   -- zh | en: the language pasted
+  lang TEXT NOT NULL,
   created_at TEXT NOT NULL, read_at TEXT,
-  view TEXT NOT NULL DEFAULT 'both');   -- both | en | zh
-CREATE TABLE IF NOT EXISTS paragraph (  -- the source as pasted is never changed; translating only sets target
+  view TEXT NOT NULL DEFAULT 'both');
+CREATE TABLE IF NOT EXISTS paragraph (
   article_id INTEGER NOT NULL, n INTEGER NOT NULL,
   source TEXT NOT NULL,
-  target TEXT,                          -- NULL: not translated yet
-  model TEXT NOT NULL DEFAULT '',       -- the model that translated it
+  target TEXT,
+  model TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (article_id, n)) WITHOUT ROWID;
 """
 
-# content.db: built from the dictionary by scripts/content/build.py, read only by the app.
+# content.db is rebuilt by scripts/content/build.py and read only by the app.
 CONTENT_SCHEMA = """
 CREATE TABLE entry (
-  id TEXT PRIMARY KEY,               -- stable: w:agree, s:i agree with you.
-  kind TEXT NOT NULL,                -- word | sentence
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,
   en TEXT NOT NULL,
-  zh TEXT NOT NULL,                  -- the meaning on the card
+  zh TEXT NOT NULL,
   ipa TEXT NOT NULL DEFAULT '',
   note TEXT NOT NULL DEFAULT '',
-  forms TEXT NOT NULL DEFAULT '',    -- a word's inflections and other spellings, joined with |
-  rank INTEGER NOT NULL DEFAULT 999999, -- how common: 1 is the most common word
-  reviewed INTEGER NOT NULL DEFAULT 0); -- confirmed by a person
+  forms TEXT NOT NULL DEFAULT '',
+  rank INTEGER NOT NULL DEFAULT 999999,
+  reviewed INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE sense (entry_id TEXT NOT NULL, n INTEGER NOT NULL, pos TEXT NOT NULL,
-  zh TEXT NOT NULL,                  -- its Chinese words, joined with a full-width semicolon
+  zh TEXT NOT NULL,
   PRIMARY KEY (entry_id, n)) WITHOUT ROWID;
--- Sentences that use an entry; n = 0 is the one practised with. A word with none is practised alone;
--- a sentence entry has itself here, with the part to fill in.
 CREATE TABLE example (entry_id TEXT NOT NULL, n INTEGER NOT NULL,
   en TEXT NOT NULL, zh TEXT NOT NULL,
-  gap TEXT NOT NULL,                 -- the exact part of en to fill in
+  gap TEXT NOT NULL,
   PRIMARY KEY (entry_id, n)) WITHOUT ROWID;
 CREATE TABLE deck (id TEXT PRIMARY KEY, title TEXT NOT NULL, rank INTEGER NOT NULL, note TEXT NOT NULL,
-  shelf TEXT NOT NULL DEFAULT '');   -- its group: exams at home, exams abroad, everyday and special, levels
+  shelf TEXT NOT NULL DEFAULT '');
 CREATE TABLE deck_entry (deck_id TEXT NOT NULL, entry_id TEXT NOT NULL, PRIMARY KEY (deck_id, entry_id)) WITHOUT ROWID;
 CREATE INDEX entry_order ON entry (rank);
 """
@@ -78,7 +75,7 @@ CREATE INDEX entry_order ON entry (rank);
 ITEMS_VIEW = """
 CREATE TEMP VIEW item AS
 SELECT e.id, e.kind, e.en, e.zh, e.ipa,
-       COALESCE(x.en, e.en) AS use_en, COALESCE(x.zh, e.zh) AS use_zh, COALESCE(x.gap, e.en) AS gap,  -- else alone
+       COALESCE(x.en, e.en) AS use_en, COALESCE(x.zh, e.zh) AS use_zh, COALESCE(x.gap, e.en) AS gap,
        e.note, e.rank, 0 AS mine
   FROM content.entry e LEFT JOIN content.example x ON x.entry_id = e.id AND x.n = 0
  WHERE e.id NOT IN (SELECT entry_id FROM main.report)
@@ -87,13 +84,9 @@ SELECT 'm:' || id, kind, en, zh, '', en, zh, gap, note, 0, 1
   FROM main.my_entry
 """
 
-# settings and decks
-
 SETTINGS = "SELECT key, value FROM setting"
 SET_SETTING = "INSERT OR REPLACE INTO setting VALUES (?, ?)"
 DECKS = "SELECT id, title, note, shelf FROM content.deck ORDER BY rank"
-
-# items
 
 ITEM = """
 SELECT i.*, COALESCE(p.step, :new) AS step
@@ -104,7 +97,6 @@ ADD_ITEM = """
 INSERT OR IGNORE INTO my_entry (en, zh, gap, note, origin, created_at)
 VALUES (?, ?, ?, ?, ?, ?)
 """
-# The learner's own first, then the deck's sentences, then its words, the most common first.
 UNSEEN = """
 SELECT i.*, :new AS step
   FROM item i LEFT JOIN progress p ON p.entry_id = i.id
@@ -113,7 +105,6 @@ SELECT i.*, :new AS step
  ORDER BY i.mine DESC, i.kind = 'word', i.rank, i.id
  LIMIT :n
 """
-# How far through a deck: its items, and those of them started.
 DECK_PROGRESS = """
 SELECT COUNT(*) AS total, COUNT(p.entry_id) AS learned
   FROM content.deck_entry d
@@ -122,14 +113,12 @@ SELECT COUNT(*) AS total, COUNT(p.entry_id) AS learned
  WHERE d.deck_id = :deck
 """
 LEARNED_SINCE = "SELECT COUNT(*) FROM progress WHERE first_seen >= ?"
-# Studied, with tests still to take.
 UNTESTED = """
 SELECT i.*, p.step
   FROM item i JOIN progress p ON p.entry_id = i.id
  WHERE p.step NOT IN (:done, :study)
  ORDER BY p.first_seen
 """
-# Recognition is reviewed once an item is studied; writing and saying once its tests are done.
 DUE = """
 SELECT i.*, p.step, s.skill, s.card, s.due, s.lapses
   FROM skill s
@@ -137,7 +126,6 @@ SELECT i.*, p.step, s.skill, s.card, s.due, s.lapses
   JOIN progress p ON p.entry_id = i.id
  WHERE s.skill = :skill AND (s.skill = 'recall_zh' OR p.step = :done) AND s.due < :before
 """
-# Speaking is unlocked once an item can be written; until then it has no card.
 NEVER_SAID = """
 SELECT i.*, p.step
   FROM item i JOIN progress p ON p.entry_id = i.id
@@ -145,7 +133,6 @@ SELECT i.*, p.step
    AND NOT EXISTS (SELECT 1 FROM skill s WHERE s.entry_id = i.id AND s.skill = 'say')
  ORDER BY p.first_seen
 """
-# Sentences to translate: from what was studied first, then those of words common enough; the least translated first.
 TO_TRANSLATE = """
 SELECT s.entry_id, s.en, s.zh
   FROM (SELECT e.entry_id, e.en, e.zh, i.rank
@@ -166,7 +153,6 @@ VALUES (:id, :step, :at, :at)
     ON CONFLICT (entry_id) DO UPDATE
    SET step = excluded.step, last_seen = excluded.last_seen
 """
-# Wrong options: same kind and about as common, at random among the closest.
 NEIGHBOURS = """
 SELECT *
   FROM (SELECT * FROM item
@@ -178,7 +164,6 @@ SELECT *
 """
 SENSES = "SELECT pos, zh FROM content.sense WHERE entry_id = ? ORDER BY n"
 SENTENCES = "SELECT en, zh, gap FROM content.example WHERE entry_id = ? ORDER BY n"
-# What to try to use in a chat: a word itself (in any of its forms), a sentence whole.
 RECENT_PHRASES = """
 SELECT i.id, CASE WHEN i.kind = 'word' THEN i.en ELSE i.use_en END AS en, COALESCE(e.forms, '') AS forms
   FROM progress p JOIN item i ON i.id = p.entry_id
@@ -186,8 +171,6 @@ SELECT i.id, CASE WHEN i.kind = 'word' THEN i.en ELSE i.use_en END AS en, COALES
  ORDER BY p.last_seen DESC
  LIMIT ?
 """
-
-# answers and memory
 
 ADD_REVIEW = """
 INSERT INTO review (at, entry_id, exercise, skill, grade, mistakes, hints, ms, answer, elapsed_days)
@@ -214,8 +197,6 @@ SELECT i.*, c.n
 """
 REPORT = "INSERT OR IGNORE INTO report VALUES (?, ?)"
 
-# statistics
-
 PACE = """
 SELECT exercise, AVG(MIN(ms, 60000)) AS ms
   FROM review
@@ -223,7 +204,7 @@ SELECT exercise, AVG(MIN(ms, 60000)) AS ms
  GROUP BY exercise
 """
 PRACTICE_TIMES = "SELECT at FROM review"
-# Grades given at least a day after the last one: these say whether something was remembered.
+# Only grades given at least a day after the last one say whether something was remembered.
 SPACED_GRADES = "SELECT grade FROM review WHERE grade IS NOT NULL AND elapsed_days >= 1 AND at > ?"
 MS_SPENT = "SELECT TOTAL(MIN(ms, 120000)) FROM review WHERE at > ?"
 MEMORY = """
@@ -231,7 +212,6 @@ SELECT p.entry_id, p.step, s.card, s.due, s.lapses
   FROM progress p
   LEFT JOIN skill s ON s.entry_id = p.entry_id AND s.skill IN ('recall_zh', 'recall_en')
 """
-# Items most often got wrong on a first try of the day, with what they were most mixed up with.
 FORGOTTEN = """
 SELECT r.entry_id, i.en, i.zh, COUNT(*) AS misses,
        (SELECT o.en
@@ -253,8 +233,6 @@ SELECT exercise, COUNT(*) AS n, AVG(MIN(ms, 60000)) AS ms, AVG(mistakes + hints 
  ORDER BY MIN(id)
 """
 
-# speech and chat
-
 ADD_TURN = """
 INSERT INTO turn (at, kind, heard, voice, asr_ms, reply, first_sound_ms)
 VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -270,7 +248,6 @@ SELECT first_sound_ms
 """
 VOTES = "SELECT vote, COUNT(*) AS n FROM correction GROUP BY vote"
 
-# articles
 ARTICLE_FIELDS = """
 SELECT a.id, a.title, a.lang, a.created_at, a.read_at, a.view,
        COUNT(p.n) AS paragraphs, COUNT(p.target) AS translated

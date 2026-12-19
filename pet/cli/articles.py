@@ -1,5 +1,3 @@
-"""Articles in the terminal: the list, pasting a new one, and reading it page by page while it is translated.
-The session (pet/sessions/articles.py) splits, translates and keeps them; this shows them and reads keys."""
 from dataclasses import replace
 
 from . import screens, ui
@@ -30,12 +28,10 @@ def run(sessions: Sessions, speaker):
 
 
 class Page:
-    """One article being read: the page shown, its view, and the translation under way."""
-
     def __init__(self, reading: Reading, article_id, speaker):
         self.reading, self.speaker = reading, speaker
         self.article, self.paragraphs = reading.open(article_id)
-        self.at = 0  # the page shown
+        self.at = 0
         self.failed, self.translating = set(), False
 
     def run(self):
@@ -62,8 +58,6 @@ class Page:
         ui.draw(screens.article_page(self.article, pages[self.at], self.at, len(pages), can_translate))
 
     def translate(self, rendered):
-        """Show each paragraph as its translation comes; keys work meanwhile. Return False when the learner left
-        (the translation carries on next time)."""
         self.translating = True
         self.failed.clear()
         try:
@@ -84,7 +78,6 @@ class Page:
         return True
 
     def handle(self, k):
-        """Act on a key; return False to leave the article."""
         if k in ("esc", "q"):
             return False
         if k == "enter":
@@ -101,7 +94,7 @@ class Page:
             self.speaker.say(" ".join(en for p in self.paragraphs if p.n in on_page
                                       and (en := english(self.article, p))))
         elif self.translating:
-            pass  # the rest waits until the translation under way is done
+            pass
         elif k == "t" and any(p.target is None for p in self.paragraphs):
             return self.translate(self.reading.translate(self.article.id))
         elif k == "r":

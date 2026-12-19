@@ -1,9 +1,3 @@
-"""A conversation: what the friend is told, the reply streamed sentence by sentence, the target words to use,
-the Chinese of each line made in the background, and grammar checks for the summary afterwards.
-
-The interface shows and speaks it; this keeps the talk and logs it. A turn comes to the interface as events, in the
-order to show them, so every interface runs the same turn: open() for the friend's first line, turn() for each line
-of the learner's, review() for the corrections at the end."""
 import difflib
 import re
 import time
@@ -46,23 +40,12 @@ HISTORY = 20
 
 @dataclass(frozen=True)
 class Event:
-    """One thing that happened in a turn, for the interface to show as it comes.
-
-    chinese: the friend's line in Chinese (`text`), to go under it.
-    used: a target phrase the learner just used (`text`: its English).
-    reply: the friend starts to answer.
-    sentence: one sentence of the answer (`text`): show it and say it.
-    done: the answer is complete; `text` is a line to show and say instead when the model said nothing.
-    failed: the model failed; the learner's line is not part of the talk.
-    better: with corrections now, the corrected form of the learner's line (`text`).
-    """
     kind: str
     text: str = ""
 
 
 @dataclass(frozen=True)
 class Correction:
-    """A sentence the learner said and its correction; `reason` is None when the model could not explain it."""
     heard: str
     better: str
     reason: str | None = None
@@ -71,8 +54,6 @@ class Correction:
 
 @dataclass
 class Review:
-    """The corrections at the end of a talk: how many lines were checked, how many were corrected, the first few
-    corrections (each explained when it is reached), and how many more there were."""
     said: int
     found: int
     corrections: Iterator[Correction]
@@ -81,14 +62,13 @@ class Review:
 
 @dataclass
 class Said:
-    """One learner turn still in the conversation, and the grammar check of it once started."""
     turn_id: int
     text: str
     check: Future | None = None
 
 
 def sentences(pieces):
-    """Group streamed text into sentences so speech can start early."""
+    """So speech can start early."""
     buf = ""
     for piece in pieces:
         buf += piece
@@ -99,7 +79,7 @@ def sentences(pieces):
         yield buf.strip()
 
 
-SORRY = "Sorry, could you say that again?"  # when the model said nothing
+SORRY = "Sorry, could you say that again?"
 OPENING = "(Start: greet me briefly and ask one easy question.)"
 
 
@@ -108,7 +88,7 @@ class Chatting:
         self.models, self.records = models, records
         settings = records.settings.load()
         self.timing, self.level = settings.correct, settings.chat_level
-        self.targets = records.progress.recent_phrases()  # shown to the learner, ticked off once used
+        self.targets = records.progress.recent_phrases()
         self.used = set()
         self.system = SYSTEM.format(level=CHAT_LEVELS[self.level].talk)
         if self.targets:
@@ -119,22 +99,18 @@ class Chatting:
         # The Chinese of the friend's last line. From intermediate level on, it is made while the learner thinks and
         # shown once they have answered: first try to understand, then see whether you did.
         self.pending = None
-        self.shown = False  # the friend's last line is already in Chinese on screen
+        self.shown = False
         self.parts = []
 
     @property
     def last(self):
-        """The friend's last line."""
         return self.messages[-1]["content"]
 
     def open(self):
-        """The friend starts the talk: the events of its first line. ModelError when no model can be loaded."""
         self.models.ensure()
         return self.reply([{"role": "user", "content": OPENING}])
 
     def turn(self, text, voice, asr_ms=None, started=None):
-        """The learner said (`voice`) or typed `text`: the events of the turn, as they come.
-        `started`: when the learner stopped talking (time.perf_counter()), to measure how soon the answer began."""
         started = time.perf_counter() if started is None else started
         self.start_check()  # already under way if the interface said when the learner began to answer
         if zh := self.answered_chinese():
@@ -148,14 +124,13 @@ class Chatting:
                 self.unanswered()
             yield e
             if e.kind == "sentence" and first is None:
-                first = time.perf_counter()  # the interface has shown and started saying it
+                first = time.perf_counter()
             if e.kind == "failed":
                 return
         if better := self.log(text, voice, asr_ms, round((first - started) * 1000) if first else None):
             yield Event("better", better)
 
     def reply(self, messages, translate=False):
-        """The friend's answer to `messages`, as events: sentence by sentence, so speech can start early."""
         yield Event("reply")
         self.parts = []
         try:
@@ -175,8 +150,6 @@ class Chatting:
                 pass  # the answer itself came through; the translation is only a help
 
     def replied(self, translate=False):
-        """The reply is complete. Return the line to say instead when the model said nothing, and whether the
-        Chinese of the reply is to be shown at once (otherwise it is made in the background)."""
         fallback = None if self.parts else SORRY
         self.messages.append({"role": "assistant", "content": " ".join(self.parts or [SORRY])})
         self.shown = False
@@ -189,8 +162,6 @@ class Chatting:
         return self.models.ask("Translate into natural Simplified Chinese.", text, TRANSLATE_SCHEMA)["zh"]
 
     def chinese_of_last(self):
-        """The friend's last line in Chinese, now: the one already on its way if there is one.
-        None once it is shown, so asking again does nothing."""
         if self.shown:
             return None
         pending, self.pending = self.pending, None
@@ -203,7 +174,6 @@ class Chatting:
         return zh
 
     def answered_chinese(self):
-        """After the learner answered: the Chinese of what the friend had said, if it is ready; None otherwise."""
         pending, self.pending = self.pending, None
         try:
             if pending and (zh := pending.result()):
@@ -217,8 +187,7 @@ class Chatting:
         return " ".join(words(text)) in STOP
 
     def notice(self, text, voice):
-        """The target phrases the learner just used, now ticked off. Saying one unprompted in a talk is the
-        strongest sign it can be said, so a spoken one also grades the say skill (once a day, as always)."""
+        """Saying a target unprompted is the strongest sign it can be said: a spoken one also grades say."""
         used = []
         for t in self.targets:
             if t.id in self.used or not any(contains(text, form) for form in (t.en, *t.forms)):
@@ -230,8 +199,6 @@ class Chatting:
         return used
 
     def answer(self, text):
-        """Take the learner's line into the talk. Return the messages to reply to, and whether the reply is to
-        come with its Chinese at once (the learner seems lost: the friend says it again, more simply)."""
         lost = bool(LOST.search(text))
         last = self.last
         self.messages.append({"role": "user", "content": text})
@@ -240,11 +207,9 @@ class Chatting:
         return self.messages[-HISTORY:], False
 
     def unanswered(self):
-        """No reply came: the learner's words are not part of the talk yet."""
         self.messages.pop()
 
     def log(self, text, voice, asr_ms, first_ms):
-        """Log the finished turn; with corrections now, return the correction of it, if any."""
         turn_id = self.records.talk.log_turn("chat", text, voice, asr_ms, self.last, first_ms)
         self.said.append(Said(turn_id, text))
         if self.timing == "now":
@@ -253,13 +218,10 @@ class Chatting:
         return None
 
     def hint(self):
-        """A reply the learner could give: (Chinese, English)."""
         a = self.models.ask(HINT, HINT_INPUT.format(friend=self.last), HINT_SCHEMA)
         return a["reply_zh"], a["reply_en"]
 
     def undo(self):
-        """Take back the learner's last words and the reply to them. Return what was taken back and the friend's
-        line before it, or None when there is nothing to take back."""
         if not self.said:
             return None
         turn = self.said.pop()
@@ -270,14 +232,13 @@ class Chatting:
 
     @staticmethod
     def better(said):
-        """The checked sentence's correction, or None; a failed check finds nothing."""
         try:
             return said.check.result()
         except ModelError:
             return None
 
     def start_check(self):
-        """Check the learner's last sentence in the background; the model is idle while they talk."""
+        """In the background: the model is idle while the learner talks."""
         if self.timing != "off" and self.said and self.said[-1].check is None:
             self.said[-1].check = self.pool.submit(check, self.models, self.said[-1].text)
 
@@ -287,14 +248,11 @@ class Chatting:
         self.start_check()
 
     def corrections(self):
-        """(heard, better) for each sentence the checks corrected; empty when corrections are off."""
         if self.timing == "off":
             return []
         return [(t.text, better) for t in self.said if (better := self.better(t))]
 
     def review(self) -> Review | None:
-        """End the talk; then the corrections to go through, or None when there is nothing to review
-        (corrections are off, or the learner said nothing)."""
         self.end()
         if self.timing == "off" or not self.said:
             return None
@@ -307,13 +265,11 @@ class Chatting:
             try:
                 reason, zh = explain(self.models, heard, better)
             except ModelError:
-                yield Correction(heard, better)  # shown without a reason, and not offered for review
+                yield Correction(heard, better)
                 continue
             yield Correction(heard, better, reason, zh)
 
     def vote(self, c: Correction, vote):
-        """The learner's verdict on a correction: useful, misheard or unneeded. A useful one is kept as a phrase to
-        learn; return whether it was new."""
         self.records.talk.log_correction(c.heard, c.better, vote)
         if vote == "useful":
             return self.records.library.add_item(c.better, c.zh, "chat", changed(c.heard, c.better), c.reason or "")
@@ -324,7 +280,6 @@ class Chatting:
 
 
 def changed(before, after):
-    """The part of the corrected sentence that differs, with one word of context: the gap to practise."""
     a, b = before.split(), after.split()
     ops = [o for o in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes() if o[0] != "equal"]
     if not ops:

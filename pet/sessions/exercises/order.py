@@ -1,11 +1,9 @@
-"""Put the words of a sentence in order by typing each one's first letter."""
 import random
 
 from .base import Exercise, Typing, register
 
 
 def initial(word):
-    """The key that stands for a word: its first letter or digit."""
     return next((c.lower() for c in word if c.isalnum()), "")
 
 

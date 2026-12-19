@@ -1,7 +1,3 @@
-"""Every session, made over the same records and models: the one thing an interface is given.
-
-app.py builds it once; an interface asks it for a session when the learner opens a page, and never holds the
-records or models itself."""
 from ..core.ports import Records
 from . import stats, today
 from .articles import Reading
@@ -14,7 +10,6 @@ from .translate import Translating
 
 class Sessions:
     def __init__(self, records: Records, models=None, chosen=None):
-        """`chosen` (settings.ModelChoice) lets settings switch models; without it they cannot be."""
         self._records, self._models, self._chosen = records, models, chosen
 
     def studying(self):
@@ -43,7 +38,6 @@ class Sessions:
         return today.first_run(self._records)
 
     def silent(self):
-        """Whether the learner practises without speaking by default."""
         return today.silent(self._records)
 
     def summary(self):

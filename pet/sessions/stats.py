@@ -1,4 +1,3 @@
-"""Statistics: what today holds, how much is remembered, and what keeps being forgotten."""
 import datetime as dt
 import statistics
 
@@ -10,11 +9,10 @@ from .views import SkillView, StatsView
 SPARK = "▁▂▃▄▅▆▇█"
 TARGET = 0.9  # FSRS schedules a review when recall falls to this
 MIN_REVIEWS = 20  # fewer than this and a percentage means little
-FORGOTTEN = 9  # the most forgotten items listed
+FORGOTTEN = 9
 
 
 def local_day(iso):
-    """The learning day an answer belongs to; days turn at 4 am."""
     return day_bounds(dt.datetime.fromisoformat(iso).astimezone())[0][:10] if iso else None
 
 
@@ -23,14 +21,13 @@ def days_ago(n):
 
 
 def minutes_left(records: Records, due, new):
-    """Rough time for today's work, from this learner's own pace over the last month."""
     pace = records.stats.pace(days_ago(30))
     per_new = sum(pace.get(e, default) for e, default in (("flash", 4000), ("fill", 10000)))
     return (due * pace.get("fill", 10000) + new * per_new) / 60000
 
 
 def streak(records: Records):
-    """Learning days in a row up to today; a day not yet started does not break it."""
+    """A day not yet started does not break it."""
     days = sorted({local_day(at) for at in records.stats.practice_times()}, reverse=True)
     count, day = 0, dt.date.fromisoformat(day_bounds()[0][:10])
     if days and dt.date.fromisoformat(days[0]) < day:
@@ -58,7 +55,6 @@ def summary(records: Records) -> StatsView:
 
 
 def memory(records: Records):
-    """Each started item in one bucket: strong, learning, fading or weak."""
     buckets = {"strong": [], "learning": [], "fading": [], "weak": []}
     items = {}
     for c in records.stats.card_states():
@@ -80,7 +76,6 @@ def memory(records: Records):
 
 
 def curve(records: Records, card, days=(0, 1, 2, 4, 7, 14, 30)):
-    """Chance of remembering, today and after some days without review."""
     t = now()
     values = [records.scheduler.recall(card, t + dt.timedelta(days=d)) for d in days]
     line = "".join(SPARK[min(7, int(v * 8))] for v in values)
@@ -88,7 +83,6 @@ def curve(records: Records, card, days=(0, 1, 2, 4, 7, 14, 30)):
 
 
 def detail(records: Records, entry_id):
-    """One item's page: the item, what it is mixed up with, and each skill's forgetting curve and recent grades."""
     skills = []
     for m in records.progress.memories(entry_id):
         line, points = curve(records, m.card)
@@ -100,7 +94,5 @@ def detail(records: Records, entry_id):
 
 
 def tech(records: Records):
-    """For whoever tunes the app: recognition, latency, correction votes, time per exercise, and the median
-    time to the first sound of a reply."""
     t = records.stats.tech()
     return t, records.stats.exercise_stats(), statistics.median(t.first_sound) if t.first_sound else 0

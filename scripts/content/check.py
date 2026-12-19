@@ -1,8 +1,4 @@
-"""Check that the dictionary keeps its format, so any tool or person may write it and the build can trust it.
-
-Each problem names its file and line. build.py runs this first and builds nothing while a problem is left.
-Run on its own: uv run python scripts/content/check.py
-"""
+"""Run on its own: uv run python scripts/content/check.py"""
 import json
 import sys
 from pathlib import Path
@@ -15,12 +11,10 @@ DECK_KEYS = {"id", "title", "shelf", "note"}
 
 
 def strings(value, empty=False):
-    """A list of strings, none of them empty unless allowed."""
     return isinstance(value, list) and all(isinstance(v, str) and (empty or v.strip()) for v in value)
 
 
 def word_problems(w, letter):
-    """What is wrong with one word, as short phrases."""
     if not isinstance(w, dict):
         return ["not a JSON object"]
     out = []
@@ -75,7 +69,6 @@ def word_problems(w, letter):
 
 
 def check(root=DICTIONARY):
-    """Every problem in the dictionary at root, as "path:line: problem"; empty when it is sound."""
     problems = []
     seen_id, seen_en, live = {}, {}, set()
     words = root / "words"
@@ -145,7 +138,6 @@ def check(root=DICTIONARY):
 
 
 def report(problems, most=50):
-    """Print the problems, at most `most` of them; True when there were any."""
     for p in problems[:most]:
         print(p, file=sys.stderr)
     if len(problems) > most:

@@ -1,10 +1,3 @@
-"""Every word the learner reads, in one place. Code never writes Chinese itself.
-
-Templates use named fields: T.Done.learned.format(n=3). tests/test_layout.py checks that each
-template is only ever filled with the fields it names.
-"""
-
-
 class Common:
     back = "返回"
     to_menu = "回到菜单"
@@ -78,8 +71,8 @@ class Settings:
     builtin_asr = "内置 Qwen3-ASR 1.7B"
     voice = "出声练习"
     voice_ask = "平时练习时方便出声吗"
-    voices = {False: "方便，练习时开口说", True: "不方便，默认不出声"}  # by silent, when asked
-    voice_states = {False: "开", True: "关"}  # by silent, in the settings list
+    voices = {False: "方便，练习时开口说", True: "不方便，默认不出声"}
+    voice_states = {False: "开", True: "关"}
 
 
 class Articles:
@@ -269,9 +262,8 @@ class Tech:
 
 
 class Review:
-    """The word-library review tool, scripts/content/review.py."""
     title = "审核"
-    joiner = "；"  # between the Chinese words of one meaning
+    joiner = "；"
     note = "提示：{text}"
     accept = "通过"
     edit = "编辑"

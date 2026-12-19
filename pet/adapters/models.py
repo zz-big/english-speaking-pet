@@ -1,9 +1,3 @@
-"""Speech recognition and the conversation model, each a file run on llama-server or a server already running.
-Implements ports.Models.
-
-A model is described by an object with file, projector, url, name, api and key (pet.config.Model):
-with a file, the app starts llama-server for it; with a url, it talks to that OpenAI-compatible server.
-"""
 import base64
 import contextlib
 import json
@@ -21,8 +15,6 @@ KINDS = ("asr", "llm")
 
 
 class Endpoint:
-    """Where one model answers, and what its requests carry."""
-
     def __init__(self, base, spec, started):
         self.base, self.started = base, started
         self.headers = {"Authorization": f"Bearer {spec.key}"} if spec.key else {}
@@ -30,28 +22,22 @@ class Endpoint:
         self.api = spec.api
 
     def body(self, slot=None, **fields):
-        """A request body: the model name a server may need, and the cache slot on our own llama-server."""
         return {**fields, **self.extra, **({"id_slot": slot} if self.started and slot is not None else {})}
 
 
 class ServerModels:
-    """The two models, started with the app and stopped with it.
-
-    `start` launches every model that runs on a server of our own in the background, so the menu comes up at once and
-    a model is usually ready before it is needed; a call that comes earlier waits for it (`on_load` says so once).
-    A model at a url is only talked to. Leaving the `with` block stops every server, even one still loading."""
+    """Models on servers of our own start in the background, so the menu comes up at once."""
 
     def __init__(self, asr, llm, logs, on_load=lambda: None):
         self.specs = {"asr": asr, "llm": llm}
         self.logs, self.on_load = logs, on_load
         self._endpoints = dict.fromkeys(KINDS)
-        self._opening = {kind: threading.Lock() for kind in KINDS}  # one start at a time per model
-        self._servers = {}  # kind: LlamaServer, guarded by _guard so stopping never waits for a start
+        self._opening = {kind: threading.Lock() for kind in KINDS}
+        self._servers = {}  # guarded by _guard so stopping never waits for a start
         self._guard = threading.Lock()
         self._started = self._closed = False
 
     def start(self):
-        """Start the models now, in the background."""
         self._started = True
         for kind in KINDS:
             self._warm(kind)
@@ -65,14 +51,13 @@ class ServerModels:
             self._endpoint(kind, quiet=True)
 
     def ensure(self):
-        """Have both ready: a spoken answer is heard, then judged."""
         self._endpoint("asr")
         self._endpoint("llm")
 
     def _endpoint(self, kind, quiet=False):
         told = False
         lock = self._opening[kind]
-        if not lock.acquire(blocking=False):  # still starting in the background
+        if not lock.acquire(blocking=False):
             if not quiet:
                 self.on_load()
                 told = True
@@ -105,8 +90,6 @@ class ServerModels:
             server.stop()
 
     def use(self, asr=None, llm=None):
-        """Switch to other models: the old server stops at once, the new one starts (in the background once the app
-        has started)."""
         for kind, spec in (("asr", asr), ("llm", llm)):
             if spec:
                 self._stop(kind)  # a server still loading stops too, so the wait below is short
@@ -151,7 +134,6 @@ class ServerModels:
         return (printable(piece) for piece in pieces)
 
     def ask(self, system, user, schema, max_tokens=200):
-        """One deterministic JSON answer."""
         llm = self._endpoint("llm")
         r = post(llm.base + "/chat/completions", llm.body(
             CHECK_SLOT, temperature=0, max_tokens=max_tokens,
@@ -170,7 +152,6 @@ class ServerModels:
 
 
 def _text(response, *path):
-    """The text at `path` in a reply, or ModelError when the reply has another shape."""
     try:
         for key in path:
             response = response[key]

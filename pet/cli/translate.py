@@ -1,4 +1,3 @@
-"""Translation in the terminal; the session (pet/sessions/translate.py) picks, judges and logs."""
 import time
 
 from . import answer, screens, ui
@@ -12,14 +11,12 @@ class Translation:
         self.sessions, self.ear, self.speaker, self.silent = sessions, ear, speaker, silent
 
     def reader(self, english):
-        """What Tab does: read the English sentence aloud."""
         def read():
             self.speaker.stop()
             self.speaker.say(english)
         return read
 
     def run(self, to_english):
-        """One round. Return True when it ended with a screen to read."""
         session = self.sessions.translating(to_english)
         if not session.questions:
             ui.draw(screens.translate_end(0, 0))
@@ -37,7 +34,7 @@ class Translation:
 
     def one(self, session, q, progress):
         to_english = session.to_english
-        before = None if to_english else self.reader(q.english)  # Tab before the answer: the English, if shown
+        before = None if to_english else self.reader(q.english)
         ui.draw(screens.translate_prompt(q.source, progress, to_english, self.silent))
         if not to_english and not self.silent:
             self.speaker.say(q.english)

@@ -1,5 +1,3 @@
-"""Studying and testing in the terminal: the sessions (pet/sessions/study.py, test.py) decide what comes and log
-each answer; this shows each item with its exercise's view (exercises.py)."""
 import time
 
 from . import screens, ui
@@ -13,7 +11,6 @@ from .view import Screen
 
 class Drill:
     def __init__(self, sessions: Sessions, ear, speaker, silent=None):
-        """`silent` is this sitting's mode; None takes the learner's default."""
         self.sessions = sessions
         silent = sessions.silent() if silent is None else silent
         self.practice = Practice(ear, speaker, silent)
@@ -23,7 +20,6 @@ class Drill:
         return self.practice.silent
 
     def study(self):
-        """Due cards, then new ones, then as many more batches of new ones as wanted."""
         studying = self.sessions.studying()
         try:
             while True:
@@ -38,7 +34,6 @@ class Drill:
             self.practice.speaker.stop()
 
     def test(self):
-        """Return True when it ended with a screen to read (the menu then waits for a key)."""
         testing = self.sessions.testing(self.silent)
         if not testing.anything():
             ui.draw(Screen(T.test, (T.nothing_to_test,)))
@@ -54,7 +49,6 @@ class Drill:
         return True
 
     def practise_one(self, item):
-        """From the statistics page: work on one weak item now."""
         try:
             self.run(self.sessions.testing(self.silent).one(item))
         except Quit:
@@ -63,7 +57,6 @@ class Drill:
             self.practice.speaker.stop()
 
     def finish(self, studying, more):
-        """Offer the next batch; the daily number is a goal, not a limit."""
         ui.draw(screens.finish(studying.learned_today(), deck_done=not more))
         options = screens.finish_keys(more)
         while (k := self.practice.key(options)) not in options:

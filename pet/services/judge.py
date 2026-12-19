@@ -1,8 +1,5 @@
-"""Judging a learner's translation against a reference, for the say exercise and translation.
-
-The model's own explanations proved unreliable when these prompts were measured, so callers show only its
-corrected sentence.
-"""
+"""The model's own explanations proved unreliable when these prompts were measured, so callers show
+only its corrected sentence."""
 import difflib
 
 from ..core.text import same, words
@@ -31,7 +28,6 @@ SCHEMA = {"type": "object", "required": ["problem_zh", "verdict", "better"],
 
 
 def judge(models, to_english, source, reference, answer):
-    """('right', None), ('right', a better wording) or ('wrong', None)."""
     if to_english and same(reference, answer) or not to_english and plain(reference) == plain(answer):
         return "right", None
     a = models.ask(TO_ENGLISH if to_english else TO_CHINESE,
@@ -45,12 +41,10 @@ def judge(models, to_english, source, reference, answer):
 
 
 def plain(chinese):
-    """Chinese without punctuation or spaces, to compare two answers."""
     return "".join(c for c in chinese if c.isalnum())
 
 
 def changed_words(answer, better):
-    """The words of `better` that are not in `answer`, by position, to mark them."""
     a, b = words(answer), better.split()
     keys = [" ".join(words(w)) for w in b]
     blocks = difflib.SequenceMatcher(None, a, keys, autojunk=False).get_opcodes()

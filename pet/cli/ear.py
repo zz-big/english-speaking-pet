@@ -1,11 +1,8 @@
-"""Listening in the terminal: recording runs until a key is pressed; what went wrong is said on screen."""
 from . import screens, ui
 from ..texts import Common, Input
 
 
 class Ear:
-    """Wraps services.ear.Ear (built in app.py)."""
-
     def __init__(self, ear):
         self.ear = ear
 
@@ -18,7 +15,6 @@ class Ear:
         return self.ear.released_at
 
     def listen(self, chinese=False):
-        """Return the transcript, or None if nothing usable was said. English unless `chinese`."""
         recording = self.ear.begin()
         if not hasattr(recording, "stop"):
             return report(recording)
@@ -31,7 +27,6 @@ class Ear:
 
 
 def report(heard):
-    """Say what went wrong, if anything; return the text."""
     if heard.noisy:
         ui.note(Input.noisy)
     if heard.problem == "no_model":

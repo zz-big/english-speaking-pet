@@ -1,11 +1,5 @@
-"""Build data/content.db, the app's read-only word library, from the dictionary in dictionary/.
+"""Entry ids stay "w:<word>", so learning records survive every rebuild.
 
-The dictionary is the project's own and has three parts:
-- words/<letter>.jsonl: every word once, one per line, in the file of its first letter, sorted;
-- decks/<deck>.txt: the words of one deck, one per line, as written in the word's "en";
-- decks.json: each deck's id, title, shelf and note, in the order the app lists them.
-check.py runs first: while the dictionary breaks its format, nothing is built. A rejected word is left out.
-Entry ids stay "w:<word>", so learning records survive every rebuild.
 Run: uv run python scripts/content/build.py
 """
 import json
@@ -23,11 +17,10 @@ DICTIONARY = ROOT / "dictionary"
 WORDS = DICTIONARY / "words"
 DECKS = DICTIONARY / "decks"
 OUT = ROOT / "data" / "content.db"
-JOIN = "\uff1b"  # the full-width semicolon between the Chinese words of one meaning
+JOIN = "\uff1b"  # full-width semicolon
 
 
 def load():
-    """The dictionary's words, file by file."""
     words = []
     for path in sorted(WORDS.glob("*.jsonl")):
         with open(path, encoding="utf-8") as f:
@@ -36,7 +29,7 @@ def load():
 
 
 def save(words):
-    """Write the words back, each in the file of its first letter, sorted, so a change shows up as a small diff."""
+    """Sorted, one file per first letter, so a change shows up as a small diff."""
     files = {}
     for w in words:
         files.setdefault(w["en"][0].lower(), []).append(w)
@@ -50,7 +43,6 @@ def save(words):
 
 
 def decks():
-    """Each deck in order, with the words its list names."""
     out = json.loads((DICTIONARY / "decks.json").read_text(encoding="utf-8"))
     for d in out:
         path = DECKS / f"{d['id']}.txt"

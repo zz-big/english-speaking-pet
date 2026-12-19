@@ -1,7 +1,4 @@
-"""Microphone through ffmpeg and speech through macOS say. Audio stays in memory, never on disk.
-
-Implements ports.Microphone and ports.Voice.
-"""
+"""Audio stays in memory, never on disk."""
 import io
 import queue
 import shlex
@@ -17,8 +14,6 @@ RATE = 16000
 
 
 class FfmpegMicrophone:
-    """`input` holds ffmpeg's input arguments; tests point it at a wav file instead of the microphone."""
-
     def __init__(self, input="-f avfoundation -i :default"):
         self.input = input
 
@@ -31,8 +26,6 @@ class FfmpegMicrophone:
 
 
 class Recording:
-    """Records from construction until stop()."""
-
     def __init__(self, source):
         self._proc = subprocess.Popen(
             ["ffmpeg", "-hide_banner", "-loglevel", "error", *source, "-ac", "1", "-ar", str(RATE),
@@ -55,7 +48,6 @@ class Recording:
         self._ready.set()
 
     def stop(self):
-        """Return the samples as int16."""
         # Not communicate(): it would compete with the reader thread for stdout.
         try:
             self._proc.stdin.write(b"q")
@@ -86,7 +78,6 @@ def wav_bytes(samples):
 
 
 def quality(samples):
-    """Return (seconds of speech, dB between speech and background)."""
     n = RATE // 50
     if len(samples) < n * 10:
         return 0.0, 0.0
@@ -99,8 +90,6 @@ def quality(samples):
 
 
 class SayVoice:
-    """Speaks queued sentences with a macOS voice; stop() interrupts at once."""
-
     def __init__(self, rate=165, mute=False, voice="Samantha"):
         self.rate, self.mute, self.voice = rate, mute, voice
         self._queue = queue.Queue()

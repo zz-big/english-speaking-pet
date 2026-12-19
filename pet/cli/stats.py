@@ -1,4 +1,3 @@
-"""Statistics in the terminal; the figures come from pet/sessions/stats.py."""
 from . import screens, ui
 from ..core.rules import HARD_AFTER
 from ..sessions.factory import Sessions
@@ -24,5 +23,4 @@ def detail(sessions: Sessions, entry_id, drill_for):
 
 
 def tech(sessions: Sessions):
-    """./talk --tech"""
     ui.draw(screens.tech(*sessions.tech()))

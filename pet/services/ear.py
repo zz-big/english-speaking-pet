@@ -1,31 +1,27 @@
-"""Listening: one recording turned into text. The interface decides when the learner starts and stops talking."""
 import time
 from dataclasses import dataclass
 
 from ..core.ports import MicrophoneError, ModelError, Models, Microphone
 
-SHORTEST = 0.3  # seconds: anything shorter was not speech
-NOISY = 20  # signal to noise below this, in dB, is worth a word, once
+SHORTEST = 0.3  # seconds
+NOISY = 20  # dB, signal to noise
 
 
 @dataclass(frozen=True)
 class Heard:
-    """What came of a recording: the text, or the problem that stopped it.
-    problem: no_model, no_microphone or not_heard; detail: what the microphone said went wrong."""
     text: str | None = None
     problem: str | None = None
     detail: str = ""
-    noisy: bool = False  # the first noisy recording of the sitting
+    noisy: bool = False
 
 
 class Ear:
     def __init__(self, models: Models, mic: Microphone):
         self.models, self.mic = models, mic
         self.warned_noise = False
-        self.released_at = self.asr_ms = None  # when the learner stopped talking; how long recognition took
+        self.released_at = self.asr_ms = None
 
     def begin(self):
-        """Start recording: a recording to end(), or a Heard with the problem that stopped it."""
         try:
             self.models.ensure()  # before recording, so the answer is not kept waiting for a model to load
         except ModelError:
@@ -36,7 +32,6 @@ class Ear:
             return Heard(problem="no_microphone", detail=str(e))
 
     def end(self, recording, chinese=False) -> Heard:
-        """Stop recording and recognise it; English unless `chinese`."""
         self.released_at = time.perf_counter()
         samples = recording.stop()
         seconds, snr = self.mic.quality(samples)

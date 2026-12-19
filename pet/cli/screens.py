@@ -1,8 +1,3 @@
-"""How each screen is laid out. Features pass data in; wording comes from texts, styles from ui.
-
-Each function returns a view.Screen, or lines for screens that scroll (chat, results).
-Change a screen here and tests/test_screens.py shows every place it appears.
-"""
 import datetime as dt
 import re
 
@@ -14,15 +9,13 @@ from ..core.model import Article, Paragraph
 from ..sessions.articles import chinese, english
 from ..sessions.views import MenuView, SettingsView, SkillView, StatsView
 
-LABELS = 12  # values in menus start at this column
+LABELS = 12
 STATS_LABELS = 8
 STREAK_GAP = " " * 10
 
 
-# Keys that answer a screen, in the order they are shown. Space is Enter everywhere, so hints name only Enter.
-# Keys that work on every practice screen (Tab plays it again, Esc leaves) are listed once, in the main menu.
-
-# Fixed key sets by screen; the functions below build those that vary. Treat them as read only.
+# Space is Enter everywhere, so hints name only Enter. Tab and Esc on practice screens are listed once, in the
+# main menu. Shared dicts: treat as read only.
 KEYS = {
     "front": {"enter": Exercises.show_meaning},
     "back": {"enter": Exercises.knew, "2": Exercises.unsure, "3": Exercises.forgot},
@@ -53,10 +46,7 @@ def finish_keys(more):
     return labels
 
 
-# menu and settings
-
 def main_menu(v: MenuView):
-    """Each item is numbered by its place and named by its Menu text."""
     study = Menu.joiner.join(text.format(n=n) for n, text in ((v.new, Menu.new), (v.due, Menu.review)) if n)
     notes = {"study": dim(study or Menu.all_done), "test": dim(Menu.tests.format(n=v.tests)) if v.tests else "",
              "articles": dim(clip(v.article, TITLE_WIDTH)) if v.article else ""}
@@ -73,7 +63,6 @@ def main_menu(v: MenuView):
 
 
 def decks(groups, current, first=False):
-    """Every deck, numbered, under its goal (a goal heading only when there are several)."""
     rows, n = [], 0
     for shelf, group in groups:
         if len(groups) > 1:
@@ -88,7 +77,6 @@ def decks(groups, current, first=False):
 
 
 def options_line(title, labels):
-    """A one-line question in a menu: the title, then its keys."""
     return f"{title}  {keys(**labels)}"
 
 
@@ -106,7 +94,6 @@ def settings(v: SettingsView):
 
 
 def model_label(kind, label):
-    """How settings names a model; "" is the built-in one."""
     return label or (Settings.builtin_llm if kind == "llm" else Settings.builtin_asr)
 
 
@@ -115,7 +102,6 @@ def missing_models(files):
 
 
 def leaving(w):
-    """Where data goes when a model is not on this computer."""
     return Errors.leaves_computer.format(what=Errors.sent_voice if w.kind == "asr" else Errors.sent_text, host=w.host)
 
 
@@ -127,22 +113,17 @@ def settings_keys(rows):
     return {f"1-{rows}": Settings.change, "esc": Common.back}
 
 
-# learning
-
 def gapped(text, gap):
-    """The text with the part to remember highlighted."""
     return text.replace(gap, focus(gap), 1) if gap else text
 
 
 def card_front(item):
-    """A card before it is turned: the English alone."""
     if item.kind != "word":
         return (bold(item.en),)
     return (bold(item.en), dim(item.ipa)) if item.ipa else (bold(item.en),)
 
 
 def card_back(item, senses, sentences):
-    """What turning the card shows: the meanings, and the word in a sentence."""
     if item.kind != "word":
         return ("", item.zh, *((dim(item.note),) if item.note else ()))
     lines = ["", *(f"{s.pos} {s.zh}".strip() for s in senses)] if senses else ["", item.zh]
@@ -154,7 +135,6 @@ def card_back(item, senses, sentences):
 
 
 def correct_answer(item, confusions):
-    """Shown after a wrong answer: the right one and what it is easily mixed up with."""
     lines = ["", bold(item.use_en), item.use_zh]
     if item.kind == "word" and item.use_en != item.en:  # a word practised alone was shown just above
         lines.append(Drill.meaning.format(en=item.en, zh=item.zh))
@@ -165,7 +145,6 @@ def correct_answer(item, confusions):
 
 
 def choice(title, progress, item, shown, picked=None):
-    """The meanings to choose from; after a wrong pick the right one is ticked and the pick crossed."""
     def sign(o):
         if picked and o.id == item.id:
             return green("✓")
@@ -212,7 +191,6 @@ def translate_prompt(source, progress, to_english, silent):
 
 
 def better_line(better, changed):
-    """A better wording, its changed words marked."""
     marked = " ".join(green(w) if n in changed else w for n, w in enumerate(better.split()))
     return Translate.better.format(text=marked)
 
@@ -237,28 +215,21 @@ def translate_end(done, right):
 
 
 def finish(learned, deck_done):
-    """The end of a round of studying. Its keys are asked for separately, since they change with what is left."""
     lines = [Done.learned.format(n=learned)]
     if deck_done:
         lines.append(Done.deck_done)
     return Screen(Done.title, tuple(lines))
 
 
-# listening
-
 def listening():
-    """The prompt while recording."""
     return f"{red('●')} {Input.listening}"
 
-
-# chat
 
 def chat_help():
     return [keys(**labels) for labels in KEYS["chat"]]
 
 
 def chat_start(targets):
-    """The chat's opening screen: what to try to use, then the keys."""
     lines = [Chat.targets, *(Chat.target.format(en=en) for en in targets), ""] if targets else []
     return Screen(Chat.title, (*lines, *chat_help()))
 
@@ -288,7 +259,6 @@ def pet():
 
 
 def pet_chinese(zh):
-    """The Chinese of the friend's line, under its English."""
     return " " * width(Chat.pet) + dim(zh)
 
 
@@ -305,7 +275,7 @@ def more_corrections(n):
 
 
 def hint(zh, en):
-    """A suggested reply: the Chinese, and only the first English words so the learner still builds it."""
+    """Only the first English words, so the learner still builds the reply."""
     return [Chat.could_say.format(zh=zh), Chat.opening.format(words=" ".join(en.split()[:3]))]
 
 
@@ -315,8 +285,6 @@ def correction(heard, better, reason=None, zh=None):
         return lines + [dim(Summary.no_reason)]
     return lines + [Summary.reason.format(text=reason), Summary.zh.format(text=zh)]
 
-
-# statistics
 
 def stats(s: StatsView, min_reviews, target, hard_after):
     memory = s.memory
@@ -378,7 +346,6 @@ def tech(t, exercises, median):
 
 
 def review_card(e, left):
-    """One draft word of the dictionary, for a person to check: its meanings and sentences."""
     lines = [f"{bold(e['en'])}  {dim(e['ipa'] + '  ' + ' '.join(e['pos']))}", green(e["zh"])]
     lines += [f"{s['pos']} {Review.joiner.join(s['zh'])}".strip() for s in e["senses"]]
     for s in e["sentences"]:
@@ -390,17 +357,13 @@ def review_card(e, left):
     return Screen(Review.title, (*lines, "", keys(**labels), dim(Review.left.format(n=left))))
 
 
-
-# articles
-
-TITLE_WIDTH = 40  # columns a title takes in a list
+TITLE_WIDTH = 40
 ARTICLES_LISTED = 9  # one key each
 READING_ROWS = 8  # rows of a reading screen that are not the article: title bar, the line under it, keys
-PAD = "  "  # a translation sits under its paragraph, indented by this
+PAD = "  "
 
 
 def clip(text, columns):
-    """Text cut to fit `columns`, with … when cut."""
     if width(text) <= columns:
         return text
     while width(text) > columns - 1:
@@ -409,10 +372,9 @@ def clip(text, columns):
 
 
 def wrap(text, columns):
-    """Lines of at most `columns`: English breaks between words, Chinese anywhere."""
     lines, line = [], ""
     for token in re.findall(r"\S+\s*|\s+", text):
-        while width(token) > columns:  # longer than a line: Chinese, or a long word
+        while width(token) > columns:
             room = columns - width(line)
             cut = 0
             while cut < len(token) and width(token[:cut + 1]) <= room:
@@ -430,7 +392,6 @@ def wrap(text, columns):
 
 
 def articles(items: list[Article]):
-    """The learner's articles, most recently read first."""
     if not items:
         return Screen(Articles.title, (Articles.none,), {"p": Articles.paste, "esc": Common.back})
     lines = []
@@ -444,8 +405,6 @@ def articles(items: list[Article]):
 
 
 def article_lines(a: Article, paragraphs: list[Paragraph], columns, failed=(), translating=False):
-    """The article as read in its view, wrapped to `columns`: (paragraph number, line) pairs, a gap between
-    paragraphs. English comes first, Chinese text or translation under it, dimmed and indented."""
     def missing(p):
         text = Articles.failed if p.n in failed else Articles.translating if translating else Articles.untranslated
         return [dim(line) for line in wrap(text, columns)]
@@ -466,7 +425,6 @@ def article_lines(a: Article, paragraphs: list[Paragraph], columns, failed=(), t
 
 
 def pages(lines, rows):
-    """The lines split into pages of `rows`; a page does not start with a gap."""
     found, page = [], []
     for n, line in lines:
         if not page and not line:
@@ -479,7 +437,6 @@ def pages(lines, rows):
 
 
 def article_page(a: Article, page, at, total, can_translate):
-    """One page of an article, with what can be done on it."""
     views = " ".join(bold(f"[{text}]") if view == a.view else dim(text) for view, text in Articles.views.items())
     under = dim(Articles.machine.format(direction=Articles.directions[a.lang]))
     labels = ({"enter": Articles.next_page} if at + 1 < total else {}) | ({"b": Articles.prev_page} if at else {}) \

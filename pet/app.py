@@ -41,6 +41,6 @@ def main():
     if missing := [p for m in current.values() for p in chosen.missing(m)]:
         raise SystemExit(Errors.no_models.format(files="\n".join(missing)))
     models.use(**current)
-    with models:  # the built-in models load while the menu is up, and stop when the app ends
+    with models:
         models.start()
         menu.run(Sessions(records, models, chosen), Ear(ear.Ear(models, FfmpegMicrophone(config.mic_input))), voice)
