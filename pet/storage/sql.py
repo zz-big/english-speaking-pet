@@ -128,11 +128,11 @@ SELECT COUNT(*) AS total, COUNT(p.entry_id) AS learned
   LEFT JOIN progress p ON p.entry_id = i.id
  WHERE d.deck_id = :deck
 """
-LEARNED_SINCE = "SELECT COUNT(*) FROM progress WHERE first_seen >= ?"
+LEARNED_SINCE = "SELECT COUNT(*) FROM progress WHERE first_seen >= :at AND step != :known"
 UNTESTED = """
 SELECT i.*, p.step
   FROM item i JOIN progress p ON p.entry_id = i.id
- WHERE p.step NOT IN (:done, :study)
+ WHERE p.step NOT IN (:done, :study, :known)
  ORDER BY p.first_seen
 """
 DUE = """
@@ -140,7 +140,7 @@ SELECT i.*, p.step, s.skill, s.card, s.due, s.lapses
   FROM skill s
   JOIN item i ON i.id = s.entry_id
   JOIN progress p ON p.entry_id = i.id
- WHERE s.skill = :skill AND (s.skill = 'recall_zh' OR p.step = :done) AND s.due < :before
+ WHERE s.skill = :skill AND (s.skill = 'recall_zh' AND p.step != :known OR p.step = :done) AND s.due < :before
 """
 NEVER_SAID = """
 SELECT i.*, p.step
@@ -158,11 +158,12 @@ SELECT * FROM (SELECT e.entry_id, e.en, e.zh, i.rank
 """
 TO_TRANSLATE = f"""
 SELECT s.entry_id, s.en, s.zh
-  FROM ({TRANSLATABLE}) s
+  FROM (SELECT * FROM ({TRANSLATABLE}) ORDER BY random()) s
   LEFT JOIN progress p ON p.entry_id = s.entry_id
   LEFT JOIN (SELECT entry_id, COUNT(*) AS n FROM review WHERE exercise = 'translate' GROUP BY entry_id) t
          ON t.entry_id = s.entry_id
  WHERE p.entry_id IS NOT NULL OR s.rank <= :most
+ GROUP BY s.entry_id  -- one sentence of each, any of them
  ORDER BY COALESCE(t.n, 0), p.entry_id IS NULL, random()
  LIMIT :n
 """
@@ -177,6 +178,13 @@ SELECT entry_id FROM review r
    AND id = (SELECT MAX(id) FROM review WHERE entry_id = r.entry_id AND exercise = 'translate')
  ORDER BY id DESC LIMIT :n
 """
+KNOWN = """
+SELECT i.*, p.step
+  FROM item i JOIN progress p ON p.entry_id = i.id
+ WHERE p.step = :known
+ ORDER BY p.last_seen DESC
+"""
+BRING_BACK = "DELETE FROM progress WHERE entry_id = :id AND step = :known"  # unseen again; reviews and skills kept
 SET_STEP = """
 INSERT INTO progress (entry_id, step, first_seen, last_seen)
 VALUES (:id, :step, :at, :at)
@@ -199,7 +207,7 @@ SELECT i.id, CASE WHEN i.kind = 'word' THEN i.en ELSE i.use_en END AS en, COALES
   FROM progress p JOIN item i ON i.id = p.entry_id
   LEFT JOIN content.entry e ON e.id = i.id
 """
-RECENT_PHRASES = PHRASE + "ORDER BY p.last_seen DESC LIMIT ?"
+RECENT_PHRASES = PHRASE + "WHERE p.step != :known ORDER BY p.last_seen DESC LIMIT :n"
 PHRASES_OF = PHRASE + "WHERE i.id IN (SELECT value FROM json_each(?))"
 
 ADD_REVIEW = """
@@ -241,6 +249,7 @@ MEMORY = """
 SELECT p.entry_id, p.step, s.card, s.due, s.lapses
   FROM progress p
   LEFT JOIN skill s ON s.entry_id = p.entry_id AND s.skill IN ('recall_zh', 'recall_en')
+ WHERE p.step != :known
 """
 FORGOTTEN = """
 SELECT r.entry_id, i.en, i.zh, COUNT(*) AS misses,
@@ -250,10 +259,10 @@ SELECT r.entry_id, i.en, i.zh, COUNT(*) AS misses,
          ORDER BY c.n DESC
          LIMIT 1) AS mixed
   FROM review r JOIN item i ON i.id = r.entry_id
- WHERE r.grade = 'again'
+ WHERE r.grade = 'again' AND r.entry_id NOT IN (SELECT entry_id FROM progress WHERE step = :known)
  GROUP BY r.entry_id
  ORDER BY misses DESC, MAX(r.at) DESC
- LIMIT ?
+ LIMIT :n
 """
 EXERCISE_STATS = """
 SELECT exercise, COUNT(*) AS n, AVG(MIN(ms, 60000)) AS ms, AVG(mistakes + hints = 0) AS clean

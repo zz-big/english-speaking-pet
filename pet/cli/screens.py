@@ -17,8 +17,9 @@ STREAK_GAP = " " * 10
 
 # Space is Enter everywhere, so hints name only Enter; answer.key adds Tab and Esc. Shared dicts: treat as read only.
 KEYS = {
-    "front": {"enter": Exercises.show_meaning},
-    "back": {"1": Exercises.knew, "2": Exercises.unsure, "3": Exercises.forgot, "report": Exercises.report},
+    "front": {"enter": Exercises.show_meaning, "known": Exercises.too_easy},
+    "back": {"1": Exercises.knew, "2": Exercises.unsure, "3": Exercises.forgot, "known": Exercises.too_easy,
+             "report": Exercises.report},
     "next": {"enter": Common.next},
     "said": {"enter": Common.next, "w": Exercises.mine_ok, "q": Exercises.misheard},
     "continue": {"enter": Common.go_on},
@@ -313,8 +314,18 @@ def stats(s: StatsView, min_reviews, target, hard_after, at=0):
         for n, r in enumerate(s.forgotten, 1):
             mixed = "   " + Stats.mixed.format(en=r.mixed) if r.mixed else ""
             lines.append(f"{pointer(n - 1 == at)} {n}  {r.en[:34]:<36}{dim(Stats.misses.format(n=r.misses) + mixed)}")
+    on_too_easy = at == len(s.forgotten)
+    if s.too_easy:
+        lines += ["", f"{pointer(on_too_easy)} {len(s.forgotten) + 1}  {Stats.too_easy.format(n=s.too_easy)}"]
     lines += ["", dim(Stats.legend.format(n=hard_after))]
-    return Screen(Stats.title, tuple(lines), list_keys(Stats.details) if s.forgotten else {"esc": Common.back})
+    listed = s.forgotten or s.too_easy
+    keys = list_keys(Stats.open if on_too_easy else Stats.details) if listed else {"esc": Common.back}
+    return Screen(Stats.title, tuple(lines), keys)
+
+
+def too_easy(items, at):
+    rows = [f"{pointer(n == at)} {n + 1}  {i.en[:34]:<36}{dim(i.zh[:20])}" for n, i in enumerate(items)]
+    return Screen(Stats.too_easy_title, (dim(Stats.too_easy_how), "", *rows), list_keys(Stats.bring_back))
 
 
 def detail(item, confusions, skills: list[SkillView]):

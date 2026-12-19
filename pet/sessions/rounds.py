@@ -1,8 +1,9 @@
+from ..core import agenda
 from ..core.memory import due_today
 from ..core.model import Item
 from ..core.ports import Records
-from ..core.rules import MISHEARD, STUDY, next_step
-from .exercises import EXERCISES, Graded, Reported, Unjudged
+from ..core.rules import KNOWN, MISHEARD, STUDY, next_step
+from .exercises import EXERCISES, Graded, Known, Reported, Unjudged
 
 
 class Round:
@@ -65,11 +66,24 @@ class Cards(Round):
             self.records.library.report(item.id)
             progress.log(item.id, STUDY, seconds=seconds, answer="reported")
             return
+        if isinstance(outcome, Known):
+            progress.set_step(item.id, KNOWN)
+            progress.log(item.id, STUDY, seconds=seconds, answer=KNOWN)
+            if self.kind == "study":
+                self.take_another()
+            return
         progress.log(item.id, STUDY, outcome.mistakes, outcome.hints, seconds, self.exercise.skill)
         if self.kind == "study" and item.id not in self.again:
             progress.set_step(item.id, next_step(item.kind, STUDY))
         if outcome.grade != "good" and item.id not in self.again:
             self.again.add(item.id)
             self.queue.insert(min(3, len(self.queue)), item)
+
+    def take_another(self):
+        """A word found too easy takes no place in the day's new words: the next unseen one comes instead."""
+        waiting = {i.id for i in self.queue}
+        if fresh := [i for i in agenda.more(self.records, len(waiting) + 1) if i.id not in waiting][:1]:
+            self.queue += fresh
+            self.total += 1
 
 

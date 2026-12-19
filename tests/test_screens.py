@@ -277,7 +277,18 @@ api = "transcriptions"
             records.progress.set_step(entry, "done")
             records.progress.log(entry, "flash", skill="recall_zh")
         conn.execute("UPDATE skill SET due = '2000-01-01'")
-        self.check("studying", lambda: menu.run(Sessions(records, None), None, SayVoice(mute=True)), Keys(["1"]))
+        self.check("studying", lambda: menu.run(Sessions(records, None), None, SayVoice(mute=True)),
+                   Keys(["1", "right", "enter"]))  # the first review is too easy, from the front of its card
+
+    def test_too_easy(self):
+        """Words found too easy, listed under statistics; one brought back is gone from the list."""
+        records, _ = self.records()
+        records.settings.save(deck="daily")
+        for entry in ("w:a1word0", "w:a1word1"):
+            records.progress.set_step(entry, "known")
+        self.check("too-easy", lambda: menu.run(Sessions(records, None), None, SayVoice(mute=True)),
+                   Keys(["7", "enter", "down", "enter", "esc", "esc", "esc", "enter"]))
+        self.assertEqual([i.id for i in records.progress.known()], ["w:a1word0"])
 
     def test_word_without_a_sentence(self):
         """A word with no fitting sentence: the card shows only its meanings, writing it is spelling the word."""

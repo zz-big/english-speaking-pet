@@ -37,8 +37,12 @@ class Reported:
     ...
 
 
-UNJUDGED, REPORTED = Unjudged(), Reported()
-Outcome = Graded | Unjudged | Reported
+class Known:
+    ...
+
+
+UNJUDGED, REPORTED, KNOWN = Unjudged(), Reported(), Known()
+Outcome = Graded | Unjudged | Reported | Known
 
 
 class Exercise:

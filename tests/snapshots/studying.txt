@@ -21,29 +21,19 @@
   a1word3
   /a1word3/
 
-  [回车] 看释义  [Tab] 再听  [Esc] 返回 <enter>
+  [回车] 看释义  太简单  [Tab] 再听  [Esc] 返回 <right>
 
-  复习  ━━  0/2
+  [回车] 看释义  太简单  [Tab] 再听  [Esc] 返回 <enter>
+  ✓ 以后不再出现，可在统计里找回。
 
-  a1word3
-  /a1word3/
-
-  v. A1词3
-  n. A1名3
-
-  We need a1word3 today.
-  我们今天需要a1word3。
-
-  [1] 认识  [2] 模糊  [3] 忘了  内容有错  [Tab] 再听  [Esc] 返回 <3>
-
-  复习  ━━  0/2
+  复习  ━━  1/2
 
   a1word4
   /a1word4/
 
-  [回车] 看释义  [Tab] 再听  [Esc] 返回 <enter>
+  [回车] 看释义  太简单  [Tab] 再听  [Esc] 返回 <enter>
 
-  复习  ━━  0/2
+  复习  ━━  1/2
 
   a1word4
   /a1word4/
@@ -54,33 +44,13 @@
   We need a1word4 today.
   我们今天需要a1word4。
 
-  [1] 认识  [2] 模糊  [3] 忘了  内容有错  [Tab] 再听  [Esc] 返回 <enter>
-
-  复习  ━━  1/2
-
-  a1word3
-  /a1word3/
-
-  [回车] 看释义  [Tab] 再听  [Esc] 返回 <enter>
-
-  复习  ━━  1/2
-
-  a1word3
-  /a1word3/
-
-  v. A1词3
-  n. A1名3
-
-  We need a1word3 today.
-  我们今天需要a1word3。
-
-  [1] 认识  [2] 模糊  [3] 忘了  内容有错  [Tab] 再听  [Esc] 返回 <enter>
+  [1] 认识  [2] 模糊  [3] 忘了  太简单  内容有错  [Tab] 再听  [Esc] 返回 <enter>
 
   学习  ━━  0/2
 
   I agree with you.
 
-  [回车] 看释义  [Tab] 再听  [Esc] 返回 <enter>
+  [回车] 看释义  太简单  [Tab] 再听  [Esc] 返回 <enter>
 
   学习  ━━  0/2
 
@@ -89,13 +59,13 @@
   我同意你的看法。
   agree 后面接 with 加人。
 
-  [1] 认识  [2] 模糊  [3] 忘了  内容有错  [Tab] 再听  [Esc] 返回 <enter>
+  [1] 认识  [2] 模糊  [3] 忘了  太简单  内容有错  [Tab] 再听  [Esc] 返回 <enter>
 
   学习  ━━  1/2
 
   Could you say that again?
 
-  [回车] 看释义  [Tab] 再听  [Esc] 返回 <enter>
+  [回车] 看释义  太简单  [Tab] 再听  [Esc] 返回 <enter>
 
   学习  ━━  1/2
 
@@ -103,17 +73,17 @@
 
   你能再说一遍吗？
 
-  [1] 认识  [2] 模糊  [3] 忘了  内容有错  [Tab] 再听  [Esc] 返回 <enter>
+  [1] 认识  [2] 模糊  [3] 忘了  太简单  内容有错  [Tab] 再听  [Esc] 返回 <enter>
 
   学完了
 
-  今天学了 4 个新的。
+  今天学了 3 个新的。
 
   [回车] 再学 5 个  [Esc] 返回 <esc>
 
   小精灵
 
-  › 1  学习        复习 2
+  › 1  学习        新词 1，复习 1
        日常核心词 · 已学 4/38 · 约 9 天学完
     2  巩固        待巩固 2
     3  翻译

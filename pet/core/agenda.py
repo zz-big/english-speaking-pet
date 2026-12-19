@@ -45,8 +45,9 @@ def translations(records: Records, n):
     library = records.library
     weak = [i.id for skill in ("recall_en", "recall_zh") for i in records.progress.due(skill, end)]
     missed = records.progress.missed_translations(coach.MISSED_MOST, start)  # not again the same learning day
-    return coach.translations(library.translations_of(missed),
-                              library.translations_of(weak[:n * 2]), library.to_translate(level.translate_rank, n), n)
+    weak = weak[:n * 2]
+    filler = library.to_translate(level.translate_rank, n + len(missed) + len(weak))  # some may be taken already
+    return coach.translations(library.translations_of(missed), library.translations_of(weak), filler, n)
 
 
 def chat_targets(records: Records):

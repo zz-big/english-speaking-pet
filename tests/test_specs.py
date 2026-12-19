@@ -75,7 +75,7 @@ class Learning(unittest.TestCase):
         for (kind, step), after in table.items():
             self.assertEqual(rules.next_step(kind, step), after, (kind, step))
         self.assertEqual(rules.path("mine"), rules.PATHS["sentence"])
-        self.assertEqual((rules.NEW, rules.DONE, rules.STUDY), ("new", "done", "flash"))
+        self.assertEqual((rules.NEW, rules.DONE, rules.STUDY, rules.KNOWN), ("new", "done", "flash", "known"))
         self.assertEqual(rules.steps_in_order(), ["flash", "choose", "order", "fill", "say"])
 
     def test_exercises(self):

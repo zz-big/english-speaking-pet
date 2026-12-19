@@ -113,7 +113,13 @@ class Progress(Protocol):
 
     def never_said(self) -> list[Item]: ...
 
-    def learned_since(self, at: str) -> int: ...
+    def learned_since(self, at: str) -> int:
+        """Entries first seen since then, less those found too easy."""
+
+    def known(self) -> list[Item]: ...
+
+    def bring_back(self, entry_id: str) -> None:
+        """A too easy entry becomes new again."""
 
     def memory(self, entry_id: str, skill: str) -> Memory | None: ...
 

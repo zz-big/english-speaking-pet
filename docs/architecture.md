@@ -169,7 +169,7 @@ deck_entry(deck_id, entry_id)
 ```sql
 setting(key, value)              -- deck, chat_level, new_per_day, speed, correct, silent, llm_model, asr_model
 my_entry(id, kind, en, zh, gap, note, origin, created_at)   -- origin: mine | chat
-progress(entry_id, step, first_seen, last_seen)             -- step: the next exercise, or done
+progress(entry_id, step, first_seen, last_seen)             -- step: the next exercise, done, or known (too easy)
 skill(entry_id, skill, card, due, lapses)    -- FSRS state; skill: recall_zh | recall_en | say
 review(id, at, entry_id, exercise, skill, grade, mistakes, hints, ms, answer, elapsed_days)
     -- append only; skill can always be rebuilt from it
@@ -190,6 +190,8 @@ memory_decision(id, at, kind, observation_id, slot, value)       -- append only;
 文章的原文永远保留，重译只覆盖 `target`，并清掉来自旧译文的 `article_term`。软件只在聊天纠错时新建 `my_entry`（`origin = 'chat'`）；已有的 `origin = 'mine'` 条目照常学习和复习。
 
 `Progress.log` 在一个事务里同时更新 `skill` 和追加 `review`，所以随时可以从作答记录重建记忆状态。
+
+标成太简单的词 `step = 'known'`：不进待巩固、到期复习、记忆分布、最容易忘和聊天的近期词，不计入当天学了几个；词书进度把它算作已学。找回就是删掉它的 `progress` 行，它重新成为没见过的词；`skill` 和 `review` 留着，再学时接着用。
 
 ## 5. 模型
 

@@ -11,7 +11,7 @@ from ..core.model import (Article, CallStat, CardState, Confusion, Deck, DeckPro
                           Graded, Item, Memory, Paragraph, Phrase, Sense, Sentence, Settings, Tech, Term)
 from ..core.ports import Records
 from ..core.profile import Decision, Observation
-from ..core.rules import DONE, NEW, STUDY, grade_of, now
+from ..core.rules import DONE, KNOWN, NEW, STUDY, grade_of, now
 from ..core.text import printable
 from . import sql
 from .fsrs import FsrsScheduler
@@ -138,17 +138,24 @@ class SqlProgress:
         self.db.run(sql.SET_STEP, id=entry_id, step=step, at=now().isoformat())
 
     def untested(self):
-        return [_item(r) for r in self.db.all(sql.UNTESTED, done=DONE, study=STUDY)]
+        return [_item(r) for r in self.db.all(sql.UNTESTED, done=DONE, study=STUDY, known=KNOWN)]
 
     def due(self, skill, before):
-        items = [_item(r, memory=_memory(r)) for r in self.db.all(sql.DUE, skill=skill, done=DONE, before=before)]
+        rows = self.db.all(sql.DUE, skill=skill, done=DONE, known=KNOWN, before=before)
+        items = [_item(r, memory=_memory(r)) for r in rows]
         return rules_of_memory.at_risk_first(self.scheduler, items, now())
 
     def never_said(self):
         return [_item(r) for r in self.db.all(sql.NEVER_SAID, done=DONE)]
 
     def learned_since(self, at):
-        return self.db.one(sql.LEARNED_SINCE, at)[0]
+        return self.db.one(sql.LEARNED_SINCE, at=at, known=KNOWN)[0]
+
+    def known(self):
+        return [_item(r) for r in self.db.all(sql.KNOWN, known=KNOWN)]
+
+    def bring_back(self, entry_id):
+        self.db.run(sql.BRING_BACK, id=entry_id, known=KNOWN)
 
     def memory(self, entry_id, skill):
         row = self.db.one(sql.SKILL, entry_id, skill)
@@ -181,7 +188,7 @@ class SqlProgress:
         return [Confusion(_item(r), r["n"]) for r in self.db.all(sql.CONFUSIONS, entry_id)]
 
     def recent_phrases(self, n=5):
-        return [_phrase(r) for r in self.db.all(sql.RECENT_PHRASES, n)]
+        return [_phrase(r) for r in self.db.all(sql.RECENT_PHRASES, n=n, known=KNOWN)]
 
     def phrases(self, entry_ids):
         found = {r["id"]: _phrase(r) for r in self.db.all(sql.PHRASES_OF, json.dumps(entry_ids))}
@@ -254,10 +261,10 @@ class SqlStatistics:
         return self.db.one(sql.MS_SPENT, since)[0] / 60000
 
     def card_states(self):
-        return [CardState(**r) for r in map(dict, self.db.all(sql.MEMORY))]
+        return [CardState(**r) for r in map(dict, self.db.all(sql.MEMORY, known=KNOWN))]
 
     def forgotten(self, n):
-        return [Forgotten(**r) for r in map(_values, self.db.all(sql.FORGOTTEN, n))]
+        return [Forgotten(**r) for r in map(_values, self.db.all(sql.FORGOTTEN, n=n, known=KNOWN))]
 
     def exercise_stats(self):
         return [ExerciseStat(**r) for r in map(_values, self.db.all(sql.EXERCISE_STATS))]

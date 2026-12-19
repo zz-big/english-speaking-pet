@@ -8,12 +8,12 @@ from unittest import mock
 
 from pet.agent.runtime import Runner
 from pet.storage.store import Database
-from pet.core import context, profile
+from pet.core import agenda, context, profile
 from pet.core.model import Term
 from pet.core.ports import MalformedAnswer, ModelError
 from pet.core.rules import FINE, MISHEARD, now
 from pet.core.text import language, split_article
-from pet.sessions.exercises import EXERCISES, base
+from pet.sessions.exercises import EXERCISES, KNOWN, base
 from pet.sessions.exercises.say import Said
 from pet.sessions.articles import Reading
 from pet.sessions.factory import Sessions
@@ -281,6 +281,28 @@ class Planning(SessionCase):
         self.assertEqual(today(("study",), True).next, "chat")
         self.records.talk.log_turn("chat", "Hi.", False)
         self.assertIsNone(today(("study",), True).next)
+
+
+class TooEasy(SessionCase):
+    def test_a_word_found_too_easy(self):
+        self.records.settings.save(new_per_day=2)
+        cards = list(Sessions(self.records, models()).studying().rounds())[1]
+        first = cards.next()
+        self.assertEqual(cards.total, 2)
+        self.records.progress.log(first.id, "flash", skill="recall_zh")  # a memory that would come due
+        cards.record(first, KNOWN, 1.0)
+        self.assertEqual(cards.total, 3)  # another unseen one takes its place
+        self.assertEqual(len(cards.queue), 2)
+        self.assertNotIn(first.id, {i.id for i in cards.queue})
+        progress = self.records.progress
+        self.assertEqual(agenda.learned_today(self.records), 0)  # the day's new words are still all to come
+        self.assertEqual([i.id for i in progress.known()], [first.id])
+        self.db.conn.execute("UPDATE skill SET due = '2000-01-01'")
+        self.assertEqual((progress.untested(), progress.due("recall_zh", "9999")), ([], []))
+        self.assertEqual(self.records.library.deck_progress("daily").learned, 1)
+        Sessions(self.records, models()).bring_back(first.id)
+        self.assertEqual(progress.known(), [])
+        self.assertIn(first.id, {i.id for i in agenda.more(self.records, 3)})  # new again
 
 
 class Objections(SessionCase):

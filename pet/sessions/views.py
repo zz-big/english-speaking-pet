@@ -48,6 +48,7 @@ class StatsView:
     total: int = 0
     days: int | None = None
     per_day: int = 0
+    too_easy: int = 0
 
 
 @dataclass(frozen=True)

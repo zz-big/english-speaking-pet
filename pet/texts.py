@@ -159,6 +159,8 @@ class Exercises:
     unsure = "模糊"
     forgot = "忘了"
     report = "内容有错"
+    too_easy = "太简单"
+    too_easy_note = "以后不再出现，可在统计里找回。"
     choose = "选意思"
     pick = "选这个"
     order = "拼句子"
@@ -281,6 +283,11 @@ class Stats:
     mixed = "常和 {en} 混"
     legend = "牢固：21 天后仍有九成把握。快忘：该复习了。难点：忘过 {n} 次以上。"
     details = "看详情"
+    too_easy = "太简单的词 {n} 个"
+    open = "打开"
+    too_easy_title = "太简单的词"
+    too_easy_how = "这些词不再出现。回车找回一个，它会重新当作新词来学。"
+    bring_back = "找回"
 
 
 class Detail:

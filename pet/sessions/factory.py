@@ -54,5 +54,11 @@ class Sessions:
     def detail(self, entry_id):
         return stats.detail(self._records, entry_id)
 
+    def too_easy(self):
+        return self._records.progress.known()
+
+    def bring_back(self, entry_id):
+        self._records.progress.bring_back(entry_id)
+
     def tech(self):
         return stats.tech(self._records)

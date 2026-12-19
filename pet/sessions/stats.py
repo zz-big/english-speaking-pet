@@ -51,7 +51,7 @@ def summary(records: Records) -> StatsView:
                      memory={k: len(v) for k, v in memory(records).items()},
                      recalled=sum(g != "again" for g in graded), graded=len(graded),
                      spent=records.stats.minutes_spent(days_ago(7)),
-                     forgotten=tuple(records.stats.forgotten(FORGOTTEN)))
+                     forgotten=tuple(records.stats.forgotten(FORGOTTEN)), too_easy=len(records.progress.known()))
 
 
 def memory(records: Records):

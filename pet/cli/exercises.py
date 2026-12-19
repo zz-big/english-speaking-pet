@@ -2,7 +2,7 @@ from functools import partial
 
 from . import answer as answers, screens, ui
 from .practice import Practice
-from ..sessions.exercises import EXERCISES, REPORTED, RIGHT
+from ..sessions.exercises import EXERCISES, KNOWN, REPORTED, RIGHT
 from ..texts import Exercises as T
 
 PAUSE = 0.35
@@ -17,12 +17,17 @@ def card(p: Practice, item):
     front = screens.card_front(item)
     ui.draw(p.screen(*front))
     p.play(item)
-    while p.key(screens.KEYS["front"], item=item) != "enter":
+    while (k := p.key(screens.KEYS["front"], item=item)) not in ("enter", "known"):
         pass
-    back = screens.card_back(item, *p.round.exercise.back(item))
-    ui.draw(p.screen(*front, *back))
-    while (k := p.key(screens.KEYS["back"], item=item, phrase=True)) not in (*RATINGS, REPORT):
-        pass
+    if k != "known":
+        back = screens.card_back(item, *p.round.exercise.back(item))
+        ui.draw(p.screen(*front, *back))
+        while (k := p.key(screens.KEYS["back"], item=item, phrase=True)) not in (*RATINGS, REPORT, "known"):
+            pass
+    if k == "known":
+        ui.good(T.too_easy_note)
+        p.rest(PAUSE_NOTE)
+        return KNOWN
     return REPORTED if k == REPORT else p.round.exercise.rate(RATINGS[k])
 
 
