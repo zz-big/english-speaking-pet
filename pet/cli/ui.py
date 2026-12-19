@@ -161,11 +161,12 @@ def press(labels, before="", margin=True, erase=False, held=(), gap=False):
 
     def read():
         global _bar
-        row = before + keys(lit=names[at] if names else None, **labels)
+        lit = names[at] if names else None
         if not TTY:
-            return key(("\n" if gap else "") + row, echo=False, margin=margin)
+            return key(("\n" if gap else "") + before + keys(lit=lit, **labels), echo=False, margin=margin)
+        row = fitted(labels, lit, before, size()[0] - (len(INDENT) if margin else 0) - 1)
         shown = f"{indent(row)} " if margin else row
-        if _bar and _bar[:2] == (_frames, _row) and width(ESCAPES.sub("", shown)) < size()[0]:
+        if _bar and _bar[:2] == (_frames, _row):
             _bar = None
             _out("\r\033[K" + shown, end="")
         else:
@@ -184,6 +185,23 @@ def press(labels, before="", margin=True, erase=False, held=(), gap=False):
             held[k]()
             continue
         return k
+
+
+def fitted(labels, lit, before, room):
+    """The widest row that fits in room columns: keys and names, names only, the lit one alone. A row must stay on
+    one line, or it can be neither drawn again in place nor wiped."""
+    rows = (keys(lit=lit, **labels), "  ".join((inverse if k == lit else dim)(v) for k, v in labels.items()),
+            inverse(f"‹ {labels[lit]} ›") if lit else "")
+    for row in rows:
+        if width(ESCAPES.sub("", before + row)) < room:
+            return before + row
+    room -= width(ESCAPES.sub("", row)) + 1
+    cut = ""
+    for c in before:
+        if width(cut + c) >= room:
+            return cut[:-1] + "…" + row
+        cut += c
+    return cut + row
 
 
 def line(prompt="", margin=True):

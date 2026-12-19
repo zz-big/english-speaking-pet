@@ -16,7 +16,7 @@ from unittest import mock
 import numpy as np
 from fsrs import Card
 
-from pet.cli import drill, menu, ui
+from pet.cli import drill, menu, ui, view
 from pet.sessions import stats
 from pet.sessions.settings import Setting
 from pet.sessions.factory import Sessions
@@ -342,6 +342,22 @@ class Pasting(unittest.TestCase):
         whole = "\x1b[200~Split mark\x1b[201~"
         self.assertEqual(ui.pasted(whole[:3]), "")  # a mark cut between two reads shows nothing yet
         self.assertEqual(ui.pasted(whole), "Split mark")  # and is whole once read again
+
+
+class KeyRow(unittest.TestCase):
+    def test_a_row_narrows_to_fit_on_one_line(self):
+        labels = {"enter": "说话", "t": "看中文", "esc": "结束"}
+        table = {  # room: the row
+            80: "[回车] 说话  [t] 看中文  [Esc] 结束",
+            30: "说话  看中文  结束",
+            12: "‹ 说话 ›",
+        }
+        for room, row in table.items():
+            self.assertEqual(ui.fitted(labels, "enter", "", room), row, room)
+        self.assertEqual(ui.fitted(labels, "t", "", 12), "‹ 看中文 ›")
+        asked = ui.fitted({"esc": "取消", "y": "删除"}, "esc", "删除《Why We Sleep》？  ", 20)
+        self.assertTrue(asked.startswith("删除《") and asked.endswith("…‹ 取消 ›"), asked)
+        self.assertLess(view.width(asked), 20)
 
 
 class AnswerShape(unittest.TestCase):
