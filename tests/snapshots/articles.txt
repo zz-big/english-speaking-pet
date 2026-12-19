@@ -55,7 +55,7 @@
 
   A storm of studies followed.
 
-  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+  [↓] 下一页  [↑] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
 
   Why We Sleep  ━━  1/2
 
@@ -71,7 +71,7 @@
 
   A storm of studies followed.
 
-  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+  [↓] 下一页  [↑] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
 
   Why We Sleep  ━━  1/2
 
@@ -87,7 +87,7 @@
 
   A storm of studies followed.
 
-  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+  [↓] 下一页  [↑] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
 
   Why We Sleep  ━━  1/2
 
@@ -103,7 +103,7 @@
 
   A storm of studies followed.
 
-  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+  [↓] 下一页  [↑] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
 
   Why We Sleep  ━━  1/2
 
@@ -119,7 +119,7 @@
 
   A storm of studies followed.
 
-  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+  [↓] 下一页  [↑] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
   [t] 接着翻  [r] 重译  [e] 改标题  [d] 删除
 <v>
 
@@ -137,7 +137,7 @@
 
   The last paragraph waits.
 
-  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+  [↓] 下一页  [↑] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
   [t] 接着翻  [r] 重译  [e] 改标题  [d] 删除
 <v>
 
@@ -153,7 +153,7 @@
 
   （还没翻译，按 t 接着翻）
 
-  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+  [↓] 下一页  [↑] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
   [t] 接着翻  [r] 重译  [e] 改标题  [d] 删除
 <v>
 
@@ -171,9 +171,9 @@
 
   A storm of studies followed.
 
-  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+  [↓] 下一页  [↑] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
   [t] 接着翻  [r] 重译  [e] 改标题  [d] 删除
-<right>
+<down>
 
   Why We Sleep  ━━  2/2
 
@@ -184,9 +184,9 @@
   The last paragraph waits.
   （还没翻译，按 t 接着翻）
 
-  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+  [↓] 下一页  [↑] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
   [t] 接着翻  [r] 重译  [e] 改标题  [d] 删除
-<left>
+<up>
 
   Why We Sleep  ━━  1/2
 
@@ -202,7 +202,7 @@
 
   A storm of studies followed.
 
-  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+  [↓] 下一页  [↑] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
   [t] 接着翻  [r] 重译  [e] 改标题  [d] 删除
 <t>
 
@@ -220,7 +220,7 @@
 
   A storm of studies followed.
 
-  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+  [↓] 下一页  [↑] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
 
   Why We Sleep  ━━  1/2
 
@@ -236,7 +236,7 @@
 
   A storm of studies followed.
 
-  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+  [↓] 下一页  [↑] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
 
   Why We Sleep  ━━  1/2
 
@@ -252,7 +252,7 @@
 
   A storm of studies followed.
 
-  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+  [↓] 下一页  [↑] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
   [t] 接着翻  [r] 重译  [e] 改标题  [d] 删除
 <esc>
 
@@ -278,7 +278,7 @@
 
   A storm of studies followed.
 
-  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+  [↓] 下一页  [↑] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
 
   Why We Sleep  ━━  1/2
 
@@ -294,7 +294,7 @@
 
   A storm of studies followed.
 
-  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+  [↓] 下一页  [↑] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
 
   Why We Sleep  ━━  1/2
 
@@ -310,7 +310,7 @@
 
   A storm of studies followed.
 
-  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+  [↓] 下一页  [↑] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
   [t] 接着翻  [r] 重译  [e] 改标题  [d] 删除
 <esc>
 
@@ -336,7 +336,7 @@
 
   A storm of studies followed.
 
-  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+  [↓] 下一页  [↑] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
 
   Why We Sleep  ━━  1/2
 
@@ -352,7 +352,7 @@
 
   A storm of studies followed.
 
-  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+  [↓] 下一页  [↑] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
 
   Why We Sleep  ━━  1/2
 
@@ -368,7 +368,7 @@
 
   A storm of studies followed.
 
-  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+  [↓] 下一页  [↑] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
   [t] 接着翻  [r] 重译  [e] 改标题  [d] 删除
 <e>
   新标题（回车不改）：
@@ -388,9 +388,9 @@
 
   A storm of studies followed.
 
-  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+  [↓] 下一页  [↑] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
   [t] 接着翻  [r] 重译  [e] 改标题  [d] 删除
-<up>
+<left>
 
   Sleep  ━━  1/2
 
@@ -406,7 +406,7 @@
 
   A storm of studies followed.
 
-  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+  [↓] 下一页  [↑] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
   [t] 接着翻  [r] 重译  [e] 改标题  [d] 删除
 <enter>
   删除《Sleep》？原文和译文都会删掉。  [Esc] 取消  [y] 删除 <enter>
@@ -425,9 +425,9 @@
 
   A storm of studies followed.
 
-  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+  [↓] 下一页  [↑] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
   [t] 接着翻  [r] 重译  [e] 改标题  [d] 删除
-<down>
+<right>
 
   Sleep  ━━  1/2
 
@@ -443,7 +443,7 @@
 
   A storm of studies followed.
 
-  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+  [↓] 下一页  [↑] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
   [t] 接着翻  [r] 重译  [e] 改标题  [d] 删除
 <enter>
 
@@ -456,7 +456,7 @@
   The last paragraph waits.
   （还没翻译，按 t 接着翻）
 
-  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+  [↓] 下一页  [↑] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
   [t] 接着翻  [r] 重译  [e] 改标题  [d] 删除
 <v>
 
@@ -474,7 +474,7 @@
 
   The last paragraph waits.
 
-  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+  [↓] 下一页  [↑] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
   [t] 接着翻  [r] 重译  [e] 改标题  [d] 删除
 <d>
   删除《Sleep》？原文和译文都会删掉。  [Esc] 取消  [y] 删除 <y>
@@ -530,7 +530,7 @@
   正在翻译 …
     录下来，再听一遍。
 
-  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+  [↓] 下一页  [↑] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
 
   如何准备雅思口语  ━  1/1
 
@@ -542,7 +542,7 @@
   正在翻译 …
     录下来，再听一遍。
 
-  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+  [↓] 下一页  [↑] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
 
   如何准备雅思口语  ━  1/1
 
@@ -554,7 +554,7 @@
   Translated: 9 characters.
     录下来，再听一遍。
 
-  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+  [↓] 下一页  [↑] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
 
   如何准备雅思口语  ━  1/1
 
@@ -566,7 +566,7 @@
   Translated: 9 characters.
     录下来，再听一遍。
 
-  [→] 下一页  [←] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
+  [↓] 下一页  [↑] 上一页  [v] 换看法  [Tab] 朗读本页  [Esc] 返回
   [r] 重译  [e] 改标题  [d] 删除
 <esc>
 

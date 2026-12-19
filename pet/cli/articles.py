@@ -40,7 +40,7 @@ class Page:
     def __init__(self, reading: Reading, article_id, speaker):
         self.reading, self.speaker = reading, speaker
         self.article, self.paragraphs = reading.open(article_id)
-        self.at, self.lit, self.order = 0, "right", []
+        self.at, self.lit, self.order = 0, "down", []
         self.failed, self.translating = set(), False
 
     def run(self):
@@ -92,16 +92,16 @@ class Page:
         return True
 
     def handle(self, k):
-        if k in ui.MOVES:
-            self.lit = self.order[(self.order.index(self.lit) + ui.MOVES[k]) % len(self.order)]
+        if k in ("left", "right"):
+            self.lit = self.order[(self.order.index(self.lit) + (1 if k == "right" else -1)) % len(self.order)]
             return True
         if k == "enter":
             k = self.lit
         if k in ("esc", "q"):
             return False
-        if k == "right":
+        if k == "down":
             self.at += 1
-        elif k in ("b", "left"):
+        elif k in ("b", "up"):
             self.at = max(0, self.at - 1)
         elif k == "v":
             first = self.pages()[self.at][0][0]  # stay at the paragraph the page starts with

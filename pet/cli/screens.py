@@ -439,7 +439,7 @@ def pages(lines, rows):
     return found + [page] if page or not found else found
 
 
-READING_KEYS = {"right": Articles.next_page, "left": Articles.prev_page, "v": Articles.view, "tab": Articles.read,
+READING_KEYS = {"down": Articles.next_page, "up": Articles.prev_page, "v": Articles.view, "tab": Articles.read,
                 "esc": Common.back}
 
 
@@ -451,7 +451,7 @@ def article_actions(can_translate, translating):
 
 
 def article_page(a: Article, page, at, total, actions, lit):
-    """Two rows of keys under the article, one of them lit: ↑↓ moves it, Enter presses it."""
+    """Two rows of keys under the article, one of them lit: ←→ moves it, Enter presses it."""
     under = dim(Articles.machine.format(direction=Articles.directions[a.lang], view=Articles.views[a.view]))
     rows = [keys(lit=lit, **labels) for labels in (READING_KEYS, actions) if labels]
     return Screen(clip(a.title, TITLE_WIDTH * 2), (under, "", *(line for _, line in page), "", *rows),

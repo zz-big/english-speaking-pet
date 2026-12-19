@@ -403,12 +403,12 @@ api = "transcriptions"
         chinese = "如何准备雅思口语\n\n先练最常见的话题。\n每天说十分钟。\n\n录下来，再听一遍。"
         keys = Keys(["5", "p",  # paste the English one; it is translated up to the storm
                      "v", "v", "v",  # English only, Chinese only, back to both
-                     "right", "left",  # the next page and back
+                     "down", "up",  # the next page and back
                      "t",  # try the storm again: it fails again
                      "esc", "1", "esc",  # from the list, still partly translated; opening it carries on
                      "1", "e",  # rename
-                     "up", "enter", "enter",  # up from Next page goes round to Delete: Enter keeps it
-                     "down", "enter", "v",  # down again to Next page, pressed; a view by its key
+                     "left", "enter", "enter",  # left from Next page goes round to Delete: Enter keeps it
+                     "right", "enter", "v",  # right again to Next page, pressed; a view by its key
                      "d", "y",  # d, then y, deletes it
                      "p",  # nothing pasted, the Esc way
                      "enter", "esc",  # the row to paste, the only one left: the Chinese one, English first

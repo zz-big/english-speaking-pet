@@ -9,7 +9,7 @@ class Common:
     goodbye = "再见。"
     you_said = "你说：{text}"
     key_names = {"enter": "回车", "space": "空格", "back": "退格", "tab": "Tab", "esc": "Esc",
-                 "right": "→", "left": "←"}
+                 "down": "↓", "up": "↑"}
     move = "选择"
     ok = "确定"
     cancel = "取消"
