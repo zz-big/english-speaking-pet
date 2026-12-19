@@ -1,0 +1,26 @@
+
+  聊天
+
+  这次试着用上：
+  · I agree with you.
+  · Could you say that again?
+
+  [回车] 说话，也能打断它   [t] 看中文   [i] 打字   [h] 给我提示
+  [Tab] 再听一遍   [k] 它听错了，重说   [Esc] 结束看总结
+
+小精灵：Hi! How was your day? 
+[回车说话  t 看中文  ? 帮助] <enter>
+你：    Yes, I agree with you.
+        你今天过得怎么样？
+  ✓ 用上了：I agree with you.
+小精灵：Hi! How was your day? 
+[回车说话  t 看中文  ? 帮助] <enter>
+你：    I agree with you.
+        你今天过得怎么样？
+小精灵：Hi! How was your day? 
+[回车说话  t 看中文  ? 帮助] <q>
+
+总结  你说了 2 次。
+  没发现明确的语法错误。（识别有时会悄悄改对，所以不代表完全没有）
+
+  目标短语用上了 1/2 个。

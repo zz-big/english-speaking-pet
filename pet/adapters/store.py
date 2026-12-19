@@ -1,0 +1,248 @@
+"""What is learned (content.db, read only) and how it went (user.db, the learner's own), in SQLite.
+
+One connection holds both; each part of the records (core.ports) is a class over it. Every query is in sql.py.
+"""
+import contextlib
+import dataclasses
+import sqlite3
+from pathlib import Path
+
+from ..core import memory as rules_of_memory
+from ..core.model import (CardState, Confusion, Deck, DeckProgress, Example, ExerciseStat, Forgotten, Graded, Item,
+                          Memory, Phrase, Sense, Sentence, Settings, Tech)
+from ..core.ports import Records
+from ..core.rules import DONE, NEW, STUDY, grade_of, now
+from ..core.text import printable
+from . import sql
+from .fsrs import FsrsScheduler
+
+
+class LibraryMissing(FileNotFoundError):
+    """content.db has not been built yet."""
+
+
+ITEM_FIELDS = ("id", "kind", "en", "zh", "use_en", "use_zh", "gap", "ipa", "note", "rank")
+
+
+def _values(row):
+    """A row as a dict, its text made safe to print: the library comes from public sources and the learner's
+    own entries from the keyboard or a model, and all of it ends up on the terminal."""
+    return {k: printable(v) if isinstance(v, str) else v for k, v in dict(row).items()}
+
+
+def _item(row, step=None, memory=None):
+    """An item from a row of the item view, with the progress and memory columns a query added."""
+    v = _values(row)
+    return Item(**{f: v[f] for f in ITEM_FIELDS}, mine=bool(v["mine"]),
+                step=step or v.get("step") or NEW, memory=memory)
+
+
+def _memory(row):
+    return Memory(row["skill"], row["card"], row["due"], row["lapses"])
+
+
+class Database:
+    """The connection: user.db with content.db attached. Builds the records over it."""
+
+    def __init__(self, path, content):
+        if not Path(content).exists():
+            raise LibraryMissing(content)
+        self.conn = sqlite3.connect(Path(path), isolation_level=None)
+        self.conn.row_factory = sqlite3.Row
+        self.conn.executescript(sql.USER_SCHEMA)
+        self.conn.execute("ATTACH DATABASE ? AS content", (str(content),))
+        self.conn.execute(sql.ITEMS_VIEW)
+
+    def all(self, query, *args, **named):
+        return self.conn.execute(query, named or args).fetchall()
+
+    def one(self, query, *args, **named):
+        return self.conn.execute(query, named or args).fetchone()
+
+    def run(self, query, *args, **named):
+        return self.conn.execute(query, named or args)
+
+    @contextlib.contextmanager
+    def transaction(self):
+        """All statements inside are written together or not at all."""
+        self.conn.execute("BEGIN")
+        try:
+            yield
+        except BaseException:
+            self.conn.execute("ROLLBACK")
+            raise
+        self.conn.execute("COMMIT")
+
+    def records(self, scheduler=None):
+        scheduler = scheduler or FsrsScheduler()
+        return Records(library=SqlLibrary(self), progress=SqlProgress(self, scheduler), settings=SqlSettings(self),
+                       talk=SqlTalkLog(self), stats=SqlStatistics(self), scheduler=scheduler)
+
+
+def open_records(path, content):
+    """The records in user.db at `path`, over the library in `content`."""
+    return Database(path, content).records()
+
+
+class SqlLibrary:
+    def __init__(self, db: Database):
+        self.db = db
+
+    def item(self, entry_id):
+        row = self.db.one(sql.ITEM, id=entry_id, new=NEW)
+        return _item(row) if row else None
+
+    def unseen(self, deck, n):
+        return [_item(r) for r in self.db.all(sql.UNSEEN, new=NEW, deck=deck, n=n)]
+
+    def neighbours(self, item, n=40):
+        return [_item(r) for r in self.db.all(sql.NEIGHBOURS, kind=item.kind, id=item.id, zh=item.zh, rank=item.rank,
+                                              pool=4 * n, n=n)]
+
+    def senses(self, entry_id):
+        return [Sense(**r) for r in map(_values, self.db.all(sql.SENSES, entry_id))]
+
+    def sentences(self, entry_id):
+        return [Example(**r) for r in map(_values, self.db.all(sql.SENTENCES, entry_id))]
+
+    def decks(self):
+        return [Deck(**r) for r in map(_values, self.db.all(sql.DECKS))]
+
+    def deck_progress(self, deck):
+        return DeckProgress(**self.db.one(sql.DECK_PROGRESS, deck=deck))
+
+    def to_translate(self, most, n):
+        return [Sentence(**r) for r in map(_values, self.db.all(sql.TO_TRANSLATE, most=most, n=n))]
+
+    def add_item(self, en, zh, origin, gap="", note=""):
+        return self.db.run(sql.ADD_ITEM, en, zh, gap, note, origin, now().isoformat()).rowcount == 1
+
+    def report(self, entry_id):
+        self.db.run(sql.REPORT, entry_id, now().isoformat())
+
+
+class SqlProgress:
+    def __init__(self, db: Database, scheduler):
+        self.db, self.scheduler = db, scheduler
+
+    def set_step(self, entry_id, step):
+        self.db.run(sql.SET_STEP, id=entry_id, step=step, at=now().isoformat())
+
+    def untested(self):
+        return [_item(r) for r in self.db.all(sql.UNTESTED, done=DONE, study=STUDY)]
+
+    def due(self, skill, before):
+        items = [_item(r, memory=_memory(r)) for r in self.db.all(sql.DUE, skill=skill, done=DONE, before=before)]
+        return rules_of_memory.at_risk_first(self.scheduler, items, now())
+
+    def never_said(self):
+        return [_item(r) for r in self.db.all(sql.NEVER_SAID, done=DONE)]
+
+    def learned_since(self, at):
+        return self.db.one(sql.LEARNED_SINCE, at)[0]
+
+    def memory(self, entry_id, skill):
+        row = self.db.one(sql.SKILL, entry_id, skill)
+        return _memory(row) if row else None
+
+    def memories(self, entry_id):
+        return [_memory(r) for r in self.db.all(sql.SKILLS_OF, entry_id)]
+
+    def history(self, entry_id, skill):
+        return [Graded(r["at"], r["grade"]) for r in self.db.all(sql.HISTORY, entry_id, skill)]
+
+    def log(self, entry_id, exercise, mistakes=0, hints=0, seconds=0.0, skill=None, answer=None, slips=1):
+        review = None
+        with self.db.transaction():
+            if skill:
+                at = now()
+                review = rules_of_memory.review(self.scheduler, self.memory(entry_id, skill),
+                                                grade_of(mistakes, hints, slips), at)
+                if review:
+                    self.db.run(sql.SET_SKILL, entry_id, skill, review.card, review.due, review.lapses)
+            self.db.run(sql.ADD_REVIEW, now().isoformat(), entry_id, exercise, skill if review else None,
+                        review and review.grade, mistakes, hints, round(seconds * 1000), answer,
+                        review and review.elapsed)
+        return review.grade if review else None
+
+    def confused(self, entry_id, other_id):
+        self.db.run(sql.CONFUSED, entry_id, other_id, now().isoformat())
+
+    def confusions(self, entry_id):
+        return [Confusion(_item(r), r["n"]) for r in self.db.all(sql.CONFUSIONS, entry_id)]
+
+    def recent_phrases(self, n=5):
+        return [Phrase(r["id"], r["en"], tuple(f for f in r["forms"].split("|") if f))
+                for r in map(_values, self.db.all(sql.RECENT_PHRASES, n))]
+
+
+class SqlSettings:
+    """Settings are stored as text; their types come from core.model.Settings."""
+    FIELDS = {f.name: f.type for f in dataclasses.fields(Settings)}
+
+    def __init__(self, db: Database):
+        self.db = db
+
+    def load(self):
+        # a key no longer in Settings (say, the old level) is left alone
+        return Settings(**{r["key"]: self._parse(r["key"], r["value"]) for r in self.db.all(sql.SETTINGS)
+                           if r["key"] in self.FIELDS})
+
+    def save(self, **changes):
+        for key, value in changes.items():
+            if key not in self.FIELDS:
+                raise KeyError(key)
+            self.db.run(sql.SET_SETTING, key, self._text(key, value))
+
+    def _parse(self, key, text):
+        kind = self.FIELDS[key]
+        return text == "1" if kind in (bool, "bool") else int(text) if kind in (int, "int") else text
+
+    def _text(self, key, value):
+        return ("1" if value else "0") if self.FIELDS[key] in (bool, "bool") else str(value)
+
+
+class SqlTalkLog:
+    def __init__(self, db: Database):
+        self.db = db
+
+    def log_turn(self, kind, heard, voice, asr_ms=None, reply="", first_sound_ms=None):
+        return self.db.run(sql.ADD_TURN, now().isoformat(), kind, heard, int(voice), asr_ms, reply,
+                           first_sound_ms).lastrowid
+
+    def mark_misheard(self, turn_id):
+        self.db.run(sql.MISHEARD, turn_id)
+
+    def log_correction(self, heard, corrected, vote):
+        self.db.run(sql.ADD_CORRECTION, now().isoformat(), heard, corrected, vote)
+
+
+class SqlStatistics:
+    def __init__(self, db: Database):
+        self.db = db
+
+    def pace(self, since):
+        return {r["exercise"]: r["ms"] for r in self.db.all(sql.PACE, since)}
+
+    def practice_times(self):
+        return [r["at"] for r in self.db.all(sql.PRACTICE_TIMES)]
+
+    def spaced_grades(self, since):
+        return [r["grade"] for r in self.db.all(sql.SPACED_GRADES, since)]
+
+    def minutes_spent(self, since):
+        return self.db.one(sql.MS_SPENT, since)[0] / 60000
+
+    def card_states(self):
+        return [CardState(**r) for r in map(dict, self.db.all(sql.MEMORY))]
+
+    def forgotten(self, n):
+        return [Forgotten(**r) for r in map(_values, self.db.all(sql.FORGOTTEN, n))]
+
+    def exercise_stats(self):
+        return [ExerciseStat(**r) for r in map(_values, self.db.all(sql.EXERCISE_STATS))]
+
+    def tech(self):
+        return Tech(turns={(r["kind"], r["misheard"]): r["n"] for r in self.db.all(sql.TURNS)},
+                    first_sound=tuple(r[0] for r in self.db.all(sql.FIRST_SOUND)),
+                    votes={r["vote"]: r["n"] for r in self.db.all(sql.VOTES)})

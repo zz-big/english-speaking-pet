@@ -1,0 +1,194 @@
+# 架构设计
+
+软件是怎么搭起来的。它为学习者做什么见 [product.md](product.md)，词典格式见 [dictionary.md](dictionary.md)。
+
+两个界面共用一个核心：终端 CLI（已可用）和 macOS 桌面 App（尚未实现，需要新增依赖 `pywebview`）。标着"尚未实现"的模块是已定的设计。
+
+## 1. 原则
+
+1. 端口与适配器：核心层用接口声明需要什么，适配器去实现，只有 `app.py` 负责组装。界面只拿到会话（`sessions/factory.py`），拿不到学习记录和模型。
+2. 功能逻辑和界面分开：学习、巩固、翻译、聊天、文章的流程写在会话层，只收动作、只出视图数据；CLI 和 App 只负责显示和输入。同一个功能只写一次逻辑。
+3. 依赖只朝一个方向，由测试保证（`tests/test_layers.py`、`tests/test_layout.py`）。
+4. 每个模块只做一件事、只有一个归属：SQL、文案、终端输出、网页界面各在一处。
+5. 通过注册扩展，不改调用方：加一种练习、一种模型后端或一本词书，用到它的功能都不用改。
+6. 内容靠生成，记录要保留：`content.db` 是生成物；`user.db` 基本只追加，永不重建。
+7. 每次外部调用（模型、麦克风、朗读）都可能失败，由调用方在当前页面降级。
+
+## 2. 分层
+
+```
+                       pet/app.py（组装：构建适配器和会话，启动 CLI 或 App）
+                            │
+              ┌─────────────┴─────────────┐
+              ▼                           ▼
+         pet/cli/  终端界面          pet/mac/  桌面 App（pywebview 窗口 + 网页界面）
+              │                           │
+              └─────────────┬─────────────┘
+                            ▼          共用：pet/texts.py（所有文案）
+                     pet/sessions/  会话：每个功能的流程，收动作、出视图数据
+                            │
+                     pet/services/  判分、纠错、文章翻译、录音识别
+                            │
+                            ▼
+   pet/core（值、端口、规则）  ◄──实现──  pet/adapters（SQLite、FSRS、模型、音频）
+```
+
+| 层 | 可以导入 | 不能导入 |
+|---|---|---|
+| `pet/core/` | 标准库 | `pet` 里的其他任何模块 |
+| `pet/adapters/` | `core`、第三方包 | 其他各层 |
+| `pet/services/` | `core` | 会话、界面、适配器 |
+| `pet/sessions/` | `core`、`services` | 界面、适配器 |
+| `pet/cli/`、`pet/mac/` | `sessions`、`core` 的值、`texts` | 适配器、彼此 |
+| `pet/app.py`、`pet/config.py` | 全部 | — |
+
+## 3. 模块
+
+### 核心（`pet/core/`）
+
+| 模块 | 职责 |
+|---|---|
+| `model.py` | 各层之间传递的不可变值：`Item`、`Memory`、`Settings`、`Deck`、`Phrase`、统计行等；文章用的 `Article`、`Paragraph` 尚未实现。`sqlite3.Row` 和松散的 dict 不会传出适配器 |
+| `ports.py` | 接口：`Recognizer`、`ChatModel`、`StructuredModel`（合起来是 `Models`）、`Voice`、`Microphone`、`Scheduler`，以及学习者数据 `Records`，分五部分：`library`、`progress`、`settings`、`talk`、`stats`；第六部分 `articles` 尚未实现 |
+| `rules.py` | 学习规则：练习步骤（`PATHS`）、能力、评分、学习日、`CHAT_LEVELS` |
+| `memory.py` | 基于 `Scheduler` 的评分规则：每项能力每个学习日只评一次，复习顺序 |
+| `agenda.py` | 今天要做什么：到期的复习和按设置来的新内容 |
+| `text.py` | 文本规范化和匹配，用于比对口头回答；文章的分段和语言判断尚未实现 |
+
+### 适配器（`pet/adapters/`）
+
+| 模块 | 实现 | 依靠 |
+|---|---|---|
+| `sql.py` | — | 两个建表语句和全部查询，都是具名常量 |
+| `store.py` | `Records`（每部分一个类） | SQLite：打开 `user.db`，以只读方式挂上 `content.db` |
+| `fsrs.py` | `Scheduler` | `fsrs` 包 |
+| `models.py`、`llama.py` | `Models` | 自己启动的 llama-server，或任何 OpenAI 兼容服务；两个通道（聊天、检查） |
+| `audio.py` | `Microphone`、`Voice` | ffmpeg（音频只在内存里）、macOS `say` |
+
+### 服务（`pet/services/`）
+
+无界面的能力，供会话调用：
+
+| 模块 | 职责 |
+|---|---|
+| `judge.py` | 把回答和参考答案比对判分（说出来、翻译）；提示词和输出格式 |
+| `correct.py` | 聊天的语法检查和解释；提示词和输出格式 |
+| `ear.py` | 一次录音到文字：`begin()` 开始录、`end()` 停止并识别，返回文字或出了什么问题（没有模型、没有麦克风、没听到、环境太吵） |
+| `render.py` | 文章逐段翻译：提示词（附上前一段原文和译文保持术语一致）、流式写回、失败的段落留空待重试（尚未实现） |
+
+### 会话（`pet/sessions/`）
+
+每个功能的流程只写在这里：出什么题、怎么判、记什么、接下来是什么。界面调用会话的方法，拿回数据照着显示；会话不读按键、不画界面、不用文案，也不知道是哪个界面在用它。
+
+| 模块 | 提供 |
+|---|---|
+| `study.py` | `Studying`：`rounds()` 给出这一批的到期卡片和新卡片两轮，`more()` 排下一批，`learned_today()` |
+| `test.py` | `Testing`：`anything()`、`rounds()` 按顺序给出各学习步骤和到期复习的轮次（到了才计算，前一轮会推进内容）、`one(item)` 单独练一个 |
+| `rounds.py` | `Round` / `Cards`：一轮里的排队，`next()` 给下一个内容和进度，`record(item, outcome, seconds)` 记录作答、决定是否重出、推进步骤；`confusions()`、`heard()`、`misheard()` 供界面显示混淆词、记录口头回答、标记听错 |
+| `exercises/` | 每种练习一个模块，`@register` 注册，只有逻辑；每轮用 `bind()` 拿到学习记录和模型：`flash` 的评分、`choose` 的选项和混淆记录、`order` / `fill` 的逐键输入状态（`Typing`）、`say` 的判分结果（`Said`）和争议处理 |
+| `translate.py` | `Translating`：本轮题目、`judge(question, said)`、`heard()` / `misheard()`、`record(...)`，统计做了几句、对了几句 |
+| `chat.py` | `Chatting`：提示词、`stream()` 逐句给出回复、`answer()` 接收学习者的话、目标词勾选 `notice()`、后台中文翻译和语法检查、`undo()`、`corrections()` / `explain()` / `vote()` 纠错总结 |
+| `stats.py` | 统计页数据 `summary()`、单个内容 `detail()`、遗忘曲线 `curve()`、技术数据 `tech()` |
+| `settings.py` | `Setting`：设置页数据 `view()`、各项选项、保存、语速、按目标列词书；`ModelChoice`：配置里有哪些模型、当前用哪个、缺哪些文件、数据会不会发到别处（`Leaving`）、切换（`Switched`） |
+| `today.py` | 主菜单 / 首页数据 `today()`、默认是否静音、是否第一次运行 |
+| `phrases.py` | 添加自己的短语 |
+| `factory.py` | `Sessions`：用同一份学习记录和模型创建各个会话，是界面拿到的唯一东西 |
+| `views.py` | 各页面的数据结构：`MenuView`、`SettingsView`、`StatsView`、`SkillView` |
+| `articles.py` | 文章列表、粘贴、阅读、重译（尚未实现） |
+
+耗时的结果以生成器交给界面：聊天回复逐句 `yield`，界面边收边显示、边朗读；中文翻译和语法检查在会话的后台线程里做，界面在需要时取。
+
+### 界面
+
+| 模块 | 职责 |
+|---|---|
+| `pet/texts.py` | 两个界面共用的所有文案，用具名 `{字段}` 填充；代码里唯一出现中文的地方 |
+| `pet/cli/` | `ui.py`（唯一的终端输入输出）、`view.py` 和 `screens.py`（排版）、`menu.py`（主菜单和设置）、`exercises.py`（每种练习的显示，按名字登记在 `VIEWS`，轮次标题在 `TITLES`）、`drill.py`、`translate.py`、`chat.py`、`stats.py`（各功能的驱动：读按键 → 调会话 → 画出来）、`ear.py`（按键结束录音、显示录音问题）、`practice.py` 和 `answer.py`（练习界面共用的按键和朗读） |
+| `pet/mac/window.py` | 用 pywebview 打开窗口（macOS 自带的 WKWebView，不打包浏览器），快捷键和菜单栏（尚未实现） |
+| `pet/mac/bridge.py` | 网页和会话之间的桥：把会话的方法暴露给 JavaScript，把逐句回复等推回网页；所有会话调用在同一个工作线程里排队执行（尚未实现） |
+| `pet/mac/web/` | `index.html`、`app.css`、`app.js`：左侧导航 + 各页面，按 [product.md](product.md) 第 4 节的布局；文案从桥拿，不写在网页里（尚未实现） |
+
+界面从 `app.py` 拿到 `Sessions`、录音和朗读对象，不导入也不调用学习记录和模型（`tests/test_layers.py` 检查）。模型名、外发提示这些文字由界面自己根据会话给的数据写出来，比如内置模型的标签是空串，由界面显示成"内置 …"。App 的麦克风按钮按下调 `Ear.begin()`，松开调 `end()`。
+
+### 组装和工具
+
+| 模块 | 职责 |
+|---|---|
+| `pet/config.py` | 唯一读取环境变量和 `config.toml` 的地方 |
+| `pet/app.py` | 构建适配器、`ModelChoice` 和 `Sessions`，检查模型文件，把模型加载提示接到界面上，然后启动界面。`./talk` 启动 CLI；`./talk --app` 打开桌面窗口（尚未实现） |
+| `scripts/content/check.py` | 词典格式，以校验器的形式 |
+| `scripts/content/build.py` | 校验通过后，把词典生成 `content.db` |
+| `scripts/content/review.py` | 确认、修改（立即校验）或删除草稿词 |
+| `scripts/download_models.py` | 下载内置模型 |
+
+## 4. 数据
+
+```
+dictionary/ ──校验──► 生成 ──► data/content.db   只读，随时可重建
+                               data/user.db      学习者自己的，永不重建
+```
+
+软件打开 `user.db`，把 `content.db` 挂成 `content`。词条 id（`w:agree`、`s:<小写英文>`）永远不变，所以每次重建后学习记录都能对上。两个建表语句都在 `pet/adapters/sql.py`。
+
+### content.db
+
+```sql
+entry(id, kind, en, zh, ipa, note, forms, rank, reviewed)
+    -- kind: word | sentence; forms: inflections and spellings, joined with |; rank: 1 is the most common
+sense(entry_id, n, pos, zh)         -- a word's meanings
+example(entry_id, n, en, zh, gap)   -- n = 0 is practised with; gap is the exact part of en to fill in
+deck(id, title, rank, note, shelf)
+deck_entry(deck_id, entry_id)
+```
+
+### user.db
+
+```sql
+setting(key, value)              -- deck, chat_level, new_per_day, speed, correct, silent, llm_model, asr_model
+my_entry(id, kind, en, zh, gap, note, origin, created_at)   -- origin: mine | chat
+progress(entry_id, step, first_seen, last_seen)             -- step: the next exercise, or done
+skill(entry_id, skill, card, due, lapses)    -- FSRS state; skill: recall_zh | recall_en | say
+review(id, at, entry_id, exercise, skill, grade, mistakes, hints, ms, answer, elapsed_days)
+    -- append only; skill can always be rebuilt from it
+confusion(entry_id, other_id, n, last_at)
+report(entry_id, at)
+turn(...), correction(...)       -- chat turns and correction votes, for tuning
+article(id, title, lang, created_at, read_at, view)   -- lang: zh | en, the language pasted; view: both | en | zh
+paragraph(article_id, n, source, target, model)       -- target NULL: not translated yet; model: who translated it
+```
+
+`article`、`paragraph` 两张表尚未实现。文章的原文永远保留，重译只覆盖 `target`。软件只在聊天纠错时新建 `my_entry`（`origin = 'chat'`）；已有的 `origin = 'mine'` 条目照常学习和复习。
+
+`Progress.log` 在一个事务里同时更新 `skill` 和追加 `review`，所以随时可以从作答记录重建记忆状态。
+
+## 5. 模型
+
+- `Models` 有三种能力：`transcribe`（语音识别）、`chat`（流式文本）、`ask`（按 JSON schema 返回一个结果）。功能按固定步骤调用它们，不由模型决定下一步做什么。
+- 内置对话模型跑在 llama-server 上，两个通道各 8,192 token，分别用于聊天和检查，判分不用排在回复后面。
+- `config.toml` 可以列出其他后端：模型文件、OpenAI 兼容服务或云端服务（语音识别还可以用 `/audio/transcriptions`）。由 `app.py` 构建选中的那个，其他模块都不知道用的是哪个。
+- 生命周期：`ServerModels` 和软件同生同灭。`app.py` 在打开界面前调用 `start()`，在后台线程里为每个本地模型文件启动 llama-server；调用来得比加载完更早时等待，并提示一次"正在加载"。离开 `with models` 时停掉所有服务，包括还在加载的；关闭 App 窗口、CLI 里的 `q`、Ctrl+C、关终端窗口（SIGHUP）和 SIGTERM 都会走到这里。切换模型时旧服务立即停止、新服务在后台启动。配置成 url 的模型不启动任何进程。
+- 每次调用都可能抛出 `ModelError`，由调用方降级。
+
+## 6. 扩展点
+
+| 要加 | 做法 | 不用改 |
+|---|---|---|
+| 一种练习 | `sessions/exercises/` 加逻辑模块并 `@register`，名字加进 `core/rules.PATHS`（或设 `reviews = True`）；`cli/exercises.py` 的 `VIEWS` 和 `TITLES` 各加一项，网页加一个组件 | `study.py`、`test.py`、`rounds.py`、其他练习 |
+| 一个功能页 | 一个会话，加 CLI 驱动和网页页面各一个 | 其他会话 |
+| 一种模型后端 | `config.toml` 里加一节，或写一个满足 `Models` 的类 | 会话和界面 |
+| 一本词书 | `dictionary/decks/` 里加列表，`decks.json` 里加一行 | 代码 |
+| 一项设置 | `Settings` 和它的存储里加一个键，设置会话和两个界面各加一项 | 其他会话 |
+| 一种存储 | 写一组满足 `Records` 各部分的类 | 会话和界面 |
+| 一个界面 | 一个只依赖 `sessions` 的新目录，在 `app.py` 里接上 | 会话及以下各层 |
+
+## 7. 检查
+
+| 检查 | 覆盖 |
+|---|---|
+| `tests/`（单元测试，不需要模型和麦克风） | 核心规则、存储查询、模型的启动和停止、词典校验；会话目前通过 CLI 驱动来测 |
+| `tests/test_layers.py` | 第 2 节的导入规则，逐层检查 |
+| `tests/test_layout.py` | 文案、排版、输出各在自己的模块里；`texts.py` 之外的代码、脚本和配置样例不出现中文 |
+| `tests/test_screens.py` | CLI 的每个界面和 `tests/snapshots/` 比对 |
+| `ruff` | 代码风格和常见错误 |
+| `tests/e2e.py` | 用真实模型完整跑一遍 |
+| App 界面（尚未实现） | 桥有单元测试；网页本身用浏览器手动检查各页面 |

@@ -1,0 +1,47 @@
+# Copy to config.toml to use other models; without it the app uses the two built-in ones under models/.
+# Each section is optional: leave one out to keep the built-in model for it.
+# PET_CONFIG=/path/to/other.toml points the app at another file.
+#
+# A section describes one model, which is then used unless settings picks another. For several to choose
+# from in settings (its conversation model and speech recognition rows), give each a table of its own; the first
+# is used until one is picked, and label is how settings names it:
+#
+# [llm.other]
+# label = "My model"
+# file = "models/my-model/model.gguf"
+#
+# [llm.ollama]
+# label = "Ollama qwen3:8b"
+# url = "http://localhost:11434/v1"
+# model = "qwen3:8b"
+
+# The conversation model: chat, corrections, judging translations. Needs JSON-schema structured output
+# (response_format json_schema), which llama-server, LM Studio, recent Ollama and OpenAI-style APIs offer.
+# The judging and correction prompts were measured on Qwen3.5 4B only; other models may judge differently.
+[llm]
+# A GGUF file the app runs on llama-server, relative to this folder or absolute:
+# file = "models/my-model/model.gguf"
+#
+# Or a server already running, OpenAI-compatible, with the base URL up to /v1:
+# url = "http://localhost:11434/v1"      # Ollama
+# model = "qwen3:8b"
+#
+# A cloud service works the same way; the app says once at start that text leaves the computer.
+# A server on another computer must use https://; http:// is only for this one (localhost).
+# The key is read from the environment variable named here, never written in this file:
+# url = "https://api.deepseek.com/v1"
+# model = "deepseek-chat"
+# api_key_env = "DEEPSEEK_API_KEY"
+
+# Speech recognition, English (and Chinese when translating English to Chinese).
+[asr]
+# A speech model file on llama-server, with its audio projector (Qwen3-ASR style: audio in a chat message):
+# file = "models/qwen3-asr/Qwen3-ASR-0.6B-Q8_0.gguf"
+# projector = "models/qwen3-asr/mmproj-Qwen3-ASR-0.6B-Q8_0.gguf"
+#
+# Or a server already running. api = "chat" sends the audio in a chat message (a Qwen3-ASR model on
+# llama-server); api = "transcriptions" uses /audio/transcriptions (whisper.cpp server, OpenAI and others):
+# url = "http://localhost:8080/v1"
+# api = "transcriptions"
+# model = "whisper-1"
+# api_key_env = "OPENAI_API_KEY"

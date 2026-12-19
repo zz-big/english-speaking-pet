@@ -1,0 +1,785 @@
+"""Logic that needs no model or microphone. Run: uv run python -m unittest discover tests"""
+import contextlib
+import datetime as dt
+import io
+import os
+import sqlite3
+import tempfile
+import threading
+import time
+import socket
+import types
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import numpy as np
+from fsrs import Card
+
+from pet.cli import drill, menu, ui
+from pet.sessions import stats
+from pet.sessions.settings import Setting
+from pet.sessions.factory import Sessions
+from pet.services import judge as services_judge
+from pet.cli import exercises
+from pet.sessions.exercises import EXERCISES, base, choose, say
+from pet.sessions.rounds import Round
+from pet.adapters.audio import SayVoice, quality
+from pet.adapters.llama import LlamaServer, form, post, stream
+from pet.adapters.models import Endpoint, ServerModels
+from pet.config import Config, ConfigError, Model
+from pet.adapters.store import Database
+from pet.cli.chat import Chat
+from pet.sessions.chat import Said, changed, sentences
+from pet.adapters.sql import CONTENT_SCHEMA
+from pet.core.ports import ModelError
+from pet.core import agenda, rules
+from pet.core import memory as core_memory
+from pet.core.model import Item, Memory, Settings
+from pet.core.rules import DONE, day_bounds
+from pet.core.text import contains, printable, same
+from pet.texts import Done, Exercises
+
+
+class Text(unittest.TestCase):
+    def test_same(self):
+        self.assertTrue(same("I can't find a quiet café.", "i cannot find a quiet cafe"))
+        self.assertTrue(same("It's 3 o'clock", "it is three o'clock"))
+        self.assertFalse(same("I agree with you", "I am agree with you"))
+
+    def test_outside_text_cannot_drive_the_terminal(self):
+        self.assertEqual(printable("Hi\x1b]0;owned\x07 \x9b2J\rthere\n你好\t!"), "Hi]0;owned 2Jthere\n你好\t!")
+
+    def test_contains_a_phrase(self):
+        self.assertTrue(contains("Yes, I agree with you on that.", "I agree with you."))
+        self.assertTrue(contains("It's fine", "it is"))
+        self.assertFalse(contains("I agree you", "I agree with you"))
+        self.assertFalse(contains("anything", ""))
+
+    def test_sentences_split_while_streaming(self):
+        self.assertEqual(list(sentences(["Hi the", "re! How are", " you? I", "'m fine"])),
+                         ["Hi there!", "How are you?", "I'm fine"])
+
+
+class Quality(unittest.TestCase):
+    def test_silence_and_speech(self):
+        rng = np.random.default_rng(0)
+        quiet = rng.normal(0, 30, 32000)
+        self.assertEqual(quality(quiet.astype(np.int16))[0], 0)
+        loud = quiet.copy()
+        loud[10000:26000] += 5000 * np.sin(np.arange(16000) / 5)
+        seconds, snr = quality(loud.astype(np.int16))
+        self.assertAlmostEqual(seconds, 1.0, delta=0.1)
+        self.assertGreater(snr, 30)
+
+
+class FillIn(unittest.TestCase):
+    """A line left empty under the friend's words is filled in later, however much was written since."""
+
+    def run_in_terminal(self, columns, steps):
+        out = io.StringIO()
+        size = os.terminal_size((columns, 24))
+        with mock.patch.object(ui, "TTY", True), mock.patch("shutil.get_terminal_size", lambda: size), \
+                contextlib.redirect_stdout(out):
+            steps()
+        return out.getvalue()
+
+    def test_filled_in_above_what_followed(self):
+        def steps():
+            ui.transcript("小精灵：How was your weekend?")
+            spot = ui.reserve()
+            ui._out("[回车说话] ", end="")  # the chat prompt
+            ui._out()  # the key's echo
+            ui.transcript("你：    I went hiking with my friends in the hills.")  # 48 columns: wraps once at 40
+            ui.fill(spot, "        你周末过得怎么样？")
+        self.assertTrue(self.run_in_terminal(40, steps).endswith("\0337\033[4A\r        你周末过得怎么样？\0338"))
+
+    def test_written_here_after_a_new_screen(self):
+        def steps():
+            spot = ui.reserve()
+            ui.frame("new screen")
+            ui.fill(spot, "你好")
+        self.assertTrue(self.run_in_terminal(80, steps).endswith("你好\n"))
+
+
+class Translating(unittest.TestCase):
+    def models(self, verdict, better=""):
+        return types.SimpleNamespace(ask=lambda *a: {"problem_zh": "x", "verdict": verdict, "better": better})
+
+    def test_two_grades_and_a_better_wording_only_when_it_differs(self):
+        judge = services_judge.judge
+        self.assertEqual(judge(None, True, "我同意。", "I agree.", "i agree"), ("right", None))  # no model needed
+        self.assertEqual(judge(self.models("minor", "I agree with you."), True, "", "", "I agree you."),
+                         ("right", "I agree with you."))
+        self.assertEqual(judge(self.models("right", "I agree!"), True, "", "", "I agree"), ("right", None))
+        self.assertEqual(judge(self.models("wrong", "x"), True, "", "", "I disagree."), ("wrong", None))
+        self.assertEqual(judge(None, False, "I agree.", "我同意。", "我同意"), ("right", None))
+
+    def test_changed_words_are_marked(self):
+        self.assertEqual(services_judge.changed_words("I goes home.", "I go home."), {1})
+        self.assertEqual(services_judge.changed_words("I agree you", "I agree with you."), {2})
+
+
+class Pieces(unittest.TestCase):
+    def test_unheard_words(self):
+        self.assertEqual(say.unheard("I tend to feel sleepy.", "I tend to fill sleepy"), ["feel"])
+        self.assertEqual(say.unheard("I can't go.", "i cannot go"), [])
+
+    def test_day_turns_at_four(self):
+        def local(day, hour):
+            return day_bounds(dt.datetime(2026, 12, day, hour).astimezone())
+
+        self.assertEqual(local(18, 2), local(17, 23))
+        self.assertNotEqual(local(18, 2), local(18, 9))
+
+    def test_changed_part_becomes_the_gap(self):
+        self.assertEqual(changed("Yesterday I go to the park.", "Yesterday I went to the park."), "went to")
+        self.assertEqual(changed("I have two brother.", "I have two brothers."), "brothers")
+
+
+class MemoryRules(unittest.TestCase):
+    """The rules of memory need no storage: a scheduler that only counts reviews stands in for FSRS."""
+
+    class Counting:
+        def review(self, card, grade, at):
+            return f"{int(card or 0) + 1}", at + dt.timedelta(days=1)
+
+        def last_review(self, card):
+            return self.at if card else None
+
+        def recall(self, card, at):
+            return 1 / int(card)
+
+    def test_one_grade_per_skill_per_learning_day(self):
+        s, at = self.Counting(), dt.datetime(2026, 12, 18, 12, tzinfo=dt.timezone.utc)
+        first = core_memory.review(s, None, "again", at)
+        self.assertEqual((first.card, first.lapses, first.elapsed), ("1", 0, None))  # a first miss is no lapse
+        s.at = at
+        self.assertIsNone(core_memory.review(s, Memory("say", "1", "", 0), "good", at + dt.timedelta(hours=1)))
+        later = core_memory.review(s, Memory("say", "1", "", 0), "again", at + dt.timedelta(days=2))
+        self.assertEqual((later.card, later.lapses, later.elapsed), ("2", 1, 2.0))
+
+    def test_weak_spots_then_the_least_remembered_first(self):
+        def item(id, card, lapses):
+            return Item(id, "word", id, "", id, "", id, memory=Memory("recall_en", card, "", lapses))
+        order = core_memory.at_risk_first(self.Counting(), [item("a", "1", 0), item("b", "4", 0), item("c", "9", 3)],
+                                          dt.datetime.now(dt.timezone.utc))
+        self.assertEqual([i.id for i in order], ["c", "b", "a"])
+
+    def test_settings_have_defaults(self):
+        self.assertEqual((Settings().deck, Settings().chat_level), ("", "intermediate"))
+
+
+class Book:
+    """A small library: 8 sentences, then 6 groups of 6 words, each group less common than the one before."""
+
+    def __init__(self, path):
+        self.en_zh, self.prompt_gap = {}, {}
+        db = sqlite3.connect(path)
+        db.executescript(CONTENT_SCHEMA)
+        db.execute("INSERT INTO deck VALUES ('daily', '日常', 0, '', '日常与专项'),"
+                   " ('cet4', '四级', 1, '', '国内考试')")
+        add = "INSERT INTO entry (id, kind, en, zh, rank) VALUES (?, ?, ?, ?, ?)"
+        example = "INSERT INTO example VALUES (?, ?, ?, ?, ?)"
+        for i in range(8):
+            en, zh = f"This is sentence{i}", f"句子{i}"
+            db.execute(add, (f"s:{en.lower()}", "sentence", en, zh, i))
+            db.execute(example, (f"s:{en.lower()}", 0, en, zh, f"sentence{i}"))  # a sentence is its own example
+            db.execute("INSERT INTO deck_entry VALUES ('daily', ?)", (f"s:{en.lower()}",))
+            self.en_zh[en], self.prompt_gap[zh] = zh, f"sentence{i}"
+        for n in range(6):
+            for i in range(6):
+                w = f"{'abcdef'[n]}term{i}"
+                db.execute(add, (f"w:{w}", "word", w, f"词{w}", n * 6 + i + 1))
+                db.execute("INSERT INTO deck_entry VALUES ('daily', ?)", (f"w:{w}",))
+                db.execute(example, (f"w:{w}", 0, f"use {w} well", f"好好用{w}", w))
+                db.execute(example, (f"w:{w}", 1, f"{w} again", f"再次{w}", w))
+                self.en_zh[w] = f"词{w}"
+                self.prompt_gap[f"好好用{w}"] = self.prompt_gap[f"再次{w}"] = w
+        db.commit()
+        db.close()
+        self.zh_en = {zh: en for en, zh in self.en_zh.items()}
+
+
+ui.TTY = False  # the tests read plain text, also when run from a terminal; a test that needs one patches it
+
+
+def closed_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return f"http://127.0.0.1:{s.getsockname()[1]}"
+
+
+class ModelFailures(unittest.TestCase):
+    def test_dead_server_is_a_model_error(self):
+        url = closed_port()
+        with self.assertRaises(ModelError):
+            post(url, {}, timeout=2)
+        with self.assertRaises(ModelError):
+            list(stream(url, {}, timeout=2))
+
+    def fake_servers(self):
+        """A stand-in for LlamaServer that records what started and what stopped."""
+        events = []
+
+        class Fake:
+            def __init__(self, *args, log_path, **server):
+                self.name = log_path.stem
+                events.append(("start", self.name))
+
+            def ready(self):
+                return "http://127.0.0.1:1"
+
+            def stop(self):
+                events.append(("stop", self.name))
+        return events, mock.patch("pet.adapters.models.LlamaServer", Fake)
+
+    def wait_for(self, events, n):
+        deadline = time.time() + 5
+        while len(events) < n and time.time() < deadline:
+            time.sleep(0.01)
+
+    def test_models_start_with_the_app_and_stop_with_it(self):
+        events, fake = self.fake_servers()
+        with fake:
+            with ServerModels(Model(file=Path("a")), Model(file=Path("l")), Path("logs")) as models:
+                models.start()
+                self.wait_for(events, 2)
+                self.assertEqual(sorted(events), [("start", "asr"), ("start", "llm")])
+                models.ensure()  # already running: nothing more starts
+                self.assertEqual(len(events), 2)
+            self.assertEqual(sorted(events[2:]), [("stop", "asr"), ("stop", "llm")])
+
+    def test_a_model_at_a_url_starts_no_server(self):
+        events, fake = self.fake_servers()
+        with fake, ServerModels(Model(url="http://x/v1"), Model(file=Path("l")), Path("logs")) as models:
+            models.start()
+            self.wait_for(events, 1)
+            models.ensure()
+        self.assertEqual(events, [("start", "llm"), ("stop", "llm")])
+
+    def test_switching_a_model_stops_the_old_server_and_starts_the_new(self):
+        events, fake = self.fake_servers()
+        with fake, ServerModels(Model(file=Path("a")), Model(file=Path("l")), Path("logs")) as models:
+            models.ensure()  # before start: started on first use
+            self.assertEqual(events, [("start", "asr"), ("start", "llm")])
+            models.use(asr=Model(file=Path("b")))
+            self.assertEqual(events[2], ("stop", "asr"))
+            self.assertIsNotNone(models._endpoints["llm"])  # switching speech leaves the conversation model running
+            self.assertIsNone(models._endpoints["asr"])
+
+    def test_a_model_still_loading_tells_the_learner_once(self):
+        told, release = [], threading.Event()
+
+        class Slow:
+            def __init__(self, *args, **server):
+                pass
+
+            def ready(self):
+                release.wait(5)
+                return "http://127.0.0.1:1"
+
+            def stop(self):
+                release.set()
+        with mock.patch("pet.adapters.models.LlamaServer", Slow), \
+             ServerModels(Model(), Model(file=Path("l")), Path("logs"), on_load=lambda: told.append(1)) as models:
+            models.start()
+            time.sleep(0.05)
+            threading.Timer(0.05, release.set).start()
+            models._endpoint("llm")
+        self.assertEqual(told, [1])
+
+    def test_server_that_does_not_start_is_a_model_error(self):
+        with mock.patch("pet.adapters.llama.subprocess.Popen") as popen, self.assertRaises(ModelError):
+            popen.return_value.poll.return_value = 1
+            LlamaServer(log_path=Path(tempfile.mkdtemp()) / "x.log").ready()
+
+    def test_what_a_model_says_is_printable(self):
+        models = ServerModels(Model(), Model(), Path("logs"))
+        models._endpoints["llm"] = Endpoint("http://unused", Model(), started=False)
+        reply = {"choices": [{"message": {"content": '{"zh": "\\u001b[2J好"}'}}]}
+        with mock.patch("pet.adapters.models.post", return_value=reply):
+            self.assertEqual(models.ask("", "", {"required": ["zh"]}), {"zh": "[2J好"})
+        with mock.patch("pet.adapters.models.stream", return_value=iter(["Hi\x1b[1A", "!"])):
+            self.assertEqual(list(models.chat([])), ["Hi[1A", "!"])
+
+    def test_a_reply_of_another_shape_is_a_model_error_but_a_bug_is_not(self):
+        models = ServerModels(Model(), Model(), Path("logs"))
+        models._endpoints["llm"] = Endpoint("http://unused", Model(), started=False)
+        for content in ('["a list"]', '"text"', "not json"):
+            reply = {"choices": [{"message": {"content": content}}]}
+            with self.subTest(content), mock.patch("pet.adapters.models.post", return_value=reply), \
+                    self.assertRaises(ModelError):
+                models.ask("", "", {})
+        with mock.patch("pet.adapters.models.post", side_effect=NameError("a bug")), self.assertRaises(NameError):
+            models.ask("", "", {})
+
+    def test_answer_missing_a_field_is_a_model_error(self):
+        models = ServerModels(Model(), Model(), Path("logs"))
+        models._endpoints["llm"] = Endpoint("http://unused", Model(), started=True)
+        reply = {"choices": [{"message": {"content": '{"has_error": true}'}}]}
+        with mock.patch("pet.adapters.models.post", return_value=reply), self.assertRaises(ModelError):
+            models.ask("", "", {"required": ["has_error", "corrected"]})
+        with mock.patch("pet.adapters.models.post", return_value={"error": "busy"}), self.assertRaises(ModelError):
+            models.ask("", "", {})
+
+
+class ModelConfig(unittest.TestCase):
+    """config.toml chooses the models; without it the built-in files are used."""
+
+    def config(self, text, env=None):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "config.toml"
+            path.write_text(text)
+            with mock.patch.dict(os.environ, {"PET_CONFIG": str(path), **(env or {})}):
+                return Config.from_env(Path("/app"))
+
+    def test_built_in_models_without_a_config(self):
+        c = self.config("")
+        self.assertEqual(c.llm.file, Path("/app/models/qwen3.5-4b/Qwen3.5-4B-Q4_K_M.gguf"))
+        self.assertTrue(c.asr.projector and not c.asr.remote and not c.llm.remote)
+
+    def test_a_file_a_local_server_or_a_cloud_service(self):
+        c = self.config('[llm]\nfile = "models/x.gguf"\n'
+                        '[asr]\nurl = "http://localhost:8080/v1/"\napi = "transcriptions"')
+        self.assertEqual(c.llm.file, Path("/app/models/x.gguf"))
+        self.assertEqual((c.asr.url, c.asr.api, c.asr.remote), ("http://localhost:8080/v1", "transcriptions", False))
+        c = self.config('[llm]\nurl = "https://api.example.com/v1"\nmodel = "m"\napi_key_env = "K"', {"K": "secret"})
+        self.assertEqual((c.llm.name, c.llm.key, c.llm.remote, c.llm.host), ("m", "secret", True, "api.example.com"))
+
+    def test_what_cannot_work_is_refused(self):
+        for text, env in (('[llm]\nfile = "a"\nurl = "http://b"', {}), ("[llm]\nmodel = 'm'", {}),
+                          ('[asr]\nfile = "a.gguf"', {}), ('[llm]\nurl = "http://b"\napi_key_env = "NOPE"', {}),
+                          ('[llm]\nurl = "http://b"\nkey = "x"', {}), ('[asr]\nurl = "http://b"\napi = "x"', {}),
+                          ('[llm]\nurl = "http://api.example.com/v1"', {}),  # off this computer: https only
+                          ('[llm]\nurl = "file:///etc/passwd"', {}), ('[llm]\nurl = "localhost:8080"', {}),
+                          ('[llm]\nurl = "https://h.example.com/v1?key=1"', {}),
+                          ("[voice]\n", {}), ("not toml", {})):
+            with self.subTest(text), self.assertRaises(ConfigError):
+                self.config(text, env)
+
+
+class ModelRequests(unittest.TestCase):
+    def test_a_server_of_our_own_gets_cache_slots_another_gets_its_model_name_and_key(self):
+        ours = Endpoint("http://127.0.0.1:1/v1", Model(file=Path("x")), started=True)
+        theirs = Endpoint("https://api.example.com/v1", Model(url="https://api.example.com/v1", name="m", key="k"),
+                          started=False)
+        self.assertEqual(ours.body(0, temperature=0), {"temperature": 0, "id_slot": 0})
+        self.assertEqual(ours.headers, {})
+        self.assertEqual(theirs.body(0, temperature=0), {"temperature": 0, "model": "m"})
+        self.assertEqual(theirs.headers, {"Authorization": "Bearer k"})
+
+    def test_transcriptions_send_a_wav_file_and_the_language(self):
+        models = ServerModels(Model(), Model(), Path("logs"))
+        whisper = Model(url="http://h/v1", name="whisper-1", api="transcriptions")
+        models._endpoints["asr"] = Endpoint("http://h/v1", whisper, False)
+        models._endpoints["llm"] = Endpoint("http://h/v1", Model(url="http://h/v1"), False)
+        with mock.patch("pet.adapters.models.post_form", return_value={"text": " 我同意。 "}) as sent:
+            self.assertEqual(models.transcribe(np.zeros(1600, dtype=np.int16), "Chinese"), "我同意。")
+        url, fields, files = sent.call_args.args
+        self.assertEqual((url, fields["language"], fields["model"], files["file"][0]),
+                         ("http://h/v1/audio/transcriptions", "zh", "whisper-1", "speech.wav"))
+        body, content_type = form({"language": "en"}, {"file": ("a.wav", b"RIFF")})
+        boundary = content_type.split("boundary=")[1]
+        self.assertIn(b'name="file"; filename="a.wav"', body)
+        self.assertTrue(body.endswith(f"--{boundary}--\r\n".encode()))
+
+
+class StoreCase(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.content = Path(self.dir.name) / "content.db"
+        self.book = Book(self.content)
+        self.db = self.open()
+        self.records = self.db.records()
+        self.records.settings.save(deck="daily", new_per_day=3)
+        for patch in (mock.patch.object(exercises, "PAUSE_NOTE", 0),
+                      mock.patch("random.shuffle", lambda x: x.reverse())):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def open(self, name="user.db"):
+        return Database(Path(self.dir.name) / name, self.content)
+
+    def player(self, **kw):
+        return Player(self.book, **kw)
+
+    def counts(self):
+        today = agenda.today(self.records)
+        return {k: len(getattr(today, k)) for k in ("new", "untested", "recall_zh", "recall_en", "say")}
+
+    def practise(self, player, voice=None, item=None, silent=None):
+        """Run a drill where `player` answers each screen; it may override any step."""
+        ear = types.SimpleNamespace(listen=lambda: voice(), asr_ms=1)
+        models = types.SimpleNamespace(ask=lambda *a, **k: {"problem_zh": "", "verdict": "wrong", "better": ""})
+        d = drill.Drill(Sessions(self.records, models), ear, SayVoice(mute=True), silent)
+        with mock.patch.object(ui, "key", player.key), mock.patch.object(ui, "frame", player.see), \
+             mock.patch("builtins.print"):
+            if item:
+                return d.practise_one(item)
+            d.study()
+            return d.test()
+
+    def q(self, sql, *args):
+        return [tuple(r) for r in self.db.conn.execute(sql, args)]
+
+    def test_silent_session_from_new_to_writable(self):
+        self.practise(self.player())
+        self.assertEqual(self.counts(), {"new": 0, "untested": 0, "recall_zh": 0, "recall_en": 0, "say": 3})
+        self.assertEqual(self.q("SELECT skill, COUNT(*) FROM skill GROUP BY skill"),
+                         [("recall_en", 3), ("recall_zh", 3)])
+
+    def test_sentences_first_and_words_skip_ordering(self):
+        self.records.settings.save(new_per_day=10)
+        self.practise(self.player())
+        self.assertEqual(self.q("SELECT entry_id FROM progress WHERE entry_id LIKE 'w:%'"),
+                         [("w:aterm0",), ("w:aterm1",)])
+        self.assertEqual(self.q("SELECT COUNT(*) FROM review WHERE exercise = 'order'"), [(8,)])
+
+    def test_a_deck_offers_all_its_words_the_most_common_first(self):
+        self.records.settings.save(new_per_day=20)
+        words = [r.en for r in agenda.today(self.records).new if r.kind == "word"]
+        self.assertEqual(words, ["aterm0", "aterm1", "aterm2", "aterm3", "aterm4", "aterm5", "bterm0", "bterm1",
+                                 "bterm2", "bterm3", "bterm4", "bterm5"])
+
+    def test_a_word_card_reads_the_word_and_an_answer_the_phrase(self):
+        said = []
+        voice = types.SimpleNamespace(say=said.append, stop=lambda: None)
+        d = drill.Drill(Sessions(self.records, None), None, voice, silent=False)
+        item = self.records.library.item("w:aterm0")
+        d.practice.play(item)
+        d.practice.play(item, phrase=True)
+        self.assertEqual(said, ["aterm0", "use aterm0 well"])
+
+    def test_first_fill_decides_the_grade_and_wrong_items_repeat(self):
+        self.practise(self.player(wrong_fills=1))
+        grades = self.q("SELECT grade, COUNT(*) FROM review WHERE skill = 'recall_en' GROUP BY grade")
+        self.assertEqual(sorted(grades), [("again", 1), ("good", 2)])
+        self.assertEqual(self.q("SELECT COUNT(*) FROM review WHERE exercise = 'fill'"), [(4,)])
+        due = sorted(r[0][:10] for r in self.q("SELECT due FROM skill WHERE skill = 'recall_en'"))
+        self.assertLess(due[0], due[-1])
+
+    def test_first_letters_only_straight_after_learning(self):
+        player = self.player()
+        self.practise(player)
+        self.assertTrue(all(given for _, given in player.fills))
+        self.db.conn.execute("UPDATE skill SET due = '2000-01-01'")
+        player = self.player()
+        self.practise(player)
+        self.assertEqual([given for prompt, given in player.fills if prompt.startswith("句子")], [False] * 3)
+
+    def test_longer_answers_allow_more_slips(self):
+        self.assertEqual([base.slips_for(n) for n in (3, 9, 10, 11, 15)], [1, 1, 2, 2, 3])
+        item = agenda.more(self.records, 1)[0].id
+        self.assertEqual(self.records.progress.log(item, "fill", 2, 0, skill="recall_en", slips=2), "hard")
+
+    def test_one_grade_per_skill_per_day(self):
+        item, log = agenda.more(self.records, 1)[0].id, self.records.progress.log
+        self.assertEqual(log(item, "fill", 3, 0, skill="recall_en"), "again")
+        self.assertIsNone(log(item, "fill", 0, 0, skill="recall_en"))  # resumed later the same day
+        self.assertEqual(log(item, "say", skill="say"), "good")
+
+    def test_review_log_rebuilds_the_memory_state(self):
+        item, start = "w:aterm0", dt.datetime(2026, 12, 1, 12, tzinfo=dt.timezone.utc)
+        for day, mistakes in ((0, 0), (2, 3), (3, 0), (9, 1), (30, 0)):
+            with mock.patch("pet.adapters.store.now", return_value=start + dt.timedelta(days=day)):
+                self.records.progress.log(item, "fill", mistakes, skill="recall_en")
+        stored = self.q("SELECT card, lapses FROM skill WHERE entry_id = ?", item)[0]
+        rebuilt = None
+        for g in self.records.progress.history(item, "recall_en"):  # replay the log alone
+            rebuilt, _ = self.records.scheduler.review(rebuilt, g.grade, dt.datetime.fromisoformat(g.at))
+        self.assertAlmostEqual(Card.from_json(rebuilt).stability, Card.from_json(stored[0]).stability)
+        self.assertEqual(stored[1], 1)
+        self.assertEqual(self.q("SELECT elapsed_days FROM review ORDER BY id")[1], (2.0,))
+
+    def test_learning_goes_on_past_the_daily_goal(self):
+        self.practise(self.player(more=1))
+        self.assertEqual(agenda.learned_today(self.records), 8)  # goal of 3, then a batch of 5
+        self.assertEqual(agenda.today(self.records).new, ())
+        self.practise(self.player())  # nothing due: starts new items straight away
+        self.assertEqual(agenda.learned_today(self.records), 13)
+
+    def test_a_forgotten_card_comes_back_once_and_studying_tests_nothing(self):
+        player = self.player(forgot=1)  # the first card forgotten; known when it comes back
+        with mock.patch.object(drill.Drill, "test"):
+            self.practise(player)
+        self.assertEqual(self.q("SELECT entry_id, grade FROM review WHERE exercise = 'flash' ORDER BY id"),
+                         [("s:this is sentence0", "again"), ("s:this is sentence1", "good"),
+                          ("s:this is sentence2", "good"), ("s:this is sentence0", None)])
+        self.assertEqual(self.q("SELECT COUNT(*) FROM review WHERE exercise != 'flash'"), [(0,)])
+        self.assertEqual(self.counts()["untested"], 3)
+        self.assertEqual(self.counts()["recall_zh"], 0)  # forgotten today, due again tomorrow
+
+    def test_quitting_midway_resumes_at_the_same_step(self):
+        self.practise(self.player(quit_at_fill=True))
+        self.assertEqual(self.counts()["untested"], 3)
+        self.assertEqual({r.step for r in agenda.today(self.records).untested}, {"fill"})
+
+    def test_wrong_choice_is_remembered_and_offered_again(self):
+        self.practise(self.player(wrong_choice=1))
+        (entry, other, n), = self.q("SELECT entry_id, other_id, n FROM confusion")
+        self.assertIn(other, [o.id for o in choose.options(self.records, self.records.library.item(entry))])
+
+    def test_weak_word_is_practised_in_another_sentence(self):
+        self.records.progress.set_step("w:aterm0", DONE)
+        self.records.progress.log("w:aterm0", "fill", skill="recall_en")
+        self.db.conn.execute("UPDATE skill SET lapses = 3")
+        item = self.records.progress.due("recall_en", "9999")[0]
+        self.assertTrue(item.weak)
+        player = self.player()
+        self.practise(player, item=item)
+        self.assertIn(("再次aterm0", False), player.fills)
+
+    def test_speaking_is_graded_separately(self):
+        self.practise(self.player())
+        self.records.settings.save(silent=False)
+        said = iter(["wrong words", "This is sentence1", "This is sentence2", "This is sentence0"])
+        with mock.patch.object(drill.Drill, "study"):  # only the tests this time
+            self.practise(self.player(), voice=lambda: next(said))
+        self.assertEqual(self.counts()["say"], 0)
+        self.assertEqual(sorted(self.q("SELECT entry_id, grade FROM review WHERE skill = 'say'")),
+                         [("s:this is sentence0", "again"), ("s:this is sentence1", "good"),
+                          ("s:this is sentence2", "good")])
+
+    def test_voiced_learning_ends_with_saying(self):
+        self.records.settings.save(silent=False)
+        asked, real = [], exercises.screens.say_prompt
+        prompt = lambda t, p, item: asked.append(item) or real(t, p, item)  # noqa: E731
+        with mock.patch.object(exercises.screens, "say_prompt", prompt):
+            self.practise(self.player(), voice=lambda: asked[-1].use_en)
+        self.assertEqual(self.q("SELECT DISTINCT step FROM progress"), [(DONE,)])
+        self.assertEqual(self.q("SELECT grade, COUNT(*) FROM review WHERE exercise = 'say' GROUP BY grade"),
+                         [("good", 3)])
+        self.assertEqual(self.counts()["say"], 0)
+
+    def test_silent_sitting_leaves_saying_for_later(self):
+        self.records.settings.save(silent=False)  # the default speaks, but this sitting is silent
+        self.practise(self.player(), silent=True)
+        self.assertEqual(self.q("SELECT DISTINCT step FROM progress"), [(DONE,)])
+        self.assertEqual(self.q("SELECT COUNT(*) FROM review WHERE exercise = 'say'"), [(0,)])
+        self.assertEqual(self.counts()["say"], 3)
+
+    def test_target_phrase_said_in_chat_is_credited(self):
+        self.records.progress.set_step("s:this is sentence0", "fill")
+        models = types.SimpleNamespace(chat=lambda m, max_tokens=90: iter(["Nice."]), ask=lambda *a, **k: {"zh": "好"},
+                                       ensure=lambda: None)
+        ear = types.SimpleNamespace(released_at=0.0, asr_ms=1)
+        c = Chat(Sessions(self.records, models), ear, SayVoice(mute=True))
+        c.session.messages = [{"role": "assistant", "content": "What is this?"}]
+        self.assertEqual([t.en for t in c.session.targets], ["This is sentence0"])
+        with mock.patch("builtins.print"):
+            c.turn("Well, this is sentence 0 I think", voice=True)
+            c.turn("This is sentence0", voice=True)
+        c.session.close()
+        self.assertEqual(c.session.used, {"s:this is sentence0"})
+        self.assertEqual(self.q("SELECT exercise, skill, grade FROM review"), [("chat", "say", "good")])
+
+    def test_a_word_target_is_the_word_in_any_form(self):
+        self.records.progress.set_step("w:aterm0", "fill")
+        self.db.conn.execute("UPDATE content.entry SET forms = 'aterms|atermed' WHERE id = 'w:aterm0'")
+        models = types.SimpleNamespace(chat=lambda m, max_tokens=90: iter(["Nice."]), ask=lambda *a, **k: {"zh": "好"},
+                                       ensure=lambda: None)
+        ear = types.SimpleNamespace(released_at=0.0, asr_ms=1)
+        c = Chat(Sessions(self.records, models), ear, SayVoice(mute=True))
+        c.session.messages = [{"role": "assistant", "content": "What is this?"}]
+        self.assertEqual([(t.en, t.forms) for t in c.session.targets], [("aterm0", ("aterms", "atermed"))])
+        with mock.patch("builtins.print"):
+            c.turn("Yesterday I atermed it twice", voice=True)
+        c.session.close()
+        self.assertEqual(c.session.used, {"w:aterm0"})
+
+    def test_previous_line_in_chinese_after_answering(self):
+        self.records.settings.save(chat_level="intermediate")  # beginners get it at once instead
+        models = types.SimpleNamespace(chat=lambda m, max_tokens=90: iter(["How was your day?"]),
+                                       ask=lambda system, text, schema: {"zh": f"<{text}>"}, ensure=lambda: None)
+        c = Chat(Sessions(self.records, models), None, SayVoice(mute=True))
+        notes = []
+        with mock.patch.object(ui, "fill", lambda spot, text: notes.append(text)), mock.patch("builtins.print"):
+            c.reply([{"role": "user", "content": "(Start)"}])
+            self.assertEqual(notes, [])  # not while the learner is still working it out
+            c.turn("It was fine", voice=False)
+            c.undo()  # the reply to taken-back words is never shown, and the question was shown already
+            c.turn("It was great", voice=False)
+        c.session.close()
+        self.assertEqual(notes, ["        <How was your day?>"])
+
+    def test_a_new_exercise_plugs_in_without_touching_the_drill(self):
+        asked = []
+
+        class Echo(base.Exercise):
+            name = "echo"
+
+        def echo(p, item):
+            asked.append(item.id)
+            return base.RIGHT
+        self.records.settings.save(new_per_day=10)
+        with mock.patch.dict(EXERCISES, {"echo": Echo()}), mock.patch.dict(exercises.VIEWS, {"echo": echo}), \
+             mock.patch.dict(exercises.TITLES, {"echo": ("Echo", "")}), \
+             mock.patch.dict(rules.PATHS, {"word": ("flash", "choose", "echo", "fill")}):
+            self.practise(self.player())
+        self.assertEqual(sorted(asked), ["w:aterm0", "w:aterm1"])
+        self.assertEqual(self.q("SELECT DISTINCT step FROM progress"), [("done",)])
+        self.assertEqual(self.q("SELECT COUNT(*) FROM review WHERE exercise = 'echo'"), [(2,)])
+
+    def test_learning_steps_follow_the_kind(self):
+        self.assertEqual(rules.steps_in_order(), ["flash", "choose", "order", "fill", "say"])
+        self.assertEqual(rules.test_steps(), ["choose", "order", "fill", "say"])
+        self.assertEqual([rules.next_step("word", s) for s in ("flash", "fill")], ["fill", "done"])
+        self.assertEqual(rules.next_step("sentence", "choose"), "order")
+
+    def test_own_sentences_come_first(self):
+        self.assertTrue(self.records.library.add_item("Mine", "我的", "chat"))
+        self.assertFalse(self.records.library.add_item("Mine", "我自己的", "mine"))  # there already: said so
+        self.assertEqual(agenda.today(self.records).new[0].en, "Mine")
+
+    def test_memory_and_log_are_written_together(self):
+        self.db.conn.execute("DROP TABLE review")
+        with self.assertRaises(sqlite3.OperationalError):
+            self.records.progress.log("w:aterm0", "fill", skill="recall_en")
+        self.assertEqual(self.q("SELECT COUNT(*) FROM skill"), [(0,)])
+
+    def failing_models(self):
+        def fail(*a, **k):
+            raise ModelError("down")
+        return types.SimpleNamespace(ask=fail, chat=fail, ensure=lambda: None)
+
+    def test_failed_reply_leaves_the_talk_as_it_was(self):
+        c = Chat(Sessions(self.records, self.failing_models()), None, SayVoice(mute=True))
+        c.session.messages = [{"role": "assistant", "content": "How was your day?"}]
+        with mock.patch("builtins.print"), self.assertRaises(ModelError):
+            c.turn("It was good", voice=False)
+        self.assertEqual(len(c.session.messages), 1)
+        self.assertEqual(c.session.said, [])
+
+    def test_failed_check_finds_nothing(self):
+        c = Chat(Sessions(self.records, self.failing_models()), None, SayVoice(mute=True))
+        c.session.said = [Said(1, "I goes home")]
+        c.session.start_check()
+        self.assertIsNone(c.session.better(c.session.said[0]))
+        c.session.close()
+
+    def test_unjudged_answer_can_be_accepted_by_the_learner(self):
+        ear = types.SimpleNamespace(listen=lambda: "I like it", asr_ms=1)
+        d = drill.Drill(Sessions(self.records, self.failing_models()), ear, SayVoice(mute=True))
+        presses = iter(["enter", "o"])
+        with mock.patch.object(ui, "key", lambda *a, **k: next(presses)), mock.patch.object(ui, "frame"), \
+             mock.patch("builtins.print"):
+            d.practice.round = Round(self.records, EXERCISES["say"], [], "review", models=self.failing_models())
+            self.assertEqual(exercises.speak(d.practice, self.records.library.item("w:aterm0")), base.RIGHT)
+
+    def test_unjudged_answer_moves_no_review(self):
+        ear = types.SimpleNamespace(listen=lambda: "I like it", asr_ms=1)
+        d = drill.Drill(Sessions(self.records, self.failing_models()), ear, SayVoice(mute=True))
+        presses = iter(["enter", "enter"])
+        with mock.patch.object(ui, "key", lambda *a, **k: next(presses)), mock.patch.object(ui, "frame"), \
+             mock.patch("builtins.print"):
+            d.run(Round(self.records, EXERCISES["say"], [self.records.library.item("w:aterm0")], "review",
+                        models=self.failing_models()))
+        self.assertEqual(self.q("SELECT exercise, skill, grade, answer FROM review"), [("say", None, None, "unjudged")])
+        self.assertEqual(self.q("SELECT COUNT(*) FROM skill"), [(0,)])
+
+    def test_settings_keep_their_types(self):
+        self.records.settings.save(silent=False, new_per_day=12)
+        s = self.records.settings.load()
+        self.assertEqual((s.silent, s.new_per_day, s.deck), (False, 12, "daily"))
+        with self.assertRaises(KeyError):
+            self.records.settings.save(colour="red")
+
+    def test_deck_is_picked_by_its_number_among_all(self):
+        answers = iter(["99", "x", "2"])  # not a deck number twice; then the exam deck, after the everyday one
+        with mock.patch.object(ui, "line", lambda *a, **k: next(answers)), mock.patch.object(ui, "draw"):
+            menu.pick_deck(Setting(self.records))
+        self.assertEqual(self.records.settings.load().deck, "cet4")
+
+    def test_deck_progress_counts_the_whole_deck(self):
+        self.records.settings.save(new_per_day=5)
+        p, days = agenda.deck_progress(self.records)
+        self.assertEqual((p.learned, p.total, days), (0, 8 + 6 * 6, 9))  # 8 sentences, 6 words at each level
+        self.records.progress.set_step("w:aterm0", "flash")
+        p, _ = agenda.deck_progress(self.records)
+        self.assertEqual((p.learned, p.total), (1, 44))
+
+    def test_an_empty_answer_keeps_the_deck(self):
+        with mock.patch.object(ui, "line", lambda *a, **k: ""), mock.patch.object(ui, "draw"):
+            menu.pick_deck(Setting(self.records))
+        self.assertEqual(self.records.settings.load().deck, "daily")
+
+    def test_library_text_is_printable(self):
+        db = sqlite3.connect(self.content)
+        db.execute("UPDATE entry SET zh = '词\x1b[31m' WHERE id = 'w:aterm0'")
+        db.commit()
+        db.close()
+        self.assertEqual(self.records.library.item("w:aterm0").zh, "词[31m")
+
+    def test_reported_entry_disappears(self):
+        self.records.library.report("s:this is sentence0")
+        self.assertNotIn("This is sentence0", [r.en for r in agenda.more(self.records, 5)])
+
+    def test_statistics(self):
+        self.practise(self.player(wrong_fills=1))
+        s = stats.summary(self.records)
+        self.assertEqual(s.memory, {"strong": 0, "learning": 3, "fading": 0, "weak": 0})
+        self.assertEqual([(r.en, r.misses) for r in s.forgotten], [("This is sentence0", 1)])
+        self.assertEqual(s.streak, 1)
+        line, points = stats.curve(self.records, self.q("SELECT card FROM skill LIMIT 1")[0][0])
+        self.assertEqual(len(line), len(points))
+        self.assertGreater(points[0][1], points[-1][1])
+
+
+class Player:
+    """Answers the drill correctly by reading the screen, except where told otherwise."""
+
+    def __init__(self, book, wrong_fills=0, quit_at_fill=False, hints_only=False, more=0, forgot=0, wrong_choice=0):
+        self.book, self.wrong_fills, self.quit_at_fill, self.hints_only = book, wrong_fills, quit_at_fill, hints_only
+        self.more, self.forgot, self.wrong_choice = more, forgot, wrong_choice
+        self.screen, self.queued, self.title, self.fills = "", [], None, []
+
+    def see(self, *parts):
+        title = "".join(parts[:2])
+        fresh, self.title = title != self.title, title
+        self.screen = "\n".join(parts)
+        prompt = parts[1].strip() if len(parts) > 1 else ""
+        if fresh and Exercises.order_how in self.screen:
+            self.queued = [w[0].lower() for w in self.book.zh_en[prompt].split()]
+        elif fresh and Exercises.type_it in self.screen:
+            gap = self.book.prompt_gap[prompt]
+            given = Exercises.type_it_given in self.screen  # the first letter of each word is already there
+            self.fills.append((prompt, given))
+            self.queued = ["esc"] if self.quit_at_fill else \
+                [c for i, c in enumerate(gap) if c.isalnum() and not (given and (i == 0 or not gap[i - 1].isalnum()))]
+            if self.wrong_fills:
+                self.wrong_fills -= 1
+                self.queued = ["z", "z", *self.queued[1:]]
+
+    def key(self, prompt="", timeout=None, echo=True):
+        if timeout is not None:
+            self.title = None
+            return None
+        if self.hints_only:
+            return "enter"
+        if Done.title in self.screen and prompt:  # the end of a round of studying offers more
+            self.more -= 1
+            if self.more < 0:
+                return "esc"
+            return "enter"
+        if Exercises.type_it in self.screen or Exercises.order_how in self.screen:
+            return self.queued.pop(0)
+        lines = self.screen.split("\n")
+        if Exercises.pick in prompt:
+            en = next(row.strip() for row in lines if row.strip() in self.book.en_zh)
+            right = next(row.split()[-2] for row in lines if row.endswith(self.book.en_zh[en]))
+            if self.wrong_choice:
+                self.wrong_choice -= 1
+                return "2" if right == "1" else "1"
+            return right
+        if Exercises.forgot in self.screen:  # the back of a card: rate it
+            if self.forgot:
+                self.forgot -= 1
+                return "3"
+            return "enter"
+        return "enter"
+
+
+if __name__ == "__main__":
+    unittest.main()

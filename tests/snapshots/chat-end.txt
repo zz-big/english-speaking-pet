@@ -1,0 +1,42 @@
+
+  聊天
+
+  [回车] 说话，也能打断它   [t] 看中文   [i] 打字   [h] 给我提示
+  [Tab] 再听一遍   [k] 它听错了，重说   [Esc] 结束看总结
+
+小精灵：Hi! How was your day? 
+        你今天过得怎么样？
+[回车说话  t 看中文  ? 帮助] <enter>
+你：    I goes home.
+小精灵：Hi! How was your day? 
+        你今天过得怎么样？
+[回车说话  t 看中文  ? 帮助] <h>
+  可以说：我去了公园。
+  开头：  I went to ...
+[回车说话  t 看中文  ? 帮助] <t>
+[回车说话  t 看中文  ? 帮助] <t>
+[回车说话  t 看中文  ? 帮助] <enter>
+你：    I have a cat.
+小精灵：Hi! How was your day? 
+        你今天过得怎么样？
+[回车说话  t 看中文  ? 帮助] <i>
+打字：  
+<I goes to school.>
+小精灵：Hi! How was your day? 
+        你今天过得怎么样？
+[回车说话  t 看中文  ? 帮助] <k>
+  已撤回“I goes to school.”，再说一次吧。它问的是：
+  Hi! How was your day?
+[回车说话  t 看中文  ? 帮助] <k>
+  已撤回“I have a cat.”，再说一次吧。它问的是：
+  Hi! How was your day?
+[回车说话  t 看中文  ? 帮助] <q>
+
+总结  你说了 1 次。
+
+  我听到：I goes home.
+  建议：  I go home.
+  原因：  主语和动词要一致。
+  中文：  我回家。
+  [回车] 加入复习   [k] 它听错了   [n] 不用改 <enter>
+  已加入复习。

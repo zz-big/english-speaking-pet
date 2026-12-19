@@ -1,0 +1,369 @@
+"""Every screen, drawn with fixed keys and data and compared with tests/snapshots/.
+
+A change to any wording or layout shows up here as a diff. When the change is meant,
+rewrite the snapshots and review them: UPDATE_SNAPSHOTS=1 uv run python -m unittest tests.test_screens
+"""
+import contextlib
+import datetime as dt
+import io
+import itertools
+import os
+import random
+import sqlite3
+import tempfile
+import time
+import types
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from pet.cli import drill, menu, screens, stats, ui
+from pet.adapters.audio import SayVoice
+from pet.adapters.store import Database
+from pet.sessions.settings import ModelChoice
+from pet.sessions.factory import Sessions
+from pet.config import Config
+from pet.cli.chat import Chat
+from pet.adapters.sql import CONTENT_SCHEMA
+from pet.core.ports import ModelError
+from pet.cli import exercises
+from pet.sessions.exercises import choose
+
+SNAPSHOTS = Path(__file__).resolve().parent / "snapshots"
+NOW = dt.datetime(2026, 12, 18, 2, 0, tzinfo=dt.timezone.utc)  # 10:00 in Shanghai
+
+
+class Frozen(dt.datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return NOW.astimezone(tz) if tz else NOW.astimezone().replace(tzinfo=None)
+
+
+def library(path):
+    """A small library with every field filled: six groups of words, each less common, and a few sentences."""
+    db = sqlite3.connect(path)
+    db.executescript(CONTENT_SCHEMA)
+    db.execute("INSERT INTO deck VALUES ('daily', '日常核心词', 0, '最常用的词', '日常与专项'),"
+               " ('all', '全部词汇', 1, '', '日常与专项')")
+    add = "INSERT INTO entry (id, kind, en, zh, ipa, note, rank) VALUES (?, ?, ?, ?, ?, ?, ?)"
+    sentences = [("I agree with you.", "我同意你的看法。", "agree with", "agree 后面接 with 加人。"),
+                 ("Could you say that again?", "你能再说一遍吗？", "say that again", "")]
+    for n, (en, zh, gap, note) in enumerate(sentences):
+        db.execute(add, (f"s:{en.lower()}", "sentence", en, zh, "", note, n))
+        db.execute("INSERT INTO example VALUES (?, 0, ?, ?, ?)", (f"s:{en.lower()}", en, zh, gap))
+        db.execute("INSERT INTO deck_entry VALUES ('daily', ?)", (f"s:{en.lower()}",))
+    for g, level in enumerate(("A1", "A2", "B1", "B2", "C1", "C2")):  # names only
+        for i in range(6):
+            w = f"{level.lower()}word{i}"
+            db.execute(add, (f"w:{w}", "word", w, f"{level}词{i}", f"/{w}/", "别和 work 混了。" if i == 0 else "",
+                             g * 6 + i + 1))
+            db.execute("INSERT INTO deck_entry VALUES ('daily', ?)", (f"w:{w}",))
+            db.execute("INSERT INTO sense VALUES (?, 0, 'v.', ?)", (f"w:{w}", f"{level}词{i}"))
+            db.execute("INSERT INTO sense VALUES (?, 1, 'n.', ?)", (f"w:{w}", f"{level}名{i}"))
+            db.execute("INSERT INTO example VALUES (?, 0, ?, ?, ?)",
+                       (f"w:{w}", f"We need {w} today.", f"我们今天需要{w}。", w))
+    db.commit()
+    db.close()
+
+
+class Keys:
+    """Plays a fixed list of keys, then answers practice correctly (one slip of each kind first), then quits.
+
+    The answers come from the exercises themselves, not from reading the screen, so they survive layout changes.
+    """
+    LETTERS = "abcdefghijklmnopqrstuvwxyz0123456789'"
+
+    def __init__(self, keys, lines=(), limit=400):
+        self.keys, self.lines, self.limit, self.n = list(keys), list(lines), limit, 0
+        self.answers, self.slipped, self.finished = [], set(), False
+        real_options, real_type_out, real_finish = choose.options, exercises.type_out, drill.Drill.finish
+        real_card, real_test = exercises.card, drill.Drill.test
+
+        def card(practice, item):
+            # turn it, then rate it (forgot, the first time)
+            self.answers = ["enter", self.slip("card", "3") or "enter"]
+            return real_card(practice, item)
+
+        def test(drill_):
+            ended = real_test(drill_)
+            self.finished = True
+            return ended
+
+        def options(records, item):
+            shown = real_options(records, item)
+            right = next(n for n, o in enumerate(shown, 1) if o.id == item.id)
+            self.answers = [self.slip("choose", str(right % len(shown) + 1)) or str(right)]
+            return shown
+
+        def type_out(practice, item, task, prompt, answer, render, hint):
+            accept, units = task.accept, task.units
+            self.answers = [next(c for c in self.LETTERS if accept(c, i)) for i in range(len(units))]
+            if wrong := self.slip("type", "z" if not accept("z", 0) else "q"):
+                self.answers.insert(0, wrong)
+            return real_type_out(practice, item, task, prompt, answer, render, hint)
+
+        def finish(drill_, studying, more):
+            self.finished = True
+            self.answers = ["esc"]
+            return real_finish(drill_, studying, more)
+        self.patches = [mock.patch.object(choose, "options", options),
+                        mock.patch.object(exercises, "type_out", type_out),
+                        mock.patch.object(drill.Drill, "finish", finish),
+                        mock.patch.dict(exercises.VIEWS, {"flash": card}),
+                        mock.patch.object(drill.Drill, "test", test)]
+
+    def slip(self, kind, key):
+        """A wrong key the first time each kind of question comes up."""
+        if kind in self.slipped:
+            return None
+        self.slipped.add(kind)
+        return key
+
+    def key(self, prompt="", timeout=None, echo=True, margin=True):
+        if timeout is not None:
+            return None
+        if prompt:
+            print(ui.indent(prompt) + " " if margin else prompt, end="")
+        self.n += 1
+        if self.n > self.limit:
+            raise EOFError
+        if self.keys:
+            k = self.keys.pop(0)
+        elif self.answers:
+            k = self.answers.pop(0)
+        else:
+            k = "q" if self.finished else "enter"
+        if k == "space":
+            k = "enter"  # as ui.key: space is enter
+        print(f"<{k}>")
+        return k
+
+    def line(self, prompt="", margin=True):
+        print(ui.indent(prompt) if margin else prompt)
+        text = self.lines.pop(0) if self.lines else ""
+        print(f"<{text}>")
+        return text
+
+
+def chat_models():
+    def ask(system, user, schema, max_tokens=200):
+        required = schema["required"]
+        if "has_error" in required:
+            return {"has_error": "goes" in user, "corrected": user.replace("goes", "go")}
+        if "reason_zh" in required:
+            return {"reason_zh": "主语和动词要一致。", "translation_zh": "我回家。"}
+        if "reply_en" in required:
+            return {"reply_en": "I went to the park.", "reply_zh": "我去了公园。"}
+        if "verdict" in required:  # a translation: a slip, a wrong meaning, or fine as said
+            said = user.split("Learner: ")[1]
+            for slip, fixed in (("goes", "go"), ("am agree you", "agree with you")):
+                if slip in said:
+                    return {"problem_zh": "", "verdict": "minor", "better": said.replace(slip, fixed)}
+            wrong = any(w in said for w in ("cat", "猫", "it again", "Sorry"))
+            return {"problem_zh": "", "verdict": "wrong" if wrong else "right", "better": said}
+        return {"zh": "你今天过得怎么样？"}
+    return types.SimpleNamespace(ensure=lambda: None, ask=ask,
+                                 chat=lambda messages, max_tokens=90: iter(["Hi! ", "How was your day?"]))
+
+
+class Screens(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name)
+        library(self.dir / "content.db")
+        random.seed(0)
+        os.environ["TZ"] = "Asia/Shanghai"
+        time.tzset()
+        ticks = itertools.count()
+        for patch in (mock.patch.object(ui, "TTY", False), mock.patch("datetime.datetime", Frozen),
+                      mock.patch("pet.core.rules.now", lambda: NOW), mock.patch("pet.adapters.store.now", lambda: NOW),
+                      mock.patch("pet.sessions.stats.now", lambda: NOW), mock.patch.object(exercises, "PAUSE_NOTE", 0),
+                      mock.patch("time.perf_counter", lambda: float(next(ticks)))):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def records(self, name="user.db"):
+        """The records of a new learner, and the connection under them for setting up a scene."""
+        db = Database(self.dir / name, self.dir / "content.db")
+        db.conn.create_function("random", 0, lambda: random.randint(-2**62, 2**62))
+        return db.records(), db.conn
+
+    def check(self, name, run, keys):
+        out = io.StringIO()
+        with mock.patch.object(ui, "key", keys.key), mock.patch.object(ui, "line", keys.line), \
+                contextlib.ExitStack() as stack, contextlib.redirect_stdout(out):
+            for patch in keys.patches:
+                stack.enter_context(patch)
+            try:
+                run()
+            except (EOFError, StopIteration):
+                print("[keys ran out]")
+        text = out.getvalue()
+        path = SNAPSHOTS / f"{name}.txt"
+        if os.environ.get("UPDATE_SNAPSHOTS") or not path.exists():
+            path.write_text(text)
+        self.assertEqual(text, path.read_text(), f"{path.name} changed; see the docstring to update it")
+
+    def test_first_run_settings_add_and_statistics(self):
+        records, _ = self.records()
+        for entry in ("w:a1word0", "w:a1word1"):  # something to show in the statistics
+            records.progress.set_step(entry, "done")
+            records.progress.log(entry, "fill", 3, 0, 4.0, skill="recall_en")
+            records.progress.confused(entry, "w:a1word2")
+        keys = Keys(["1",  # can speak while practising (after the first deck, typed)
+                     # every setting
+                     "6", "1", "2", "4", "3", "1", "4", "esc", "4", "1", "5", "2", "6", "2", "enter",
+                     "5", "enter",  # add a phrase
+                     "7", "1", "enter", "x", "enter",  # statistics, detail
+                     "m", "m", "q"],
+                    # the first deck; the second, in settings; an own daily number; then a phrase
+                    lines=["1", "2", "abc", "25", "I like it.", "我喜欢它。", "like"])
+        ear = types.SimpleNamespace(listen=lambda: "I goes home.", asr_ms=5, released_at=0.0)
+        self.check("menu", lambda: menu.run(Sessions(records, chat_models()), ear, SayVoice(mute=True)), keys)
+        self.check("tech", lambda: stats.tech(Sessions(records)), Keys([]))  # ./talk --tech
+
+    def test_switching_models(self):
+        (self.dir / "config.toml").write_text('''
+[llm.big]
+label = "Qwen3.5 9B"
+file = "models/big.gguf"
+[llm.cloud]
+url = "https://api.example.com/v1"
+model = "chat"
+api_key_env = "TEST_KEY"
+[asr]
+url = "http://localhost:8080/v1"
+api = "transcriptions"
+''')
+        with mock.patch.dict(os.environ, {"PET_CONFIG": str(self.dir / "config.toml"), "TEST_KEY": "k"}):
+            config = Config.from_env(self.dir)
+        for path in (config.asr_choices[0].model.file, config.asr_choices[0].model.projector):  # built in, there
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+        records, _ = self.records()
+        records.settings.save(deck="daily", llm_model="builtin")  # chosen before; else the first added model is used
+        used = []
+        chosen = ModelChoice(config, records.settings, types.SimpleNamespace(use=lambda **kw: used.append(sorted(kw))))
+        keys = Keys(["6",
+                     "7", "2", "enter",  # the 9B file is not there: nothing changes
+                     "7", "3", "enter",  # a cloud service: where the text goes is said
+                     "8", "1",  # back to built-in speech recognition
+                     "enter", "q"])
+        self.check("models", lambda: menu.run(Sessions(records, None, chosen), None, SayVoice(mute=True)), keys)
+        self.assertEqual(used, [["llm"], ["asr"]])
+        s = records.settings.load()
+        self.assertEqual((s.llm_model, s.asr_model), ("cloud", "builtin"))
+
+    def test_studying(self):
+        records, conn = self.records()
+        records.settings.save(deck="daily", new_per_day=4)
+        for entry in ("w:a1word3", "w:a1word4"):  # due reviews
+            records.progress.set_step(entry, "done")
+            records.progress.log(entry, "flash", skill="recall_zh")
+        conn.execute("UPDATE skill SET due = '2000-01-01'")
+        self.check("studying", lambda: menu.run(Sessions(records, None), None, SayVoice(mute=True)), Keys(["1"]))
+
+    def test_word_without_a_sentence(self):
+        """A word with no fitting sentence: the card shows only its meanings, writing it is spelling the word."""
+        db = sqlite3.connect(self.dir / "content.db")
+        db.execute("INSERT INTO entry (id, kind, en, zh, ipa, rank)"
+                   " VALUES ('w:abeyance', 'word', 'abeyance', '中止', '/əˈbeɪəns/', 0)")
+        db.execute("INSERT INTO sense VALUES ('w:abeyance', 0, 'n.', '中止；暂搁')")
+        db.execute("UPDATE deck SET shelf = '考试'")
+        db.execute("INSERT INTO deck VALUES ('gre', 'GRE', 2, '', '出国考试')")
+        db.execute("INSERT INTO deck_entry VALUES ('gre', 'w:abeyance')")
+        db.commit()
+        db.close()
+        records, _ = self.records()
+        records.settings.save(deck="gre")
+        self.check("alone-studying", lambda: menu.run(Sessions(records, None), None, SayVoice(mute=True)), Keys(["1"]))
+        records.progress.set_step("w:abeyance", "fill")
+        self.check("alone-testing", lambda: menu.run(Sessions(records, None), None, SayVoice(mute=True)), Keys(["2"]))
+
+    def test_testing(self):
+        records, conn = self.records()
+        records.settings.save(deck="daily")
+        records.progress.set_step("w:a1word0", "fill")  # studied, not tested
+        records.progress.set_step("s:i agree with you.", "choose")
+        for entry in ("w:a1word3", "w:a1word4", "s:could you say that again?"):  # due reviews
+            records.progress.set_step(entry, "done")
+            records.progress.log(entry, "fill", skill="recall_en")
+        conn.execute("UPDATE skill SET due = '2000-01-01'")
+        conn.execute("UPDATE skill SET lapses = 3 WHERE entry_id != 'w:a1word4'")  # weak spots
+        self.check("testing", lambda: menu.run(Sessions(records, None), None, SayVoice(mute=True)), Keys(["2"]))
+
+    def test_speaking(self):
+        records, _ = self.records()
+        records.settings.save(deck="daily", silent=False)
+        for entry in ("s:i agree with you.", "s:could you say that again?"):  # studied and written: left to say
+            records.progress.set_step(entry, "say")
+        said = iter(["I agree with you.", "Could you say it again?", "I am agree you.", "Sorry."] * 5)
+        ear = types.SimpleNamespace(listen=lambda: next(said), asr_ms=5, released_at=0.0)
+        self.check("speaking", lambda: menu.run(Sessions(records, chat_models()), ear, SayVoice(mute=True)),
+                   Keys(["2"]))
+
+    def test_translating(self):
+        records, _ = self.records()
+        records.settings.save(deck="daily", silent=False)
+        said = iter(["We goes there today.", "A cat.", "我们今天需要它。"])
+        ear = types.SimpleNamespace(listen=lambda chinese=False: next(said), asr_ms=5, released_at=0.0)
+        keys = Keys(["3", "1",  # Chinese to English
+                     "enter", "enter",  # said with a slip: the meaning is right
+                     "enter", "o",  # said wrong, but the learner says it is fine
+                     "i", "enter",  # typed, right as typed
+                     "enter",
+                     "3", "2", "enter", "enter",  # English to Chinese, said in Chinese
+                     "q", "enter", "q"], lines=["We need it today."])  # left after one: what was done is shown
+        with mock.patch("pet.sessions.translate.ROUND", 3):
+            self.check("translating",
+                       lambda: menu.run(Sessions(records, chat_models()), ear, SayVoice(mute=True)), keys)
+
+    def test_chat(self):
+        said = iter(["I goes home.", "I have a cat.", "It was fun.", "I goes home.", "Fine."])
+        ear = types.SimpleNamespace(listen=lambda: next(said), asr_ms=5, released_at=0.0)
+        for mode, keys in (("end", ["enter", "h", "t", "t", "enter", "i", "k", "k", "q", "enter", "n", "k"]),
+                           ("now", ["enter", "space", "?", "tab", "esc", "enter"])):
+            records, _ = self.records(f"{mode}.db")
+            records.settings.save(correct=mode, chat_level="beginner")
+            self.check(f"chat-{mode}",
+                       lambda records=records: Chat(Sessions(records, chat_models()), ear, SayVoice(mute=True)).run(),
+                       Keys(keys, lines=["I goes to school."]))
+
+    def test_chat_with_target_phrases(self):
+        records, _ = self.records()
+        records.settings.save(chat_level="intermediate")
+        records.progress.set_step("s:i agree with you.", "done")
+        records.progress.set_step("s:could you say that again?", "done")
+        said = iter(["Yes, I agree with you.", "I agree with you."])
+        ear = types.SimpleNamespace(listen=lambda: next(said), asr_ms=5, released_at=0.0)
+        self.check("chat-targets", lambda: Chat(Sessions(records, chat_models()), ear, SayVoice(mute=True)).run(),
+                   Keys(["enter", "enter", "q"]))
+
+    def test_review_card(self):
+        entry = {"en": "agree", "ipa": "/əˈɡriː/", "pos": ["verb"], "zh": "同意",
+                 "senses": [{"pos": "v.", "zh": ["同意", "赞成"]}],
+                 "sentences": [{"en": "I agree with you.", "zh": "我同意你的看法。", "gap": "agree"}],
+                 "note": "agree 不加 be"}
+        self.check("review", lambda: ui.draw(screens.review_card(entry, 12)), Keys([]))
+
+    def test_model_failures(self):
+        """Explanations, translations and judging fail; every screen carries on."""
+        models = chat_models()
+        working = models.ask
+
+        def ask(system, user, schema, max_tokens=200):
+            if {"reason_zh", "zh", "verdict"} & set(schema["required"]):
+                raise ModelError("down")
+            return working(system, user, schema, max_tokens)
+        models.ask = ask
+        said = iter(["I goes home.", "I agree you."])
+        ear = types.SimpleNamespace(listen=lambda: next(said), asr_ms=5, released_at=0.0)
+        records, _ = self.records()
+        records.settings.save(correct="end")
+        self.check("failures-chat", lambda: Chat(Sessions(records, models), ear, SayVoice(mute=True)).run(),
+                   Keys(["enter", "t", "q", "enter"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

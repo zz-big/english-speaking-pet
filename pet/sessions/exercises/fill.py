@@ -1,0 +1,51 @@
+"""Type the missing part of a sentence, or a word, letter by letter."""
+import random
+
+from ...core.rules import DONE
+from .base import EXERCISES, Exercise, Typing, gap_of, register
+
+
+def first_letters(gap):
+    """Positions of each word's first letter."""
+    return {i for i, c in enumerate(gap) if c.isalnum() and (i == 0 or not gap[i - 1].isalnum())}
+
+
+class Filling(Typing):
+    def __init__(self, text, prompt, gap, given_first):
+        self.text, self.prompt, self.gap = text, prompt, gap
+        self.before, self.after = text.split(gap, 1)
+        # Straight after learning it is spelling practice, with each word's first letter given.
+        # In later reviews nothing is given, since that is what tests memory.
+        self.given = first_letters(gap) if given_first else set()
+        self.spots = [i for i, c in enumerate(gap) if c.isalnum() and i not in self.given]
+        if not self.spots:  # a one-letter gap: ask for it after all
+            self.spots, self.given = [i for i, c in enumerate(gap) if c.isalnum()], set()
+        super().__init__(self.spots, lambda k, i: k == gap[self.spots[i]].lower())
+
+
+@register
+class Fill(Exercise):
+    name = "fill"
+    reviews = True
+    rank = 1
+    skill = "recall_en"
+
+    @staticmethod
+    def rebuild_first(item):
+        """A weak sentence is put in order before it is written."""
+        return item.kind == "sentence" and item.weak and "order" in EXERCISES
+
+    def task(self, item):
+        text, prompt, gap = item.use_en, item.use_zh, gap_of(item)
+        if item.kind == "word" and item.weak:
+            text, prompt, gap = another_sentence(self.records, item) or (text, prompt, gap)
+        return Filling(text, prompt, gap, given_first=item.step != DONE)
+
+
+def another_sentence(records, item):
+    """A weak word is practised in a sentence other than the usual one."""
+    others = [c for c in records.library.sentences(item.id) if c.en != item.use_en and c.zh and c.gap in c.en]
+    if others:
+        c = random.choice(others)
+        return c.en, c.zh, c.gap
+    return None

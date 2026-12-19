@@ -1,0 +1,128 @@
+[
+ {
+  "id": "primary",
+  "shelf": "国内考试",
+  "title": "小学",
+  "note": "小学课标及教材同步词汇、数字和月份"
+ },
+ {
+  "id": "zk",
+  "shelf": "国内考试",
+  "title": "中考",
+  "note": "义务教育课标及中考备考扩展词，剔除简单词"
+ },
+ {
+  "id": "gk",
+  "shelf": "国内考试",
+  "title": "高考",
+  "note": "高中课标累计词汇及高考备考扩展词"
+ },
+ {
+  "id": "cet4",
+  "shelf": "国内考试",
+  "title": "四级",
+  "note": "四级考试大纲主词、派生词及备考扩展词"
+ },
+ {
+  "id": "cet6",
+  "shelf": "国内考试",
+  "title": "六级",
+  "note": "六级累计大纲主词、派生词及备考扩展词"
+ },
+ {
+  "id": "ky",
+  "shelf": "国内考试",
+  "title": "考研",
+  "note": "考研备考完整词表对照及学术阅读词汇"
+ },
+ {
+  "id": "ielts",
+  "shelf": "出国考试",
+  "title": "雅思",
+  "note": "雅思官方样题、完整备考词表对照及学术词"
+ },
+ {
+  "id": "toefl",
+  "shelf": "出国考试",
+  "title": "托福",
+  "note": "托福 2026 官方样题、完整备考词表对照及学术词"
+ },
+ {
+  "id": "gre",
+  "shelf": "出国考试",
+  "title": "GRE",
+  "note": "GRE 官方言语推理样题及完整备考词表对照"
+ },
+ {
+  "id": "daily",
+  "shelf": "日常与专项",
+  "title": "日常核心词",
+  "note": "NGSL 通用核心词及高频词汇扩展"
+ },
+ {
+  "id": "spoken",
+  "shelf": "日常与专项",
+  "title": "口语高频",
+  "note": "NGSL-Spoken 与高频口语词汇"
+ },
+ {
+  "id": "all",
+  "shelf": "日常与专项",
+  "title": "全部词汇",
+  "note": "词典内全部可学习的词汇"
+ },
+ {
+  "id": "tsl",
+  "shelf": "日常与专项",
+  "title": "托业",
+  "note": "TOEIC Service List、官方样题与托业备考词汇"
+ },
+ {
+  "id": "bsl",
+  "shelf": "日常与专项",
+  "title": "商务",
+  "note": "Business Service List 与 BEC 商务词汇"
+ },
+ {
+  "id": "nawl",
+  "shelf": "日常与专项",
+  "title": "学术",
+  "note": "New Academic Word List 学术英语词汇"
+ },
+ {
+  "id": "a1",
+  "shelf": "通用分级",
+  "title": "A1",
+  "note": "CEFR-J 分级词表"
+ },
+ {
+  "id": "a2",
+  "shelf": "通用分级",
+  "title": "A2",
+  "note": "CEFR-J 分级词表"
+ },
+ {
+  "id": "b1",
+  "shelf": "通用分级",
+  "title": "B1",
+  "note": "CEFR-J 分级词表"
+ },
+ {
+  "id": "b2",
+  "shelf": "通用分级",
+  "title": "B2",
+  "note": "CEFR-J 分级词表"
+ },
+ {
+  "id": "c1",
+  "shelf": "通用分级",
+  "title": "C1",
+  "note": "Octanove 高级分级词表"
+ },
+ {
+  "id": "c2",
+  "shelf": "通用分级",
+  "title": "C2",
+  "note": "Octanove 高级分级词表"
+ }
+]

@@ -1,0 +1,12 @@
+# Local only: databases and models
+data/
+models/
+config.toml
+
+# Runtime and tooling
+logs/
+.venv/
+__pycache__/
+.idea/
+.DS_Store
+.ruff_cache/

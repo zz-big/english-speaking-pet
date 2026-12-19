@@ -1,0 +1,33 @@
+[project]
+name = "english-speaking-pet"
+version = "0.1.0"
+description = "Offline English speaking partner for Chinese adult learners"
+requires-python = ">=3.12,<3.13"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = [
+    "fsrs>=6.3.4,<7",
+    "numpy>=2.5.5,<3",
+]
+
+[dependency-groups]
+# uv run --group dev ruff check .
+dev = ["ruff>=0.17.8"]
+# scripts/download_models.py
+tools = ["huggingface-hub>=2.8.0,<3"]
+
+[tool.uv]
+package = false
+default-groups = []
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+# pycodestyle, pyflakes and bugbear: style slips, unused or undefined names, likely bugs
+select = ["E", "W", "F", "B"]
+
+[tool.ruff.lint.per-file-ignores]
+# Model prompts: rewrapping their lines would change what the models are told.
+"pet/{services/correct,services/judge,sessions/chat}.py" = ["E501"]

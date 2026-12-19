@@ -1,0 +1,277 @@
+"""Every word the learner reads, in one place. Code never writes Chinese itself.
+
+Templates use named fields: T.Done.learned.format(n=3). tests/test_layout.py checks that each
+template is only ever filled with the fields it names.
+"""
+
+
+class Common:
+    back = "返回"
+    to_menu = "回到菜单"
+    next = "下一条"
+    go_on = "继续"
+    quit = "退出"
+    no_model = "模型没有响应，再试一次。"
+    loading = "正在加载模型……"
+    goodbye = "再见。"
+    you_said = "你说：{text}"
+    key_names = {"enter": "回车", "space": "空格", "back": "退格", "tab": "Tab", "esc": "Esc"}
+
+
+class Input:
+    switch_ime = "请切换到英文输入法再按键"
+    listening = "正在听，说完按回车"
+    not_heard = "没听清，再说一次？"
+    noisy = "（周围有点吵，可能听错。靠近麦克风或戴耳机会好一些）"
+    no_microphone = "录音没有启动。请检查：系统设置 → 隐私与安全性 → 麦克风。"
+
+
+class Menu:
+    title = "小精灵"
+    welcome = "欢迎"
+    first_run = "先选一本词书，以后可以在设置里换。"
+    study = "学习"
+    test = "巩固"
+    translate = "翻译"
+    deck_line = "{deck} · 已学 {learned}/{total} · {left}"
+    days_left = "约 {days} 天学完"
+    deck_finished = "已学完"
+    chat = "聊天"
+    add = "添加短语"
+    settings = "设置"
+    stats = "统计"
+    silent = "本次不出声"
+    on, off = "开", "关"
+    quit = "退出"
+    pick = "按一个键："
+    new = "新词 {n}"
+    review = "复习 {n}"
+    tests = "待巩固 {n}"
+    all_done = "今天的已学完，可以继续学"
+    common_keys = "练习时：空格或回车 下一步 · Tab 再听一遍 · Esc 返回"
+    joiner = "，"
+
+
+class Settings:
+    title = "设置"
+    deck = "词书"
+    deck_ask = "输入编号后回车（直接回车不换）："
+    deck_ask_first = "输入编号后回车："
+    deck_current = "← 当前"
+    per_day = "每日新词"
+    per_day_value = "{n} 个"
+    per_day_note = "（学完可以继续学）"
+    speed = "语速"
+    correct = "聊天纠错"
+    change = "修改"
+    per_day_pick = "每日新词"
+    per_day_option = "{n} 个"
+    per_day_own = "自定义"
+    per_day_ask = "每天几个新词（1-{most}，回车取消）："
+    speeds = {"slow": "慢", "normal": "正常", "fast": "快", "auto": "随聊天难度"}
+    chat_level = "聊天难度"
+    chat_levels = {"beginner": "简单", "intermediate": "适中", "advanced": "自然"}
+    timings = {"end": "聊完再说", "now": "当场说", "off": "不纠错"}
+    llm = "对话模型"
+    asr = "语音识别"
+    builtin_llm = "内置 Qwen3.5 4B"
+    builtin_asr = "内置 Qwen3-ASR 1.7B"
+    voice = "出声练习"
+    voice_ask = "平时练习时方便出声吗"
+    voices = {False: "方便，练习时开口说", True: "不方便，默认不出声"}  # by silent, when asked
+    voice_states = {False: "开", True: "关"}  # by silent, in the settings list
+
+
+class Add:
+    title = "添加短语"
+    en = "英文（回车取消）："
+    zh = "中文："
+    gap = "最想记住哪几个词（照抄英文里的，回车自动选）："
+    added = "已加入，下次会先学它。"
+    exists = "这句已经加过了。"
+
+
+class Drill:
+    one = "单独练习"
+    try_again = "一会儿再来一次"
+    meaning = "{en} = {zh}"
+    mix_up = "别和 {en}（{zh}）混了"
+    test = "巩固"
+    nothing_to_test = "现在没有要巩固的。先学几个吧。"
+    tested = "这一轮巩固完了。"
+
+
+class Translate:
+    title = "翻译"
+    direction = "方向"
+    directions = {"en": "中译英", "zh": "英译中"}
+    speak_en = "说英文"
+    speak_zh = "说中文"
+    type = "打字"
+    typing = "你的翻译（回车提交）："
+    right = "对了"
+    meaning_right = "意思对"
+    better = "更好：{text}"
+    wrong = "意思不对"
+    reference = "参考：{text}"
+    unjudged = "模型没有响应。如果你翻得对，按 o。"
+    nothing = "还没有可以翻译的句子。先学几个吧。"
+    result = "翻译了 {done} 句，意思对 {right} 句。"
+
+
+class Done:
+    title = "学完了"
+    learned = "今天学了 {n} 个新的。"
+    deck_done = "这本词书的新词都学过了。可以在设置里换一本词书，或在菜单里自己添加。"
+    more = "再学 {n} 个"
+
+
+class Exercises:
+    study = "学习"
+    study_review = "复习"
+    show_meaning = "看释义"
+    knew = "认识"
+    unsure = "模糊"
+    forgot = "忘了"
+    choose = "选意思"
+    pick = "选"
+    order = "拼句子"
+    order_how = "按顺序选词"
+    first_letter = "首字母"
+    hint = "提示"
+    fill = "填空"
+    fill_review = "复习：写出英文"
+    letters = "字母"
+    type_it = "直接打"
+    type_it_given = "直接打（首字母已给出）"
+    hint_one = "提示一个"
+    say = "复习：说出来"
+    say_learn = "说出来"
+    speak = "说英文"
+    show_answer = "看答案"
+    unjudged = "模型没有响应，再试一次。如果你说对了，按 o。"
+    right = "对了"
+    also_right = "也可以。参考说法：{answer}"
+    not_heard = "没听到：{words}"
+    misheard = "它听错了"
+    mine_ok = "我这样说也行"
+    word_joiner = ", "
+
+
+class Chat:
+    title = "聊天"
+    talk = "说话，也能打断它"
+    type = "打字"
+    hint = "给我提示"
+    translate = "看中文"
+    again = "再听一遍"
+    undo = "它听错了，重说"
+    end = "结束看总结"
+    prompt = "[回车说话  t 看中文  ? 帮助]"
+    typing = "打字：  "
+    you = "你：    {text}"
+    pet = "小精灵："
+    stop = "要结束聊天吗？"
+    stop_yes = "结束"
+    stop_no = "继续聊"
+    could_say = "可以说：{zh}"
+    opening = "开头：  {words} ..."
+    better = "更好的说法：{text}"
+    nothing_to_undo = "还没有可以撤回的话。"
+    undone = "已撤回“{text}”，再说一次吧。它问的是："
+    targets = "这次试着用上："
+    target = "· {en}"
+    target_used = "✓ 用上了：{en}"
+
+
+class Summary:
+    title = "总结"
+    count = "你说了 {n} 次。"
+    no_errors = "没发现明确的语法错误。（识别有时会悄悄改对，所以不代表完全没有）"
+    heard = "我听到：{text}"
+    better = "建议：  {text}"
+    reason = "原因：  {text}"
+    zh = "中文：  {text}"
+    no_reason = "（解释没有生成）"
+    add = "加入复习"
+    misheard = "它听错了"
+    fine = "不用改"
+    added = "已加入复习。"
+    exists = "这句已经在复习里了。"
+    more = "另外还有 {n} 处，今天先记住这几条。"
+    targets = "目标短语用上了 {used}/{total} 个。"
+
+
+class Stats:
+    title = "学习统计"
+    today = "今天"
+    plan = "复习 {due}   新学 {new}   约 {minutes} 分钟"
+    all_done = "今天的都做完了"
+    streak = "连续 {n} 天"
+    deck = "词书"
+    deck_progress = "{deck}  已学 {learned} / {total}"
+    days_left = "按每天 {per_day} 个，约 {days} 天学完"
+    deck_finished = "这本词书学完了"
+    memory = "记忆"
+    strong = "牢固 {n}"
+    learning = "在学 {n}"
+    fading = "快忘 {n}"
+    weak = "难点 {n}"
+    week = "最近 7 天"
+    rate = "记住率 {rate:.0%}（目标 {target:.0%}）"
+    counts = "隔天复习 {graded} 次，记住 {recalled} 次"
+    spent = "共 {minutes} 分钟"
+    too_few = "（满 {n} 次再算记住率）"
+    forgotten = "最容易忘"
+    misses = "忘 {n} 次"
+    mixed = "常和 {en} 混"
+    legend = "牢固：21 天后仍有九成把握。快忘：该复习了。难点：忘过 {n} 次以上。"
+    details = "看详情和遗忘曲线"
+
+
+class Detail:
+    title = "详情"
+    skills = {"recall_zh": "英→中 认出意思", "recall_en": "中→英 写出英文", "say": "说出来"}
+    confused = "容易和 {en}（{zh}）混，{n} 次"
+    skill = "{name}   忘过 {lapses} 次   下次 {due:%m-%d %H:%M}"
+    chance = "{days}天 {chance:.0%}"
+    legend = "曲线：如果从现在起不复习，几天后还记得的把握。✓ 对  ~ 勉强  ✗ 忘了"
+    practise = "现在练一下"
+
+
+class Tech:
+    title = "技术数据"
+    voice = "语音：聊天 {chat} 次，巩固里说 {drill} 次，你标记听错 {wrong} 次"
+    latency = "说完到开口：中位数 {median:.1f} 秒，最慢 {slowest:.1f} 秒（未计系统语音启动的约 0.5 秒）"
+    votes = "纠错：有用 {useful}，听错 {misheard}，不用改 {unneeded}"
+    exercise = "{name}：{n} 次，平均 {seconds:.1f} 秒"
+    clean = "，一次做对 {rate:.0%}"
+    names = {"flash": "看", "choose": "选", "order": "拼", "fill": "填", "say": "说", "translate": "翻译",
+             "chat": "聊天里用上"}
+
+
+class Review:
+    """The word-library review tool, scripts/content/review.py."""
+    title = "审核"
+    joiner = "；"  # between the Chinese words of one meaning
+    note = "提示：{text}"
+    accept = "通过"
+    edit = "编辑"
+    write_note = "写提示"
+    reject = "不要这个词"
+    skip = "跳过"
+    left = "还有 {n} 条待审"
+    not_saved = "没有保存：{error}"
+    ask_note = "提示（回车留空）："
+    done = "已审 {reviewed} / {total}"
+
+
+class Errors:
+    no_library = "缺少词库 data/content.db，请先运行：./setup"
+    no_models = "缺少模型文件：\n{files}\n内置模型请运行 ./setup 下载；自己配置的模型请检查 config.toml。"
+    bad_config = "config.toml 有问题：{problem}\n写法见 config.example.toml。"
+    leaves_computer = "注意：{what}会发送到 {host}，不在本机处理。"
+    sent_voice = "你的语音"
+    sent_text = "对话和答案的文字"
+    mute = "不朗读，只显示文字"
+    tech = "只显示技术数据：识别和延迟、纠错投票、各题用时"
