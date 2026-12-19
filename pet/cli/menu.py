@@ -1,5 +1,5 @@
 """The main menu and settings in the terminal; the sessions (pet/sessions/settings.py, today.py) do the rest."""
-from . import screens, stats, ui
+from . import articles, screens, stats, ui
 from .chat import Chat
 from .drill import Drill
 from ..core.ports import ModelError
@@ -111,7 +111,7 @@ def add_phrase(sessions: Sessions):
 
 
 # The main menu, in order: each item is numbered by its place and done by the Sitting method of its name.
-MENU = ("study", "test", "translate", "chat", "add", "settings", "stats")
+MENU = ("study", "test", "translate", "chat", "articles", "settings", "stats")
 
 
 class Sitting:
@@ -143,9 +143,9 @@ class Sitting:
         Chat(self.sessions, self.ear, self.speaker).run()
         return True
 
-    def add(self):
-        add_phrase(self.sessions)
-        return True
+    def articles(self):
+        articles.run(self.sessions, self.speaker)
+        return False
 
     def settings(self):
         settings(self.sessions.setting(), self.speaker)

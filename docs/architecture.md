@@ -48,12 +48,12 @@
 
 | 模块 | 职责 |
 |---|---|
-| `model.py` | 各层之间传递的不可变值：`Item`、`Memory`、`Settings`、`Deck`、`Phrase`、统计行等；文章用的 `Article`、`Paragraph` 尚未实现。`sqlite3.Row` 和松散的 dict 不会传出适配器 |
-| `ports.py` | 接口：`Recognizer`、`ChatModel`、`StructuredModel`（合起来是 `Models`）、`Voice`、`Microphone`、`Scheduler`，以及学习者数据 `Records`，分五部分：`library`、`progress`、`settings`、`talk`、`stats`；第六部分 `articles` 尚未实现 |
+| `model.py` | 各层之间传递的不可变值：`Item`、`Memory`、`Settings`、`Deck`、`Phrase`、统计行、文章的 `Article`、`Paragraph` 等。`sqlite3.Row` 和松散的 dict 不会传出适配器 |
+| `ports.py` | 接口：`Recognizer`、`ChatModel`、`StructuredModel`（合起来是 `Models`）、`Voice`、`Microphone`、`Scheduler`，以及学习者数据 `Records`，分六部分：`library`、`progress`、`settings`、`talk`、`stats`、`articles` |
 | `rules.py` | 学习规则：练习步骤（`PATHS`）、能力、评分、学习日、`CHAT_LEVELS` |
 | `memory.py` | 基于 `Scheduler` 的评分规则：每项能力每个学习日只评一次，复习顺序 |
 | `agenda.py` | 今天要做什么：到期的复习和按设置来的新内容 |
-| `text.py` | 文本规范化和匹配，用于比对口头回答；文章的分段和语言判断尚未实现 |
+| `text.py` | 文本规范化和匹配，用于比对口头回答；粘贴文本的分段、标题和语言判断（`split_article`） |
 
 ### 适配器（`pet/adapters/`）
 
@@ -74,7 +74,7 @@
 | `judge.py` | 把回答和参考答案比对判分（说出来、翻译）；提示词和输出格式 |
 | `correct.py` | 聊天的语法检查和解释；提示词和输出格式 |
 | `ear.py` | 一次录音到文字：`begin()` 开始录、`end()` 停止并识别，返回文字或出了什么问题（没有模型、没有麦克风、没听到、环境太吵） |
-| `render.py` | 文章逐段翻译：提示词（附上前一段原文和译文保持术语一致）、流式写回、失败的段落留空待重试（尚未实现） |
+| `render.py` | 文章一段的翻译：提示词，前一段原文和译文作为前一轮对话附上以保持术语一致，流式返回 |
 
 ### 会话（`pet/sessions/`）
 
@@ -94,7 +94,7 @@
 | `phrases.py` | 添加自己的短语 |
 | `factory.py` | `Sessions`：用同一份学习记录和模型创建各个会话，是界面拿到的唯一东西 |
 | `views.py` | 各页面的数据结构：`MenuView`、`SettingsView`、`StatsView`、`SkillView` |
-| `articles.py` | 文章列表、粘贴、阅读、重译（尚未实现） |
+| `articles.py` | `Reading`：文章列表 `all()`、粘贴 `paste()`、打开 `open()`、`translate()` 逐段翻译还没有译文的段落（以 `Rendered` 事件给出片段、译好、失败；每段译好就写回，失败即停，下次从这里接着翻）、`retranslate()`、`next_view()`、`rename()`、`delete()` |
 
 耗时的结果以生成器交给界面：聊天的一轮是事件流，回复逐句 `yield`，界面边收边显示、边朗读；模型失败也是一个事件，会话自己把这一轮撤出对话。中文翻译和语法检查在会话的后台线程里做，界面在需要时取。界面只把按键翻译成动作（比如 `k` → `rules.MISHEARD`），一轮要调用什么、出错后怎么收拾都由会话决定。
 
@@ -103,7 +103,7 @@
 | 模块 | 职责 |
 |---|---|
 | `pet/texts.py` | 两个界面共用的所有文案，用具名 `{字段}` 填充；代码里唯一出现中文的地方 |
-| `pet/cli/` | `ui.py`（唯一的终端输入输出）、`view.py` 和 `screens.py`（排版）、`menu.py`（主菜单和设置）、`exercises.py`（每种练习的显示，按名字登记在 `VIEWS`，轮次标题在 `TITLES`）、`drill.py`、`translate.py`、`chat.py`、`stats.py`（各功能的驱动：读按键 → 调会话 → 画出来）、`ear.py`（按键结束录音、显示录音问题）、`practice.py` 和 `answer.py`（练习界面共用的按键和朗读） |
+| `pet/cli/` | `ui.py`（唯一的终端输入输出）、`view.py` 和 `screens.py`（排版）、`menu.py`（主菜单和设置）、`exercises.py`（每种练习的显示，按名字登记在 `VIEWS`，轮次标题在 `TITLES`）、`drill.py`、`translate.py`、`chat.py`、`articles.py`、`stats.py`（各功能的驱动：读按键 → 调会话 → 画出来）、`ear.py`（按键结束录音、显示录音问题）、`practice.py` 和 `answer.py`（练习界面共用的按键和朗读） |
 | `pet/mac/window.py` | 用 pywebview 打开窗口（macOS 自带的 WKWebView，不打包浏览器），快捷键和菜单栏（尚未实现） |
 | `pet/mac/bridge.py` | 网页和会话之间的桥：把会话的方法暴露给 JavaScript，把逐句回复等推回网页；所有会话调用在同一个工作线程里排队执行（尚未实现） |
 | `pet/mac/web/` | `index.html`、`app.css`、`app.js`：左侧导航 + 各页面，按 [product.md](product.md) 第 4 节的布局；文案从桥拿，不写在网页里（尚未实现） |
@@ -157,7 +157,7 @@ article(id, title, lang, created_at, read_at, view)   -- lang: zh | en, the lang
 paragraph(article_id, n, source, target, model)       -- target NULL: not translated yet; model: who translated it
 ```
 
-`article`、`paragraph` 两张表尚未实现。文章的原文永远保留，重译只覆盖 `target`。软件只在聊天纠错时新建 `my_entry`（`origin = 'chat'`）；已有的 `origin = 'mine'` 条目照常学习和复习。
+文章的原文永远保留，重译只覆盖 `target`。软件只在聊天纠错时新建 `my_entry`（`origin = 'chat'`）；已有的 `origin = 'mine'` 条目照常学习和复习。
 
 `Progress.log` 在一个事务里同时更新 `skill` 和追加 `review`，所以随时可以从作答记录重建记忆状态。
 

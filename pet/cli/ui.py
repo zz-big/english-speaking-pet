@@ -136,6 +136,31 @@ def line(prompt="", margin=True):
     return printable(text).strip()
 
 
+def text(prompt=""):
+    """Read pasted text of any length and any number of lines, ended by Ctrl+D; None when Esc comes first.
+    Keys are read raw: a terminal's line editing would cut long lines short."""
+    show(prompt)
+    if not TTY:
+        return sys.stdin.read()
+    _pending.clear()
+    _key_mode()
+    fd, data = sys.stdin.fileno(), bytearray()
+    while chunk := os.read(fd, 65536):
+        if not data and chunk == b"\x1b":
+            return None
+        if b"\x04" in chunk:
+            data += chunk[:chunk.index(b"\x04")]
+            break
+        data += chunk
+    return data.decode(errors="ignore")
+
+
+def size():
+    """(columns, rows) of the terminal."""
+    columns, rows = shutil.get_terminal_size()
+    return columns, rows
+
+
 def bar(title, done=0, total=0):
     dots = f"  {blue('━' * done)}{dim('━' * (total - done) + f'  {done}/{total}')}" if total else ""
     return f"\n{bold(title)}{dots}\n"

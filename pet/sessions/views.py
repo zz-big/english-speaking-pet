@@ -13,6 +13,7 @@ class MenuView:
     learned: int = 0  # the deck's progress, as agenda.deck_progress gives it
     total: int = 0
     days: int | None = None
+    article: str = ""  # the title of the article read last
 
 
 @dataclass(frozen=True)

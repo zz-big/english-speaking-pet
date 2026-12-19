@@ -3,16 +3,17 @@
 Capabilities build on each other: a ChatModel streams text, a StructuredModel also answers in JSON,
 and Models adds speech recognition and loading on first use. Code that needs less asks for less.
 
-What is learned and how it went is kept in five parts, handed round together as Records: the Library
-(items to learn), Progress (steps and memory), the learner's Settings, the TalkLog (speech and corrections)
-and Statistics. The Scheduler is the memory model (FSRS) that Progress and the statistics consult.
+What is learned and how it went is kept in six parts, handed round together as Records: the Library
+(items to learn), Progress (steps and memory), the learner's Settings, the TalkLog (speech and corrections),
+Statistics, and the learner's Articles. The Scheduler is the memory model (FSRS) that Progress and the
+statistics consult.
 """
 import datetime as dt
 from dataclasses import dataclass
 from typing import Iterator, Protocol, runtime_checkable
 
-from .model import (CardState, Confusion, Deck, DeckProgress, Example, ExerciseStat, Forgotten, Graded, Item,
-                    Memory, Phrase, Sense, Sentence, Settings, Tech)
+from .model import (Article, CardState, Confusion, Deck, DeckProgress, Example, ExerciseStat, Forgotten, Graded,
+                    Item, Memory, Paragraph, Phrase, Sense, Sentence, Settings, Tech)
 
 
 class ModelError(RuntimeError):
@@ -201,6 +202,33 @@ class Statistics(Protocol):
     def tech(self) -> Tech: ...
 
 
+class Articles(Protocol):
+    """The learner's articles. The text as pasted is never changed; only translations are replaced."""
+
+    def all(self) -> list[Article]:
+        """Most recently read (or added) first."""
+
+    def get(self, article_id: int) -> Article | None: ...
+
+    def add(self, title: str, lang: str, paragraphs: list[str]) -> int:
+        """Keep a new article; return its id."""
+
+    def paragraphs(self, article_id: int) -> list[Paragraph]: ...
+
+    def translated(self, article_id: int, n: int, target: str, model: str) -> None: ...
+
+    def untranslate(self, article_id: int) -> None:
+        """Drop every translation, to translate the article again."""
+
+    def opened(self, article_id: int) -> None: ...
+
+    def rename(self, article_id: int, title: str) -> None: ...
+
+    def set_view(self, article_id: int, view: str) -> None: ...
+
+    def delete(self, article_id: int) -> None: ...
+
+
 @dataclass(frozen=True)
 class Records:
     """The learner's records, in their parts; built once in app.py."""
@@ -209,4 +237,5 @@ class Records:
     settings: SettingsStore
     talk: TalkLog
     stats: Statistics
+    articles: Articles
     scheduler: Scheduler

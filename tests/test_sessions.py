@@ -7,8 +7,10 @@ from pathlib import Path
 from pet.adapters.store import Database
 from pet.core.ports import ModelError
 from pet.core.rules import FINE, MISHEARD
+from pet.core.text import language, split_article
 from pet.sessions.exercises import EXERCISES, base
 from pet.sessions.exercises.say import Said
+from pet.sessions.articles import Reading
 from pet.sessions.factory import Sessions
 from pet.sessions.rounds import Round
 from test_core import Book
@@ -136,6 +138,69 @@ class Objections(SessionCase):
         r.heard("I like it", 5)
         self.assertIs(r.settle(Said("none"), MISHEARD), base.MISSED)  # nothing said: nothing to dispute
         self.assertEqual(self.q("SELECT misheard FROM turn ORDER BY id"), [(0,), (0,), (1,)])
+
+
+class Articles(SessionCase):
+    def reading(self, fail_on="", log=None):
+        def chat(messages, max_tokens=90):
+            source = messages[-1]["content"]
+            if log is not None:
+                log.append([m["content"] for m in messages[1:]])
+            if fail_on and fail_on in source:
+                raise ModelError("down")
+            return iter(["<", source, ">"])
+        return Reading(self.records, types.SimpleNamespace(chat=chat), "builtin")
+
+    def test_pasted_text_splits_into_a_title_and_paragraphs(self):
+        self.assertEqual(split_article("Title\n\nOne line\nand its rest.\r\n\r\n\n Two. "),
+                         ("Title", "en", ["One line and its rest.", "Two."]))
+        self.assertEqual(split_article("第一段\n接着。\n\n第二段 with IELTS"),
+                         ("第一段接着。", "zh", ["第一段接着。", "第二段 with IELTS"]))
+        self.assertEqual(split_article("Just one paragraph."), ("Just one paragraph.", "en", ["Just one paragraph."]))
+        self.assertIsNone(split_article(" \n\n "))
+        self.assertEqual((language("我们 need IELTS 口语"), language("an English text with 一个 word")), ("zh", "en"))
+
+    def test_each_paragraph_is_translated_with_the_one_before(self):
+        sent = []
+        r = self.reading(log=sent)
+        article_id = r.paste("T\n\nOne.\n\nTwo.")
+        self.assertEqual([(e.kind, e.n, e.text) for e in r.translate(article_id) if e.kind != "piece"],
+                         [("done", 0, "<One.>"), ("done", 1, "<Two.>")])
+        self.assertEqual(sent, [["One."], ["One.", "<One.>", "Two."]])
+        article, paragraphs = r.open(article_id)
+        self.assertTrue(article.done and article.read_at)
+        self.assertEqual([(p.source, p.target, p.model) for p in paragraphs],
+                         [("One.", "<One.>", "builtin"), ("Two.", "<Two.>", "builtin")])
+
+    def test_a_stopped_translation_carries_on(self):
+        article_id = self.reading(fail_on="Two").paste("T\n\nOne.\n\nTwo.\n\nThree.")
+        steps = [(e.kind, e.n) for e in self.reading(fail_on="Two").translate(article_id) if e.kind != "piece"]
+        self.assertEqual(steps, [("done", 0), ("failed", 1)])
+        self.assertEqual(self.records.articles.get(article_id).translated, 1)
+        steps = [(e.kind, e.n) for e in self.reading().translate(article_id) if e.kind != "piece"]
+        self.assertEqual(steps, [("done", 1), ("done", 2)])
+
+    def test_translating_again_keeps_the_text_as_pasted(self):
+        r = self.reading()
+        article_id = r.paste("T\n\nOne.")
+        list(r.translate(article_id))
+        steps = r.retranslate(article_id)
+        self.assertEqual(self.records.articles.get(article_id).translated, 0)
+        list(steps)
+        self.assertEqual([(p.source, p.target) for p in self.records.articles.paragraphs(article_id)],
+                         [("One.", "<One.>")])
+
+    def test_view_title_and_delete(self):
+        r = self.reading()
+        article_id = r.paste("T\n\nOne.")
+        article = self.records.articles.get(article_id)
+        self.assertEqual(r.next_view(article), "en")
+        self.assertEqual(r.next_view(self.records.articles.get(article_id)), "zh")
+        r.rename(article_id, "  ")  # nothing typed: no change
+        r.rename(article_id, "New")
+        self.assertEqual([(a.title, a.view) for a in r.all()], [("New", "zh")])
+        r.delete(article_id)
+        self.assertEqual((r.all(), self.q("SELECT COUNT(*) FROM paragraph")), ([], [(0,)]))
 
 
 if __name__ == "__main__":

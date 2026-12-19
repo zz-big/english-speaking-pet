@@ -34,6 +34,37 @@ def contains(text, part):
     return bool(p) and any(t[i:i + len(p)] == p for i in range(len(t) - len(p) + 1))
 
 
+CHINESE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff]")
+LATIN = re.compile(r"[A-Za-z]")
+LETTERS_PER_CHARACTER = 3  # a Chinese character says about as much as this many English letters
+TITLE_MOST = 60  # characters of a title taken from the text
+
+
+def language(text):
+    """zh when the text is mostly Chinese, else en."""
+    chinese = len(CHINESE.findall(text))
+    return "zh" if chinese and chinese * LETTERS_PER_CHARACTER >= len(LATIN.findall(text)) else "en"
+
+
+def split_article(text):
+    """Pasted text as (title, lang, paragraphs), or None when there is no text.
+
+    Paragraphs are split at blank lines; the lines of one are joined (by a space in English). A first paragraph of
+    one short line, with more after it, is the title; otherwise the title is the start of the first paragraph."""
+    text = printable(text.replace("\r\n", "\n").replace("\r", "\n")).strip()
+    lang = language(text)
+    joiner = "" if lang == "zh" else " "
+    blocks = [[line.strip() for line in block.splitlines() if line.strip()] for block in re.split(r"\n\s*\n", text)]
+    blocks = [b for b in blocks if b]
+    if not blocks:
+        return None
+    paragraphs = [joiner.join(b) for b in blocks]
+    if len(blocks) > 1 and len(blocks[0]) == 1 and len(paragraphs[0]) <= TITLE_MOST:
+        return paragraphs[0], lang, paragraphs[1:]
+    title = paragraphs[0] if len(paragraphs[0]) <= TITLE_MOST else paragraphs[0][:TITLE_MOST].rstrip() + "…"
+    return title, lang, paragraphs
+
+
 # Control characters (C0 but newline and tab, DEL, C1). Without ESC and CSI no terminal sequence can start.
 CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 

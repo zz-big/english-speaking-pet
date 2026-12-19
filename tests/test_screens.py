@@ -73,8 +73,9 @@ class Keys:
     """
     LETTERS = "abcdefghijklmnopqrstuvwxyz0123456789'"
 
-    def __init__(self, keys, lines=(), limit=400):
+    def __init__(self, keys, lines=(), limit=400, texts=()):
         self.keys, self.lines, self.limit, self.n = list(keys), list(lines), limit, 0
+        self.texts = list(texts)
         self.answers, self.slipped, self.finished = [], set(), False
         real_options, real_type_out, real_finish = choose.options, exercises.type_out, drill.Drill.finish
         real_card, real_test = exercises.card, drill.Drill.test
@@ -144,6 +145,12 @@ class Keys:
         print(f"<{text}>")
         return text
 
+    def text(self, prompt=""):
+        ui.show(prompt)
+        text = self.texts.pop(0) if self.texts else None
+        print(f"<{text!r}>")
+        return text
+
 
 def chat_models():
     def ask(system, user, schema, max_tokens=200):
@@ -192,6 +199,7 @@ class Screens(unittest.TestCase):
     def check(self, name, run, keys):
         out = io.StringIO()
         with mock.patch.object(ui, "key", keys.key), mock.patch.object(ui, "line", keys.line), \
+                mock.patch.object(ui, "text", keys.text), mock.patch.object(ui, "size", lambda: (60, 18)), \
                 contextlib.ExitStack() as stack, contextlib.redirect_stdout(out):
             for patch in keys.patches:
                 stack.enter_context(patch)
@@ -205,7 +213,7 @@ class Screens(unittest.TestCase):
             path.write_text(text)
         self.assertEqual(text, path.read_text(), f"{path.name} changed; see the docstring to update it")
 
-    def test_first_run_settings_add_and_statistics(self):
+    def test_first_run_settings_and_statistics(self):
         records, _ = self.records()
         for entry in ("w:a1word0", "w:a1word1"):  # something to show in the statistics
             records.progress.set_step(entry, "done")
@@ -214,11 +222,11 @@ class Screens(unittest.TestCase):
         keys = Keys(["1",  # can speak while practising (after the first deck, typed)
                      # every setting
                      "6", "1", "2", "4", "3", "1", "4", "esc", "4", "1", "5", "2", "6", "2", "enter",
-                     "5", "enter",  # add a phrase
+                     "5", "esc",  # articles: none yet
                      "7", "1", "enter", "x", "enter",  # statistics, detail
                      "m", "m", "q"],
-                    # the first deck; the second, in settings; an own daily number; then a phrase
-                    lines=["1", "2", "abc", "25", "I like it.", "我喜欢它。", "like"])
+                    # the first deck; the second, in settings; an own daily number
+                    lines=["1", "2", "abc", "25"])
         ear = types.SimpleNamespace(listen=lambda: "I goes home.", asr_ms=5, released_at=0.0)
         self.check("menu", lambda: menu.run(Sessions(records, chat_models()), ear, SayVoice(mute=True)), keys)
         self.check("tech", lambda: stats.tech(Sessions(records)), Keys([]))  # ./talk --tech
@@ -339,6 +347,36 @@ api = "transcriptions"
         ear = types.SimpleNamespace(listen=lambda: next(said), asr_ms=5, released_at=0.0)
         self.check("chat-targets", lambda: Chat(Sessions(records, chat_models()), ear, SayVoice(mute=True)).run(),
                    Keys(["enter", "enter", "q"]))
+
+    def test_articles(self):
+        """Pasted, translated paragraph by paragraph until one fails, read in each view and page by page, picked up
+        again from the list, renamed and deleted; a Chinese one reads English first."""
+        def translate(messages, max_tokens=90):
+            source = messages[-1]["content"]
+            if "storm" in source:
+                raise ModelError("down")
+            return iter(["译文：", source[:24]]) if messages[0]["content"].find("into Simplified") > 0 \
+                else iter(["Translated: ", f"{len(source)} characters."])
+        records, _ = self.records()
+        records.settings.save(deck="daily")
+        models = types.SimpleNamespace(ensure=lambda: None, chat=translate)
+        english = ("Why We Sleep\n\n"
+                   "Researchers have found that people who sleep less than six hours a night perform worse\n"
+                   "on memory tests.\n\n"
+                   "The effects build up over weeks, and people rarely notice them.\n\n"
+                   "A storm of studies followed.\n\nThe last paragraph waits.")
+        chinese = "如何准备雅思口语\n\n先练最常见的话题。\n每天说十分钟。\n\n录下来，再听一遍。"
+        keys = Keys(["5", "p",  # paste the English one; it is translated up to the storm
+                     "v", "v", "v",  # English only, Chinese only, back to both
+                     "enter", "b",  # the next page and back
+                     "t",  # try the storm again: it fails again
+                     "esc", "1", "esc",  # from the list, still partly translated; opening it carries on
+                     "1", "e", "d", "esc", "d", "enter",  # rename; delete, first not, then yes
+                     "p", "enter",  # nothing pasted, the Esc way
+                     "p", "esc",  # the Chinese one: English first
+                     "esc", "q"],
+                    lines=["Sleep"], texts=[english, None, chinese])
+        self.check("articles", lambda: menu.run(Sessions(records, models), None, SayVoice(mute=True)), keys)
 
     def test_review_card(self):
         entry = {"en": "agree", "ipa": "/əˈɡriː/", "pos": ["verb"], "zh": "同意",

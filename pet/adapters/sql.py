@@ -35,6 +35,17 @@ CREATE TABLE IF NOT EXISTS turn (
 CREATE TABLE IF NOT EXISTS correction (
   id INTEGER PRIMARY KEY, at TEXT NOT NULL, heard TEXT NOT NULL, corrected TEXT NOT NULL,
   vote TEXT NOT NULL);                  -- useful | misheard | unneeded
+CREATE TABLE IF NOT EXISTS article (
+  id INTEGER PRIMARY KEY, title TEXT NOT NULL,
+  lang TEXT NOT NULL,                   -- zh | en: the language pasted
+  created_at TEXT NOT NULL, read_at TEXT,
+  view TEXT NOT NULL DEFAULT 'both');   -- both | en | zh
+CREATE TABLE IF NOT EXISTS paragraph (  -- the source as pasted is never changed; translating only sets target
+  article_id INTEGER NOT NULL, n INTEGER NOT NULL,
+  source TEXT NOT NULL,
+  target TEXT,                          -- NULL: not translated yet
+  model TEXT NOT NULL DEFAULT '',       -- the model that translated it
+  PRIMARY KEY (article_id, n)) WITHOUT ROWID;
 """
 
 # content.db: built from the dictionary by scripts/content/build.py, read only by the app.
@@ -258,3 +269,22 @@ SELECT first_sound_ms
  ORDER BY first_sound_ms
 """
 VOTES = "SELECT vote, COUNT(*) AS n FROM correction GROUP BY vote"
+
+# articles
+ARTICLE_FIELDS = """
+SELECT a.id, a.title, a.lang, a.created_at, a.read_at, a.view,
+       COUNT(p.n) AS paragraphs, COUNT(p.target) AS translated
+  FROM article a LEFT JOIN paragraph p ON p.article_id = a.id
+"""
+ARTICLES = ARTICLE_FIELDS + "GROUP BY a.id ORDER BY COALESCE(a.read_at, a.created_at) DESC, a.id DESC"
+ARTICLE = ARTICLE_FIELDS + "WHERE a.id = ? GROUP BY a.id"
+ADD_ARTICLE = "INSERT INTO article (title, lang, created_at) VALUES (?, ?, ?)"
+ADD_PARAGRAPH = "INSERT INTO paragraph (article_id, n, source) VALUES (?, ?, ?)"
+PARAGRAPHS = "SELECT n, source, target, model FROM paragraph WHERE article_id = ? ORDER BY n"
+SET_TARGET = "UPDATE paragraph SET target = ?, model = ? WHERE article_id = ? AND n = ?"
+CLEAR_TARGETS = "UPDATE paragraph SET target = NULL, model = '' WHERE article_id = ?"
+READ_ARTICLE = "UPDATE article SET read_at = ? WHERE id = ?"
+RENAME_ARTICLE = "UPDATE article SET title = ? WHERE id = ?"
+SET_VIEW = "UPDATE article SET view = ? WHERE id = ?"
+DELETE_PARAGRAPHS = "DELETE FROM paragraph WHERE article_id = ?"
+DELETE_ARTICLE = "DELETE FROM article WHERE id = ?"

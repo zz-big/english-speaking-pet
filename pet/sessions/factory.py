@@ -4,6 +4,7 @@ app.py builds it once; an interface asks it for a session when the learner opens
 records or models itself."""
 from ..core.ports import Records
 from . import phrases, stats, today
+from .articles import Reading
 from .chat import Chatting
 from .settings import Setting
 from .study import Studying
@@ -27,6 +28,10 @@ class Sessions:
 
     def chatting(self):
         return Chatting(self._models, self._records)
+
+    def reading(self):
+        translator = self._chosen.current("llm").id if self._chosen else ""
+        return Reading(self._records, self._models, translator)
 
     def setting(self):
         return Setting(self._records, self._chosen)

@@ -130,6 +130,39 @@ class Settings:
     asr_model: str = ""
 
 
+# Articles: the learner's own reading, kept apart from what is learned.
+
+ARTICLE_VIEWS = ("both", "en", "zh")  # how an article is read: side by side, English only, Chinese only
+
+
+@dataclass(frozen=True)
+class Article:
+    """A pasted article. `lang` is the language pasted (zh | en); the paragraphs are translated into the other."""
+    id: int
+    title: str
+    lang: str
+    created_at: str  # UTC ISO time
+    read_at: str | None = None
+    view: str = "both"  # one of ARTICLE_VIEWS, kept per article
+    paragraphs: int = 0
+    translated: int = 0
+
+    @property
+    def done(self):
+        """Every paragraph has its translation."""
+        return self.translated == self.paragraphs
+
+
+@dataclass(frozen=True)
+class Paragraph:
+    """One paragraph as pasted (`source`) and its machine translation (`target`); None until it is translated or
+    while its translation failed. `model`: the model that translated it."""
+    n: int
+    source: str
+    target: str | None = None
+    model: str = ""
+
+
 # What the statistics read.
 
 @dataclass(frozen=True)

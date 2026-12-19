@@ -8,8 +8,8 @@ import sqlite3
 from pathlib import Path
 
 from ..core import memory as rules_of_memory
-from ..core.model import (CardState, Confusion, Deck, DeckProgress, Example, ExerciseStat, Forgotten, Graded, Item,
-                          Memory, Phrase, Sense, Sentence, Settings, Tech)
+from ..core.model import (Article, CardState, Confusion, Deck, DeckProgress, Example, ExerciseStat, Forgotten,
+                          Graded, Item, Memory, Paragraph, Phrase, Sense, Sentence, Settings, Tech)
 from ..core.ports import Records
 from ..core.rules import DONE, NEW, STUDY, grade_of, now
 from ..core.text import printable
@@ -76,7 +76,8 @@ class Database:
     def records(self, scheduler=None):
         scheduler = scheduler or FsrsScheduler()
         return Records(library=SqlLibrary(self), progress=SqlProgress(self, scheduler), settings=SqlSettings(self),
-                       talk=SqlTalkLog(self), stats=SqlStatistics(self), scheduler=scheduler)
+                       talk=SqlTalkLog(self), stats=SqlStatistics(self), articles=SqlArticles(self),
+                       scheduler=scheduler)
 
 
 def open_records(path, content):
@@ -246,3 +247,45 @@ class SqlStatistics:
         return Tech(turns={(r["kind"], r["misheard"]): r["n"] for r in self.db.all(sql.TURNS)},
                     first_sound=tuple(r[0] for r in self.db.all(sql.FIRST_SOUND)),
                     votes={r["vote"]: r["n"] for r in self.db.all(sql.VOTES)})
+
+
+class SqlArticles:
+    def __init__(self, db: Database):
+        self.db = db
+
+    def all(self):
+        return [Article(**r) for r in map(_values, self.db.all(sql.ARTICLES))]
+
+    def get(self, article_id):
+        row = self.db.one(sql.ARTICLE, article_id)
+        return Article(**_values(row)) if row else None
+
+    def add(self, title, lang, paragraphs):
+        with self.db.transaction():
+            article_id = self.db.run(sql.ADD_ARTICLE, title, lang, now().isoformat()).lastrowid
+            for n, source in enumerate(paragraphs):
+                self.db.run(sql.ADD_PARAGRAPH, article_id, n, source)
+        return article_id
+
+    def paragraphs(self, article_id):
+        return [Paragraph(**r) for r in map(_values, self.db.all(sql.PARAGRAPHS, article_id))]
+
+    def translated(self, article_id, n, target, model):
+        self.db.run(sql.SET_TARGET, target, model, article_id, n)
+
+    def untranslate(self, article_id):
+        self.db.run(sql.CLEAR_TARGETS, article_id)
+
+    def opened(self, article_id):
+        self.db.run(sql.READ_ARTICLE, now().isoformat(), article_id)
+
+    def rename(self, article_id, title):
+        self.db.run(sql.RENAME_ARTICLE, title, article_id)
+
+    def set_view(self, article_id, view):
+        self.db.run(sql.SET_VIEW, view, article_id)
+
+    def delete(self, article_id):
+        with self.db.transaction():
+            self.db.run(sql.DELETE_PARAGRAPHS, article_id)
+            self.db.run(sql.DELETE_ARTICLE, article_id)

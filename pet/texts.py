@@ -37,7 +37,7 @@ class Menu:
     days_left = "约 {days} 天学完"
     deck_finished = "已学完"
     chat = "聊天"
-    add = "添加短语"
+    articles = "文章"
     settings = "设置"
     stats = "统计"
     silent = "本次不出声"
@@ -89,6 +89,33 @@ class Add:
     gap = "最想记住哪几个词（照抄英文里的，回车自动选）："
     added = "已加入，下次会先学它。"
     exists = "这句已经加过了。"
+
+
+class Articles:
+    title = "文章"
+    none = "还没有文章。粘贴一篇中文或英文文章，会逐段翻译成另一种语言，对照着读。"
+    open = "打开"
+    paste = "粘贴新文章"
+    paste_how = "粘贴文章（中文或英文都行），粘贴完按 Ctrl+D；不粘了按 Esc。"
+    nothing = "没有读到文字。"
+    partly = "已译 {done}/{total}"
+    machine = "{direction} · 机器翻译"
+    directions = {"en": "英→中", "zh": "中→英"}
+    views = {"both": "对照", "en": "英文", "zh": "中文"}
+    translating = "正在翻译 …"
+    untranslated = "（还没翻译，按 t 接着翻）"
+    failed = "这一段没有翻译成功，按 t 重试。"
+    next_page = "下一页"
+    prev_page = "上一页"
+    view = "换看法"
+    read = "朗读本页"
+    go_on = "接着翻"
+    retranslate = "重译"
+    rename = "改标题"
+    delete = "删除"
+    rename_ask = "新标题（回车不改）："
+    delete_ask = "删除《{title}》？原文和译文都会删掉。"
+    deleted = "已删除。"
 
 
 class Drill:

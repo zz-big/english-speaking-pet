@@ -3,10 +3,15 @@
 Each function returns a view.Screen, or lines for screens that scroll (chat, results).
 Change a screen here and tests/test_screens.py shows every place it appears.
 """
-from ..texts import (Add, Chat, Common, Detail, Done, Drill, Errors, Exercises, Input, Menu, Review,
+import datetime as dt
+import re
+
+from ..texts import (Add, Articles, Chat, Common, Detail, Done, Drill, Errors, Exercises, Input, Menu, Review,
                     Settings, Stats, Summary, Tech, Translate)
 from .ui import blue, bold, dim, focus, green, keys, red, typed
 from .view import Screen, column, width
+from ..core.model import Article, Paragraph
+from ..sessions.articles import chinese, english
 from ..sessions.views import MenuView, SettingsView, SkillView, StatsView
 
 LABELS = 12  # values in menus start at this column
@@ -53,7 +58,8 @@ def finish_keys(more):
 def main_menu(v: MenuView):
     """Each item is numbered by its place and named by its Menu text."""
     study = Menu.joiner.join(text.format(n=n) for n, text in ((v.new, Menu.new), (v.due, Menu.review)) if n)
-    notes = {"study": dim(study or Menu.all_done), "test": dim(Menu.tests.format(n=v.tests)) if v.tests else ""}
+    notes = {"study": dim(study or Menu.all_done), "test": dim(Menu.tests.format(n=v.tests)) if v.tests else "",
+             "articles": dim(clip(v.article, TITLE_WIDTH)) if v.article else ""}
     lines = []
     for n, name in enumerate(v.items, 1):
         lines.append(column(f"{n}  {getattr(Menu, name)}", notes.get(name, ""), LABELS + 3))
@@ -387,3 +393,106 @@ def review_card(e, left):
 def add_phrase():
     return Screen(Add.title)
 
+
+
+# articles
+
+TITLE_WIDTH = 40  # columns a title takes in a list
+ARTICLES_LISTED = 9  # one key each
+READING_ROWS = 8  # rows of a reading screen that are not the article: title bar, the line under it, keys
+PAD = "  "  # a translation sits under its paragraph, indented by this
+
+
+def clip(text, columns):
+    """Text cut to fit `columns`, with … when cut."""
+    if width(text) <= columns:
+        return text
+    while width(text) > columns - 1:
+        text = text[:-1]
+    return text + "…"
+
+
+def wrap(text, columns):
+    """Lines of at most `columns`: English breaks between words, Chinese anywhere."""
+    lines, line = [], ""
+    for token in re.findall(r"\S+\s*|\s+", text):
+        while width(token) > columns:  # longer than a line: Chinese, or a long word
+            room = columns - width(line)
+            cut = 0
+            while cut < len(token) and width(token[:cut + 1]) <= room:
+                cut += 1
+            line, token = line + token[:cut], token[cut:]
+            lines.append(line.rstrip())
+            line = ""
+        if width(line + token.rstrip()) > columns:
+            lines.append(line.rstrip())
+            line = ""
+        line += token if line or not token.isspace() else ""
+    if line.strip():
+        lines.append(line.rstrip())
+    return lines
+
+
+def articles(items: list[Article]):
+    """The learner's articles, most recently read first."""
+    if not items:
+        return Screen(Articles.title, (Articles.none,), {"p": Articles.paste, "esc": Common.back})
+    lines = []
+    for n, a in enumerate(items[:ARTICLES_LISTED], 1):
+        when = dt.datetime.fromisoformat(a.read_at or a.created_at).astimezone().strftime("%m-%d")
+        state = when if a.done else Articles.partly.format(done=a.translated, total=a.paragraphs)
+        lines.append(column(f"{n}  {clip(a.title, TITLE_WIDTH)}", dim(state), TITLE_WIDTH + 5))
+    shown = min(len(items), ARTICLES_LISTED)
+    return Screen(Articles.title, tuple(lines), {f"1-{shown}" if shown > 1 else "1": Articles.open,
+                                                  "p": Articles.paste, "esc": Common.back})
+
+
+def article_lines(a: Article, paragraphs: list[Paragraph], columns, failed=(), translating=False):
+    """The article as read in its view, wrapped to `columns`: (paragraph number, line) pairs, a gap between
+    paragraphs. English comes first, Chinese text or translation under it, dimmed and indented."""
+    def missing(p):
+        text = Articles.failed if p.n in failed else Articles.translating if translating else Articles.untranslated
+        return [dim(line) for line in wrap(text, columns)]
+    out = []
+    for p in paragraphs:
+        en, zh = english(a, p), chinese(a, p)
+        lines = []
+        if a.view in ("both", "en"):
+            lines += wrap(en, columns) if en is not None else missing(p)
+        if a.view == "both":
+            lines += [PAD + dim(line) for line in wrap(zh, columns - len(PAD))] if zh is not None else missing(p)
+        if a.view == "zh":
+            lines += wrap(zh, columns) if zh is not None else missing(p)
+        if out:
+            out.append((p.n, ""))
+        out += [(p.n, line) for line in lines]
+    return out
+
+
+def pages(lines, rows):
+    """The lines split into pages of `rows`; a page does not start with a gap."""
+    found, page = [], []
+    for n, line in lines:
+        if not page and not line:
+            continue
+        page.append((n, line))
+        if len(page) == rows:
+            found.append(page)
+            page = []
+    return found + [page] if page or not found else found
+
+
+def article_page(a: Article, page, at, total, can_translate):
+    """One page of an article, with what can be done on it."""
+    views = " ".join(bold(f"[{text}]") if view == a.view else dim(text) for view, text in Articles.views.items())
+    under = dim(Articles.machine.format(direction=Articles.directions[a.lang]))
+    labels = ({"enter": Articles.next_page} if at + 1 < total else {}) | ({"b": Articles.prev_page} if at else {}) \
+        | {"v": Articles.view, "tab": Articles.read, "esc": Common.back}
+    more = ({"t": Articles.go_on} if can_translate else {}) | {"r": Articles.retranslate, "e": Articles.rename,
+                                                               "d": Articles.delete}
+    return Screen(clip(a.title, TITLE_WIDTH * 2), (f"{under}   {views}", "", *(line for _, line in page), "",
+                                                   keys(**more)), labels, (at + 1, total))
+
+
+def delete_ask(title):
+    return Articles.delete_ask.format(title=title)
