@@ -5,7 +5,7 @@ from .drill import Drill
 from ..core.ports import ModelError
 from ..sessions.factory import Sessions
 from ..sessions.settings import LEVELS, MOST_PER_DAY, PER_DAY, SPEEDS, TIMINGS, VOICES, Setting
-from ..texts import Add, Common, Menu, Settings, Translate
+from ..texts import Common, Menu, Settings, Translate
 from .translate import Translation
 
 
@@ -99,15 +99,6 @@ def settings(setting: Setting, speaker):
         else:
             return
         apply_speed(setting, speaker)
-
-
-def add_phrase(sessions: Sessions):
-    ui.draw(screens.add_phrase())
-    en = ui.line(Add.en)
-    zh = en and ui.line(Add.zh)
-    if en and zh:
-        gap = ui.line(Add.gap)
-        ui.show(Add.added if sessions.add_phrase(en, zh, gap) else Add.exists)
 
 
 # The main menu, in order: each item is numbered by its place and done by the Sitting method of its name.

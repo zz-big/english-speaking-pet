@@ -3,7 +3,7 @@
 app.py builds it once; an interface asks it for a session when the learner opens a page, and never holds the
 records or models itself."""
 from ..core.ports import Records
-from . import phrases, stats, today
+from . import stats, today
 from .articles import Reading
 from .chat import Chatting
 from .settings import Setting
@@ -45,9 +45,6 @@ class Sessions:
     def silent(self):
         """Whether the learner practises without speaking by default."""
         return today.silent(self._records)
-
-    def add_phrase(self, en, zh, gap=""):
-        return phrases.add(self._records, en, zh, gap)
 
     def summary(self):
         return stats.summary(self._records)

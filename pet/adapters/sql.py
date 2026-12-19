@@ -70,7 +70,7 @@ CREATE TABLE example (entry_id TEXT NOT NULL, n INTEGER NOT NULL,
   gap TEXT NOT NULL,                 -- the exact part of en to fill in
   PRIMARY KEY (entry_id, n)) WITHOUT ROWID;
 CREATE TABLE deck (id TEXT PRIMARY KEY, title TEXT NOT NULL, rank INTEGER NOT NULL, note TEXT NOT NULL,
-  shelf TEXT NOT NULL DEFAULT '');   -- the group it is listed under: exams at home, exams abroad, everyday and special
+  shelf TEXT NOT NULL DEFAULT '');   -- its group: exams at home, exams abroad, everyday and special, levels
 CREATE TABLE deck_entry (deck_id TEXT NOT NULL, entry_id TEXT NOT NULL, PRIMARY KEY (deck_id, entry_id)) WITHOUT ROWID;
 CREATE INDEX entry_order ON entry (rank);
 """

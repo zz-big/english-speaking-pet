@@ -91,7 +91,6 @@
 | `stats.py` | 统计页数据 `summary()`、单个内容 `detail()`、遗忘曲线 `curve()`、技术数据 `tech()` |
 | `settings.py` | `Setting`：设置页数据 `view()`、各项选项、保存、语速、按目标列词书；`ModelChoice`：配置里有哪些模型、当前用哪个、缺哪些文件、数据会不会发到别处（`Leaving`）、切换（`Switched`） |
 | `today.py` | 主菜单 / 首页数据 `today()`、默认是否静音、是否第一次运行 |
-| `phrases.py` | 添加自己的短语 |
 | `factory.py` | `Sessions`：用同一份学习记录和模型创建各个会话，是界面拿到的唯一东西 |
 | `views.py` | 各页面的数据结构：`MenuView`、`SettingsView`、`StatsView`、`SkillView` |
 | `articles.py` | `Reading`：文章列表 `all()`、粘贴 `paste()`、打开 `open()`、`translate()` 逐段翻译还没有译文的段落（以 `Rendered` 事件给出片段、译好、失败；每段译好就写回，失败即停，下次从这里接着翻）、`retranslate()`、`next_view()`、`rename()`、`delete()` |

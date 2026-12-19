@@ -82,15 +82,6 @@ class Settings:
     voice_states = {False: "开", True: "关"}  # by silent, in the settings list
 
 
-class Add:
-    title = "添加短语"
-    en = "英文（回车取消）："
-    zh = "中文："
-    gap = "最想记住哪几个词（照抄英文里的，回车自动选）："
-    added = "已加入，下次会先学它。"
-    exists = "这句已经加过了。"
-
-
 class Articles:
     title = "文章"
     none = "还没有文章。粘贴一篇中文或英文文章，会逐段翻译成另一种语言，对照着读。"

@@ -28,7 +28,7 @@ microphone in System Settings → Privacy & Security → Microphone.
 ```
 
 On first run, pick a word list and whether you can speak aloud while practising. The main menu has study, practice,
-translation, chat, adding phrases, settings and statistics; each screen lists the keys that work there.
+translation, chat, articles, settings and statistics; each screen lists the keys that work there.
 
 To use another model, an OpenAI-compatible server or a cloud service, copy `config.example.toml` to `config.toml`
 and follow its comments.

@@ -6,7 +6,7 @@ Change a screen here and tests/test_screens.py shows every place it appears.
 import datetime as dt
 import re
 
-from ..texts import (Add, Articles, Chat, Common, Detail, Done, Drill, Errors, Exercises, Input, Menu, Review,
+from ..texts import (Articles, Chat, Common, Detail, Done, Drill, Errors, Exercises, Input, Menu, Review,
                     Settings, Stats, Summary, Tech, Translate)
 from .ui import blue, bold, dim, focus, green, keys, red, typed
 from .view import Screen, column, width
@@ -388,10 +388,6 @@ def review_card(e, left):
     labels = {"enter": Review.accept, "e": Review.edit, "n": Review.write_note, "x": Review.reject,
               "s": Review.skip, "q": Common.quit}
     return Screen(Review.title, (*lines, "", keys(**labels), dim(Review.left.format(n=left))))
-
-
-def add_phrase():
-    return Screen(Add.title)
 
 
 
