@@ -53,12 +53,12 @@
 | 模块 | 职责 |
 |---|---|
 | `model.py` | 各层之间传递的不可变值：`Item`、`Memory`、`Settings`、`Deck`、`Phrase`、统计行、文章的 `Article`、`Paragraph` 等。`sqlite3.Row` 和松散的 dict 不会传出存储层 |
-| `ports.py` | 接口和语音格式（`SAMPLE_RATE`）：`Recognizer`、`ChatModel`、`StructuredModel`（合起来是 `Models`）、`Voice`、`Microphone`、`Scheduler`，以及学习者数据 `Records`，分八部分：`library`、`progress`、`settings`、`talk`、`stats`、`articles`、`calls`（模型调用记录）、`profile`（关于学习者的观察和决定，只追加）；模型的回答格式不对时抛出 `MalformedAnswer`（`ModelError` 的一种） |
+| `ports.py` | 接口和语音格式（`SAMPLE_RATE`）：`Recognizer`、`ChatModel`、`StructuredModel`（合起来是 `Models`）、`Voice`、`Microphone`、`Scheduler`，以及学习者数据 `Records`，分八部分：`library`、`progress`、`settings`、`talk`、`stats`、`articles`、`calls`（模型调用记录）、`profile`（关于学习者的观察和决定、每次聊天的开场话题，都只追加）；模型的回答格式不对时抛出 `MalformedAnswer`（`ModelError` 的一种） |
 | `rules.py` | 学习规则：练习步骤（`PATHS`）、能力、评分、学习日、`CHAT_LEVELS`、记忆槽位（`SLOTS`）和错误类型（`ERROR_KINDS`） |
 | `profile.py` | 关于学习者的事：`merge(观察, 决定)` 得出当前事实和要确认的改动，`current()` 选出今天还用得上的 |
 | `memory.py` | 基于 `Scheduler` 的评分规则：每项能力每个学习日只评一次，复习顺序 |
 | `agenda.py` | 今天要做什么：到期的复习和按设置来的新内容；为规划取材料（今天练过多少、上次翻错的、快忘的、常犯的错） |
-| `coach.py` | 规划规则：下一步做什么、翻译选题、聊天目标、练习重点 |
+| `coach.py` | 规划规则：下一步做什么、翻译选题、聊天目标、练习重点、开场话题 |
 | `context.py` | 上下文预算：按字符估算 token，聊天什么时候把旧句子压成提要、提要没写好时发哪几句，文章一段该带哪些术语，学习者卡放几条 |
 | `text.py` | 文本规范化和匹配，用于比对口头回答；粘贴文本的分段、标题和语言判断（`split_article`） |
 
@@ -183,6 +183,7 @@ model_call(id, at, task, model, outcome, attempts, ms, first_ms, sent, received)
     -- one row per model call; no text, sent/received are characters
 correction_tag(correction_id, kind)                   -- kind: rules.ERROR_KINDS
 observation(id, at, turn_id, slot, value, status, date, quote)   -- append only; status: now | ended
+chat_topic(id, at, slot, value)                       -- append only: what each chat opened with; '': nothing known
 memory_decision(id, at, kind, observation_id, slot, value)       -- append only; kind: yes | no | forget
 ```
 

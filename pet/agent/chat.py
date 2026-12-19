@@ -51,6 +51,8 @@ NOTES_MOST_WORDS = 90
 EARLIER = "\nEarlier in this chat (your notes): {}"
 SORRY = "Sorry, could you say that again?"
 OPENING = "(Start: greet me briefly and ask one easy question.)"
+OPENING_ON = ("(Start: today is {today}. Greet me briefly and ask one easy question about this, which I told you "
+              "before: {topic}. Add nothing else about my life.)")
 
 
 def persona(level, phrases, known=(), practise=None):
@@ -58,8 +60,7 @@ def persona(level, phrases, known=(), practise=None):
     if practise:
         system += FOCUS.format(*FOCUS_ON[practise])
     if known:
-        system += KNOWN.format("\n- ".join(KNOWN_AS[f.slot].format(value=f.value, date=f" on {f.date}" if f.date else "")
-                                           for f in known))
+        system += KNOWN.format("\n- ".join(map(known_line, known)))
     if phrases:
         system += PHRASES.format("\n- ".join(phrases))
     return system
@@ -76,8 +77,13 @@ def notes(run: Runner, before, lines):
     return a["notes"].strip()
 
 
-def opening():
-    return [{"role": "user", "content": OPENING}]
+def known_line(f):
+    return KNOWN_AS[f.slot].format(value=f.value, date=f" on {f.date}" if f.date else "")
+
+
+def opening(topic=None, today=""):
+    text = OPENING_ON.format(today=today, topic=known_line(topic)) if topic else OPENING
+    return [{"role": "user", "content": text}]
 
 
 def easier(line):

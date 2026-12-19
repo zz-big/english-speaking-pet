@@ -177,6 +177,7 @@ class Exercises:
 
 class Chat:
     title = "聊天"
+    topic = "这次聊：{slot} {value}{date}"
     practise = "这次多练：{kind}"
     talk = "说话，也能打断它"
     type = "打字"

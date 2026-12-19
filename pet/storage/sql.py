@@ -55,6 +55,8 @@ CREATE TABLE IF NOT EXISTS observation (  -- append only: what the learner said 
 CREATE TABLE IF NOT EXISTS memory_decision (  -- append only: the learner's answers and what they had forgotten
   id INTEGER PRIMARY KEY, at TEXT NOT NULL, kind TEXT NOT NULL, observation_id INTEGER,
   slot TEXT NOT NULL DEFAULT '', value TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS chat_topic (  -- append only: what each chat opened with
+  id INTEGER PRIMARY KEY, at TEXT NOT NULL, slot TEXT NOT NULL, value TEXT NOT NULL);  -- '': nothing known
 CREATE TABLE IF NOT EXISTS model_call (  -- no text: what was said is in turn, correction and paragraph
   id INTEGER PRIMARY KEY, at TEXT NOT NULL, task TEXT NOT NULL, model TEXT NOT NULL,
   outcome TEXT NOT NULL, attempts INTEGER NOT NULL, ms INTEGER NOT NULL, first_ms INTEGER,
@@ -300,6 +302,8 @@ OBSERVATIONS = "SELECT id, at, slot, value, status, date, quote, turn_id FROM ob
 ADD_DECISION = """
 INSERT INTO memory_decision (at, kind, observation_id, slot, value) VALUES (?, ?, ?, ?, ?)
 """
+ADD_TOPIC = "INSERT INTO chat_topic (at, slot, value) VALUES (?, ?, ?)"
+TOPICS = "SELECT slot, value FROM chat_topic ORDER BY id DESC LIMIT ?"
 DECISIONS = "SELECT kind, observation_id, slot, value FROM memory_decision ORDER BY id"
 
 ARTICLE_FIELDS = """

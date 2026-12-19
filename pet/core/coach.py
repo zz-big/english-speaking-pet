@@ -1,8 +1,10 @@
 from .model import Today
+from .profile import same_thing
 
 TRANSLATIONS = 10
 CHAT_TARGETS = 5
 FOCUS_AFTER = 2  # times in the last 30 days before a kind of mistake is practised on purpose
+TOPIC_GAP = 3  # chats before the same thing about the learner opens one again
 FOCUSABLE = ("tense", "agreement", "plural", "article", "verb_form", "preposition")  # a chat can steer towards these
 
 
@@ -30,6 +32,13 @@ def chat_targets(to_say, at_risk, recent, n=CHAT_TARGETS):
 def focus_kind(kinds):
     """The most frequent kind of mistake a chat can steer towards, if it is frequent enough."""
     return next((k for k, n in kinds if k in FOCUSABLE and n >= FOCUS_AFTER), None)
+
+
+def topic(facts, recent):
+    """What to open the chat with: the first fact still in use that the last chats did not open with.
+    `facts` come most pressing first (core.profile.current); `recent` are (slot, value), the latest first."""
+    return next((f for f in facts if not any(s == f.slot and same_thing(v, f.value) for s, v in recent[:TOPIC_GAP])),
+                None)
 
 
 def next_step(today: Today, silent, translated, chatted):

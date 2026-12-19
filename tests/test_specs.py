@@ -256,6 +256,21 @@ class Planning(unittest.TestCase):
         for groups, expected in table:
             self.assertEqual(coach.chat_targets(*groups), expected, groups)
 
+    def test_topic(self):
+        def f(slot, value):
+            return profile.Fact(slot, value, "", "", 1)
+        exam, job, hobby = f("event", "English exam"), f("job", "nurse"), f("hobby", "cooking")
+        table = [  # (facts in use, opened with lately, latest first): topic
+            (([exam, job, hobby], []), exam),
+            (([exam, job, hobby], [("event", "exam")]), job),
+            (([exam, job, hobby], [("job", "nurse"), ("event", "English exam")]), hobby),
+            (([exam, job], [("hobby", "cooking"), ("job", "nurse"), ("event", "English exam")]), None),
+            (([exam, job], [("hobby", "x"), ("hobby", "y"), ("hobby", "z"), ("event", "English exam")]), exam),
+            (([], []), None),
+        ]
+        for (facts, recent), expected in table:
+            self.assertEqual(coach.topic(facts, recent), expected, recent)
+
     def test_focus(self):
         table = [  # error kinds, most frequent first: focus
             ([("word_choice", 6), ("tense", 3), ("article", 2)], "tense"),

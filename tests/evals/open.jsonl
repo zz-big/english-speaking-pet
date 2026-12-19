@@ -1,3 +1,10 @@
 {"level": "beginner"}
 {"level": "intermediate"}
 {"level": "advanced"}
+{"level": "intermediate", "topic": ["event", "job interview", "2026-12-22"], "expect": "interview", "forbid": "how (was|did)|went"}
+{"level": "beginner", "topic": ["event", "English exam", "2026-12-18"], "expect": "exam|test", "forbid": "will you|are you ready|good luck|coming up"}
+{"level": "intermediate", "topic": ["job", "nurse", ""], "expect": "nurse|hospital|work|shift|patient", "forbid": "interview|new job"}
+{"level": "advanced", "topic": ["hobby", "cooking", ""], "expect": "cook|dish|recipe|meal", "forbid": "class|course|restaurant you own"}
+{"level": "beginner", "topic": ["family", "a daughter", ""], "expect": "daughter", "forbid": "son|husband|wife"}
+{"level": "intermediate", "topic": ["city", "Hangzhou", ""], "expect": "hangzhou", "forbid": "moved|moving"}
+{"level": "advanced", "topic": ["goal", "pass IELTS", ""], "expect": "ielts", "forbid": "passed|congratulations"}

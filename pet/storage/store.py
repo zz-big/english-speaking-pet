@@ -296,6 +296,12 @@ class SqlProfile:
     def decisions(self):
         return [Decision(**r) for r in map(dict, self.db.all(sql.DECISIONS))]
 
+    def opened_with(self, fact):
+        self.db.run(sql.ADD_TOPIC, now().isoformat(), fact.slot if fact else "", fact.value if fact else "")
+
+    def topics(self, n):
+        return [(r["slot"], r["value"]) for r in self.db.all(sql.TOPICS, n)]
+
     def error_kinds(self, since):
         return [(r["kind"], r["n"]) for r in self.db.all(sql.ERROR_KINDS, since)]
 

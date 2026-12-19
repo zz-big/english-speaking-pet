@@ -5,7 +5,7 @@ from collections.abc import Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 
-from ..core import agenda, context, profile
+from ..core import agenda, coach, context, profile
 from ..core.ports import ModelError, Records
 from ..core.rules import CHAT_LEVELS, learning_day, now
 from ..core.text import contains, words
@@ -65,7 +65,9 @@ class Chatting:
         self.practise = agenda.chat_focus(records)
         self.used = set()
         facts, _ = profile.merge(records.profile.observations(), records.profile.decisions())
-        known = context.card(profile.current(facts, learning_day()))
+        in_use = profile.current(facts, learning_day())
+        known = context.card(in_use)
+        self.topic = coach.topic(in_use, records.profile.topics(coach.TOPIC_GAP))
         self.system = talk.persona(CHAT_LEVELS[self.level].talk, [t.en for t in self.targets], known, self.practise)
         self.remembering = None
         self.messages = []
@@ -85,7 +87,8 @@ class Chatting:
 
     def open(self):
         self.models.ensure()
-        return self.reply(talk.opening(), task="open")
+        self.records.profile.opened_with(self.topic)
+        return self.reply(talk.opening(self.topic, learning_day().isoformat()), task="open")
 
     def turn(self, text, voice, asr_ms=None, started=None):
         started = time.perf_counter() if started is None else started

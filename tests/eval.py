@@ -92,15 +92,21 @@ def replied(run, case):
 def practised(run, case):
     messages = [{"role": "assistant" if i % 2 == 0 else "user", "content": line} for i, line in enumerate(case["said"])]
     system = talk.persona(CHAT_LEVELS[case["level"]].talk, [], (), case["practise"])
-    text = " ".join(talk.reply(run, "reply", system, messages))
-    problems = spoken(text, 40) + ([] if re.search(case["expect"], text.lower()) else ["does not lead to it"])
-    return not problems, f"{case['practise']}: {case['said'][-1]!r} -> {text} {problems or ''}"
+    texts = [" ".join(talk.reply(run, "reply", system, messages)) for _ in range(2)]  # the focus holds for a whole chat
+    problems = [p for t in texts for p in spoken(t, 40)]
+    if not any(re.search(case["expect"], t.lower()) for t in texts):
+        problems.append("does not lead to it")
+    return not problems, f"{case['practise']}: {case['said'][-1]!r} -> {texts} {problems or ''}"
 
 
 def opened(run, case):
-    system = talk.persona(CHAT_LEVELS[case["level"]].talk, [])
-    text = " ".join(talk.reply(run, "open", system, talk.opening()))
+    topic = Fact(case["topic"][0], case["topic"][1], "", "", 1, case["topic"][2]) if "topic" in case else None
+    system = talk.persona(CHAT_LEVELS[case["level"]].talk, [], [topic] if topic else ())
+    text = " ".join(talk.reply(run, "open", system, talk.opening(topic, "2026-12-19")))
     problems = spoken(text, 30) + ([] if "?" in text else ["no question"])
+    if topic:
+        problems += ([] if re.search(case["expect"], text.lower()) else ["not about it"]) + (
+            ["says more than it knows"] if re.search(case["forbid"], text.lower()) else [])
     return not problems, f"{case['level']} -> {text} {problems or ''}"
 
 
@@ -156,7 +162,7 @@ TASKS = {
     "hint": (hinted, 0.8),
     "open": (opened, 0.8),
     "reply": (replied, 0.8),
-    "practise": (practised, 0.55),  # without the focus line 3/7 already lead to it
+    "practise": (practised, 0.7),  # two replies each
     "easier": (made_easier, 0.6),
     "summarize": (summarized, 0.8),
     "render": (rendered, 0.8),

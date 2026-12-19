@@ -234,10 +234,12 @@ def chat_help():
     return [keys(**labels) for labels in KEYS["chat"]]
 
 
-def chat_start(targets, practise=None):
+def chat_start(targets, practise=None, topic=None):
     lines = [Chat.targets, *(Chat.target.format(en=en) for en in targets), ""] if targets else []
-    if practise:
-        lines += [Chat.practise.format(kind=Memory.kinds[practise]), ""]
+    about = [*([Chat.topic.format(slot=Memory.slots[topic.slot], value=topic.value,
+                                  date=Memory.on.format(date=topic.date) if topic.date else "")] if topic else []),
+             *([Chat.practise.format(kind=Memory.kinds[practise])] if practise else [])]
+    lines += [*about, ""] if about else []
     return Screen(Chat.title, (*lines, *chat_help()))
 
 

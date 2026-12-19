@@ -2,7 +2,7 @@ import datetime as dt
 from dataclasses import dataclass
 from typing import Iterator, Protocol, runtime_checkable
 
-from .profile import Decision, Observation
+from .profile import Decision, Fact, Observation
 from .model import (Article, CardState, Confusion, Deck, DeckProgress, Example, ExerciseStat, Forgotten, Graded,
                     Item, Memory, ModelCall, Paragraph, Term, Phrase, Sense, Sentence, Settings, Tech)
 
@@ -213,6 +213,12 @@ class Profile(Protocol):
     def decide(self, decision: Decision) -> None: ...
 
     def decisions(self) -> list[Decision]: ...
+
+    def opened_with(self, fact: Fact | None) -> None:
+        """None: a chat opened on nothing known, so that what was known comes round again."""
+
+    def topics(self, n: int) -> list[tuple[str, str]]:
+        """What the last n chats opened with, the latest first."""
 
     def error_kinds(self, since: str) -> list[tuple[str, int]]:
         """Kinds of the corrections since then, the most frequent first; the ones the learner says were misheard

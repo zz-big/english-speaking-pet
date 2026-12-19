@@ -6,10 +6,10 @@ from pathlib import Path
 
 from pet.agent.runtime import Runner
 from pet.storage.store import Database
-from pet.core import context
+from pet.core import context, profile
 from pet.core.model import Term
 from pet.core.ports import MalformedAnswer, ModelError
-from pet.core.rules import FINE, MISHEARD
+from pet.core.rules import FINE, MISHEARD, now
 from pet.core.text import language, split_article
 from pet.sessions.exercises import EXERCISES, base
 from pet.sessions.exercises.say import Said
@@ -236,6 +236,17 @@ class Planning(SessionCase):
         s = self.chat()
         self.assertEqual(s.practise, "tense")
         self.assertIn("past tense", s.system)
+
+    def test_chats_open_with_what_the_learner_told_and_take_turns(self):
+        at = now().isoformat()
+        self.records.profile.observe([profile.Observation(0, at, "job", "nurse", "now"),
+                                      profile.Observation(0, at, "event", "English exam", "now", "2099-01-01")])
+        opened = []
+        for _ in range(5):
+            s = self.chat()
+            list(s.open())
+            opened.append(s.topic.value if s.topic else None)
+        self.assertEqual(opened, ["English exam", "nurse", None, None, "English exam"])
 
     def test_the_next_step(self):
         today = Sessions(self.records, models()).today
