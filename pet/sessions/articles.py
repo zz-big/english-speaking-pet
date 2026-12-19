@@ -1,6 +1,8 @@
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
+from ..core import context
 from ..core.model import ARTICLE_VIEWS, Article, Paragraph
 from ..core.ports import ModelError, Records
 from ..core.text import printable, split_article
@@ -25,6 +27,7 @@ def chinese(article: Article, p: Paragraph):
 class Reading:
     def __init__(self, records: Records, models=None, translator=""):
         self.articles, self.models, self.translator = records.articles, models, translator
+        self.pool = ThreadPoolExecutor(1)  # terms are found on the other model slot while the next paragraph renders
 
     def all(self) -> list[Article]:
         return self.articles.all()
@@ -41,14 +44,18 @@ class Reading:
     def translate(self, article_id) -> Iterator[Rendered]:
         article = self.articles.get(article_id)
         paragraphs = self.articles.paragraphs(article_id)
+        finding = []
         for i, p in enumerate(paragraphs):
             if p.target is not None:
                 continue
             before = paragraphs[i - 1] if i else None
-            context = (before.source, before.target) if before and before.target else None
+            pair = (before.source, before.target) if before and before.target else None
+            for f in finding[:-1]:  # the latest paragraph's terms may still be coming; it goes along whole as the pair
+                f.result()
+            glossary = context.glossary_for(p.source, self.articles.terms(article_id))
             pieces = []
             try:
-                for piece in render.stream(self.models, article.lang, p.source, context):
+                for piece in render.stream(self.models, article.lang, p.source, pair, glossary):
                     pieces.append(piece)
                     yield Rendered("piece", p.n, piece)
             except ModelError:
@@ -59,7 +66,16 @@ class Reading:
                 return
             self.articles.translated(article_id, p.n, target, self.translator)
             paragraphs[i] = Paragraph(p.n, p.source, target, self.translator)
+            finding.append(self.pool.submit(self.find_terms, article_id, article.lang, p.n, p.source, target))
             yield Rendered("done", p.n, target)
+        for f in finding:
+            f.result()
+
+    def find_terms(self, article_id, lang, n, source, target):
+        try:
+            self.articles.add_terms(article_id, n, render.terms(self.models, lang, source, target))
+        except ModelError:
+            pass  # the glossary only helps; the paragraph before still goes along
 
     def retranslate(self, article_id) -> Iterator[Rendered]:
         self.articles.untranslate(article_id)
@@ -76,3 +92,6 @@ class Reading:
 
     def delete(self, article_id):
         self.articles.delete(article_id)
+
+    def close(self):
+        self.pool.shutdown(wait=False, cancel_futures=True)

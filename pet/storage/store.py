@@ -7,7 +7,7 @@ from pathlib import Path
 
 from ..core import memory as rules_of_memory
 from ..core.model import (Article, CallStat, CardState, Confusion, Deck, DeckProgress, Example, ExerciseStat, Forgotten,
-                          Graded, Item, Memory, Paragraph, Phrase, Sense, Sentence, Settings, Tech)
+                          Graded, Item, Memory, Paragraph, Phrase, Sense, Sentence, Settings, Tech, Term)
 from ..core.ports import Records
 from ..core.rules import DONE, NEW, STUDY, grade_of, now
 from ..core.text import printable
@@ -286,7 +286,17 @@ class SqlArticles:
         self.db.run(sql.SET_TARGET, target, model, article_id, n)
 
     def untranslate(self, article_id):
-        self.db.run(sql.CLEAR_TARGETS, article_id)
+        with self.db.transaction():
+            self.db.run(sql.CLEAR_TARGETS, article_id)
+            self.db.run(sql.DELETE_TERMS, article_id)
+
+    def terms(self, article_id):
+        return [Term(r["term"], r["translation"]) for r in map(_values, self.db.all(sql.TERMS, article_id))]
+
+    def add_terms(self, article_id, n, terms):
+        with self.db.transaction():
+            for t in terms:
+                self.db.run(sql.ADD_TERM, article_id, t.source, t.target, n)
 
     def opened(self, article_id):
         self.db.run(sql.READ_ARTICLE, now().isoformat(), article_id)
@@ -300,4 +310,5 @@ class SqlArticles:
     def delete(self, article_id):
         with self.db.transaction():
             self.db.run(sql.DELETE_PARAGRAPHS, article_id)
+            self.db.run(sql.DELETE_TERMS, article_id)
             self.db.run(sql.DELETE_ARTICLE, article_id)

@@ -45,6 +45,9 @@ CREATE TABLE IF NOT EXISTS paragraph (
   target TEXT,
   model TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (article_id, n)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS article_term (
+  article_id INTEGER NOT NULL, term TEXT NOT NULL, translation TEXT NOT NULL, n INTEGER NOT NULL,
+  PRIMARY KEY (article_id, term)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS model_call (  -- no text: what was said is in turn, correction and paragraph
   id INTEGER PRIMARY KEY, at TEXT NOT NULL, task TEXT NOT NULL, model TEXT NOT NULL,
   outcome TEXT NOT NULL, attempts INTEGER NOT NULL, ms INTEGER NOT NULL, first_ms INTEGER,
@@ -273,4 +276,7 @@ READ_ARTICLE = "UPDATE article SET read_at = ? WHERE id = ?"
 RENAME_ARTICLE = "UPDATE article SET title = ? WHERE id = ?"
 SET_VIEW = "UPDATE article SET view = ? WHERE id = ?"
 DELETE_PARAGRAPHS = "DELETE FROM paragraph WHERE article_id = ?"
+TERMS = "SELECT term, translation FROM article_term WHERE article_id = ? ORDER BY n, term"
+ADD_TERM = "INSERT OR IGNORE INTO article_term (article_id, term, translation, n) VALUES (?, ?, ?, ?)"
+DELETE_TERMS = "DELETE FROM article_term WHERE article_id = ?"
 DELETE_ARTICLE = "DELETE FROM article WHERE id = ?"

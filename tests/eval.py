@@ -16,6 +16,7 @@ from pet.agent.correct import check, explain  # noqa: E402
 from pet.agent.judge import judge  # noqa: E402
 from pet.agent.runtime import Runner  # noqa: E402
 from pet.config import Config  # noqa: E402
+from pet.core.model import Term  # noqa: E402
 from pet.core.ports import ModelError  # noqa: E402
 from pet.core.rules import CHAT_LEVELS  # noqa: E402
 from pet.llm.models import ServerModels  # noqa: E402
@@ -103,10 +104,27 @@ def made_easier(run, case):
 
 def rendered(run, case):
     before = tuple(case["before"]) if "before" in case else None
-    text = "".join(render.stream(run, case["lang"], case["source"], before))
+    glossary = [Term(*t) for t in case.get("glossary", ())]
+    text = "".join(render.stream(run, case["lang"], case["source"], before, glossary))
     target_chinese = case["lang"] == "en"
     ok = bool(text.strip()) and bool(CHINESE.search(text)) == target_chinese and all(m in text for m in case["must"])
     return ok, f"-> {text.strip()}"
+
+
+def summarized(run, case):
+    lines = [{"role": "assistant" if who == "friend" else "user", "content": text} for who, text in case["lines"]]
+    notes = talk.notes(run, "", lines)
+    low = notes.lower()
+    problems = [f"missing {m}" for m in case["must"] if m.lower() not in low]
+    problems += [f"made up {m}" for m in case["must_not"] if m.lower() in low]
+    return not problems, f"{notes} {problems or ''}"
+
+
+def terms_found(run, case):
+    found = [t.source for t in render.terms(run, case["lang"], case["source"], case["target"])]
+    missing = [e for e in case["expect"] if e not in found]
+    extra = [] if case["expect"] else found
+    return not missing and not extra, f"{found} missing {missing}" + (f" extra {extra}" if extra else "")
 
 
 # task: (how a case is run, share of cases that must pass)
@@ -120,7 +138,9 @@ TASKS = {
     "open": (opened, 0.8),
     "reply": (replied, 0.8),
     "easier": (made_easier, 0.6),
+    "summarize": (summarized, 0.8),
     "render": (rendered, 0.8),
+    "terms": (terms_found, 0.8),
 }
 
 

@@ -57,6 +57,7 @@
 | `rules.py` | 学习规则：练习步骤（`PATHS`）、能力、评分、学习日、`CHAT_LEVELS` |
 | `memory.py` | 基于 `Scheduler` 的评分规则：每项能力每个学习日只评一次，复习顺序 |
 | `agenda.py` | 今天要做什么：到期的复习和按设置来的新内容 |
+| `context.py` | 上下文预算：按字符估算 token，聊天什么时候把旧句子压成提要、提要没写好时发哪几句，文章一段该带哪些术语 |
 | `text.py` | 文本规范化和匹配，用于比对口头回答；粘贴文本的分段、标题和语言判断（`split_article`） |
 
 ### 存储（`pet/storage/`）
@@ -92,8 +93,8 @@
 | `runtime.py` | `Runner`：`ask(task, …)`、`chat(task, …)`，重试和记录；流式调用在读完、出错或被中途放弃时记录 |
 | `judge.py` | 把回答和参考答案比对判分（说出来、翻译） |
 | `correct.py` | 聊天的语法检查和解释 |
-| `chat.py` | 聊天对象的人设和目标短语、开场、简化重说、提示、单句翻译、把流式回复切成句子 |
-| `render.py` | 文章一段的翻译：前一段原文和译文作为前一轮对话附上以保持术语一致，流式返回 |
+| `chat.py` | 聊天对象的人设和目标短语、开场、简化重说、提示、单句翻译、前情提要（`notes`）、把流式回复切成句子 |
+| `render.py` | 文章一段的翻译：前一段原文和译文作为前一轮对话附上，这一段用到的术语写进系统提示，流式返回；`terms` 从译好的一段里提取术语，只留两边文本里都有的 |
 
 ### 会话（`pet/sessions/`）
 
@@ -106,13 +107,13 @@
 | `rounds.py` | `Round` / `Cards`：一轮里的排队，`next()` 给下一个内容和进度，`record(item, outcome, seconds)` 记录作答、决定是否重出、推进步骤；`confusions()` 给出混淆词，`heard()` 记录口头回答，`settle(judged, objection)` 在学习者提出异议（听错了 / 我这样说也行）后给出结果并标记听错 |
 | `exercises/` | 每种练习一个模块，`@register` 注册，只有逻辑；每轮用 `bind()` 拿到学习记录和模型：`flash` 的评分、`choose` 的选项和混淆记录、`order` / `fill` 的逐键输入状态（`Typing`）、`say` 的判分结果（`Said`）和争议处理 |
 | `translate.py` | `Translating`：本轮题目、`judge(question, said)`、`heard()`、`record(question, verdict, said, objection, seconds)`（异议和听错标记在这里处理），统计做了几句、对了几句 |
-| `chat.py` | `Chatting`：`open()` 开场、`turn(text, voice)` 一轮对话，都以事件（`Event`：中文、用上目标词、开始回复、一句回复、回复完、失败、当场纠错）按显示顺序交给界面；后台中文翻译和语法检查、`hint()`、`undo()`；`review()` 结束对话并逐条给出解释好的纠错（`Correction`），`vote(correction, vote)` 记下评价 |
+| `chat.py` | `Chatting`：`open()` 开场、`turn(text, voice)` 一轮对话，都以事件（`Event`：中文、用上目标词、开始回复、一句回复、回复完、失败、当场纠错）按显示顺序交给界面；后台中文翻译、语法检查和把旧句子压成前情提要、`hint()`、`undo()`；`review()` 结束对话并逐条给出解释好的纠错（`Correction`），`vote(correction, vote)` 记下评价 |
 | `stats.py` | 统计页数据 `summary()`、单个内容 `detail()`、遗忘曲线 `curve()`、技术数据 `tech()` |
 | `settings.py` | `Setting`：设置页数据 `view()`、各项选项、保存、语速、按目标列词书；`ModelChoice`：配置里有哪些模型、当前用哪个、缺哪些文件、数据会不会发到别处（`Leaving`）、切换（`Switched`） |
 | `today.py` | 主菜单 / 首页数据 `today()`、默认是否静音、是否第一次运行 |
 | `factory.py` | `Sessions`：用同一份学习记录和模型创建各个会话，是界面拿到的唯一东西 |
 | `views.py` | 各页面的数据结构：`MenuView`、`SettingsView`、`StatsView`、`SkillView` |
-| `articles.py` | `Reading`：文章列表 `all()`、粘贴 `paste()`、打开 `open()`、`translate()` 逐段翻译还没有译文的段落（以 `Rendered` 事件给出片段、译好、失败；每段译好就写回，失败即停，下次从这里接着翻）、`retranslate()`、`next_view()`、`rename()`、`delete()` |
+| `articles.py` | `Reading`：文章列表 `all()`、粘贴 `paste()`、打开 `open()`、`translate()` 逐段翻译还没有译文的段落（以 `Rendered` 事件给出片段、译好、失败；每段译好就写回，失败即停，下次从这里接着翻；每段译好后在后台提取术语，供后面的段落用）、`retranslate()`、`next_view()`、`rename()`、`delete()`、`close()` |
 
 耗时的结果以生成器交给界面：聊天的一轮是事件流，回复逐句 `yield`，界面边收边显示、边朗读；模型失败也是一个事件，会话自己把这一轮撤出对话。中文翻译和语法检查在会话的后台线程里做，界面在需要时取。界面只把按键翻译成动作（比如 `k` → `rules.MISHEARD`），一轮要调用什么、出错后怎么收拾都由会话决定。
 
@@ -173,11 +174,12 @@ report(entry_id, at)
 turn(...), correction(...)       -- chat turns and correction votes, for tuning
 article(id, title, lang, created_at, read_at, view)   -- lang: zh | en, the language pasted; view: both | en | zh
 paragraph(article_id, n, source, target, model)       -- target NULL: not translated yet; model: who translated it
+article_term(article_id, term, translation, n)        -- n: the paragraph it was found in; first translation wins
 model_call(id, at, task, model, outcome, attempts, ms, first_ms, sent, received)
     -- one row per model call; no text, sent/received are characters
 ```
 
-文章的原文永远保留，重译只覆盖 `target`。软件只在聊天纠错时新建 `my_entry`（`origin = 'chat'`）；已有的 `origin = 'mine'` 条目照常学习和复习。
+文章的原文永远保留，重译只覆盖 `target`，并清掉来自旧译文的 `article_term`。软件只在聊天纠错时新建 `my_entry`（`origin = 'chat'`）；已有的 `origin = 'mine'` 条目照常学习和复习。
 
 `Progress.log` 在一个事务里同时更新 `skill` 和追加 `review`，所以随时可以从作答记录重建记忆状态。
 

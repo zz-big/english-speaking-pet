@@ -6,6 +6,8 @@ from pathlib import Path
 
 from pet.agent.runtime import Runner
 from pet.storage.store import Database
+from pet.core import context
+from pet.core.model import Term
 from pet.core.ports import MalformedAnswer, ModelError
 from pet.core.rules import FINE, MISHEARD
 from pet.core.text import language, split_article
@@ -106,6 +108,40 @@ class Chatting(SessionCase):
                          [("I go home.", "我回家。", "go home", "chat")])
         self.assertEqual(self.q("SELECT vote FROM correction"), [("useful",)])
 
+    def test_old_lines_are_folded_into_notes_in_the_background(self):
+        self.records.settings.save(correct="off", chat_level="intermediate")
+        sent, noted = [], []
+
+        def ask(system, user, schema, max_tokens=200):
+            if "notes" in schema["required"]:
+                noted.append(user)
+                return {"notes": "The learner works in sales." if len(noted) == 1 else ""}
+            return {"zh": "中文"}
+
+        def chat(messages, max_tokens=90):
+            sent.append(messages)
+            return iter(["Tell me more about that. " * 20])
+        s = Sessions(self.records, types.SimpleNamespace(ensure=lambda: None, ask=ask, chat=chat)).chatting()
+        self.addCleanup(s.close)
+        list(s.open())
+        long = "I work in sales and I travel a lot for my job, mostly to see clients in other cities. " * 3
+        while not s.folding:  # until the talk outgrows the window
+            list(s.turn(long, voice=False))
+        s.folding.result()
+        list(s.turn("Bye for now.", voice=False))
+        self.assertIn("Earlier in this chat (your notes): The learner works in sales.", sent[-1][0]["content"])
+        self.assertLess(len(sent[-1]) - 1, len(s.messages))
+        self.assertLessEqual(context.tokens_of(sent[-1][1:]), context.CHAT_WINDOW)
+        self.assertEqual(sent[-1][-1]["content"], "Bye for now.")
+        while not s.folding:
+            list(s.turn(long, voice=False))
+        with self.assertRaises(ModelError):
+            s.folding.result()
+        list(s.turn("Bye.", voice=False))  # notes that fail their check keep the old ones
+        self.assertIn("The learner works in sales.", sent[-1][0]["content"])
+        self.assertEqual(self.q("SELECT outcome FROM model_call WHERE task = 'summarize' ORDER BY id")[:2],
+                         [("ok",), ("invalid",)])  # and the failed fold is tried again on the next turn
+
     def test_review_without_explanations_or_corrections(self):
         self.records.settings.save(correct="end")
         s = self.chat(fail=("reason_zh",))
@@ -142,15 +178,20 @@ class Objections(SessionCase):
 
 
 class Articles(SessionCase):
-    def reading(self, fail_on="", log=None):
+    def reading(self, fail_on="", log=None, systems=None, terms=()):
         def chat(messages, max_tokens=90):
             source = messages[-1]["content"]
             if log is not None:
                 log.append([m["content"] for m in messages[1:]])
+            if systems is not None:
+                systems.append(messages[0]["content"])
             if fail_on and fail_on in source:
                 raise ModelError("down")
             return iter(["<", source, ">"])
-        return Reading(self.records, Runner(types.SimpleNamespace(chat=chat)), "builtin")
+
+        def ask(system, user, schema, max_tokens=200):
+            return {"terms": [{"source": s, "target": t} for s, t in terms]}
+        return Reading(self.records, Runner(types.SimpleNamespace(chat=chat, ask=ask)), "builtin")
 
     def test_pasted_text_splits_into_a_title_and_paragraphs(self):
         self.assertEqual(split_article("Title\n\nOne line\nand its rest.\r\n\r\n\n Two. "),
@@ -190,6 +231,20 @@ class Articles(SessionCase):
         list(steps)
         self.assertEqual([(p.source, p.target) for p in self.records.articles.paragraphs(article_id)],
                          [("One.", "<One.>")])
+
+    def test_terms_found_in_both_texts_are_kept_and_given_where_they_appear(self):
+        systems = []
+        r = self.reading(systems=systems, terms=[("Ada", "<Ada"), ("Bob", "Robert"), ("Ada", "A.")])
+        article_id = r.paste("T\n\nAda met Bob.\n\nNobody stayed.\n\nThen Ada left.")
+        list(r.translate(article_id))
+        # Bob's translation is not in the text and Ada keeps the first one: the model may not invent or change a term
+        self.assertEqual(self.records.articles.terms(article_id), [Term("Ada", "<Ada")])
+        self.assertNotIn("Translate these", systems[1])  # Ada is not in it
+        self.assertIn("Ada = <Ada", systems[2])
+        list(r.retranslate(article_id))
+        self.assertEqual(self.q("SELECT COUNT(*) FROM article_term"), [(1,)])  # found again from the new translation
+        r.delete(article_id)
+        self.assertEqual(self.q("SELECT COUNT(*) FROM article_term"), [(0,)])
 
     def test_view_title_and_delete(self):
         r = self.reading()

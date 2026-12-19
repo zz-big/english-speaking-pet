@@ -5,7 +5,7 @@ from collections.abc import Callable, Iterator
 from ..core.model import ModelCall
 from ..core.ports import CallLog, MalformedAnswer, ModelError, Models
 
-ATTEMPTS = 2  # a malformed answer is asked once more; an unreachable model is not
+ATTEMPTS = 2  # a malformed or invalid answer is asked once more; an unreachable model is not
 
 
 class Runner:
@@ -16,7 +16,7 @@ class Runner:
     def ensure(self):
         self.models.ensure()
 
-    def ask(self, task, system, user, schema, max_tokens=200) -> dict:
+    def ask(self, task, system, user, schema, max_tokens=200, valid: Callable[[dict], bool] | None = None) -> dict:
         start, sent = self.clock(), len(system) + len(user)
         for attempt in range(1, ATTEMPTS + 1):
             try:
@@ -29,8 +29,13 @@ class Runner:
             except ModelError:
                 self._log(task, "failed", start, attempt, sent=sent)
                 raise
-            self._log(task, "ok", start, attempt, sent=sent, received=len(json.dumps(answer, ensure_ascii=False)))
-            return answer
+            received = len(json.dumps(answer, ensure_ascii=False))
+            if valid is None or valid(answer):
+                self._log(task, "ok", start, attempt, sent=sent, received=received)
+                return answer
+            if attempt == ATTEMPTS:
+                self._log(task, "invalid", start, attempt, sent=sent, received=received)
+                raise MalformedAnswer(f"{task}: the answer failed its check")
 
     def chat(self, task, messages, max_tokens=90) -> Iterator[str]:
         start, sent = self.clock(), sum(len(m["content"]) for m in messages)

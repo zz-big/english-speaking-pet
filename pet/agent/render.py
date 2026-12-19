@@ -1,11 +1,24 @@
 from collections.abc import Iterator
 
+from ..core.model import Term
 from .runtime import Runner
 
 LANGUAGES = {"en": "English", "zh": "Simplified Chinese"}
 SYSTEM = """You translate an article from {source} into {target}, one paragraph at a time.
 Translate each paragraph the user sends faithfully and naturally, keeping names and terms as in the paragraphs before.
 Output only the translation: no notes, no quotes, no original text."""
+GLOSSARY = "\nTranslate these as before: {}"
+TERMS = """You keep the glossary for translating one article from {source} into {target}.
+You get one paragraph and its translation. List what must be translated the same way every time it comes back:
+names of people, companies, organisations, places and products, and technical terms. Everyday words are not terms.
+source: the term exactly as written in the paragraph; target: the exact words the translation uses for it.
+At most 5, names first. An empty list if there are none.
+Example: "Tim Cook said Apple will open a store in Chengdu." gives three terms, Tim Cook, Apple and Chengdu,
+each with the words its translation uses for it."""
+TERMS_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["terms"],
+                "properties": {"terms": {"type": "array", "maxItems": 5, "items": {
+                    "type": "object", "additionalProperties": False, "required": ["source", "target"],
+                    "properties": {"source": {"type": "string"}, "target": {"type": "string"}}}}}}
 
 
 def other(lang):
@@ -17,11 +30,21 @@ def most_tokens(source):
     return min(4000, 64 + 2 * len(source))
 
 
-def stream(run: Runner, lang, source, before=None) -> Iterator[str]:
+def stream(run: Runner, lang, source, before=None, glossary=()) -> Iterator[str]:
     # The paragraph before goes along as an earlier exchange, so names and terms stay the same.
     system = SYSTEM.format(source=LANGUAGES[lang], target=LANGUAGES[other(lang)])
+    if glossary:
+        system += GLOSSARY.format("; ".join(f"{t.source} = {t.target}" for t in glossary))
     messages = [{"role": "system", "content": system}]
     if before:
         messages += [{"role": "user", "content": before[0]}, {"role": "assistant", "content": before[1]}]
     messages.append({"role": "user", "content": source})
     return run.chat("render", messages, max_tokens=most_tokens(source))
+
+
+def terms(run: Runner, lang, source, target) -> list[Term]:
+    """Only pairs found in both texts are kept: the model may not invent either side."""
+    system = TERMS.format(source=LANGUAGES[lang], target=LANGUAGES[other(lang)])
+    a = run.ask("terms", system, f"Paragraph: {source}\nTranslation: {target}", TERMS_SCHEMA, max_tokens=300)
+    found = [Term(t["source"].strip(), t["target"].strip()) for t in a["terms"]]
+    return [t for t in found if t.source and t.target and t.source in source and t.target in target]

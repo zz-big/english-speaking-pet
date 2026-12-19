@@ -1,0 +1,5 @@
+{"lang": "en", "source": "Sam Altman said OpenAI would release GPT-6 next month, and that the agent features would come later.", "target": "萨姆·奥尔特曼表示，OpenAI将于下个月发布GPT-6，智能体功能会稍后推出。", "expect": ["OpenAI", "GPT-6"]}
+{"lang": "en", "source": "The Federal Reserve kept interest rates unchanged on Wednesday.", "target": "美联储周三维持利率不变。", "expect": ["Federal Reserve"]}
+{"lang": "en", "source": "Researchers at Stanford University found that sleep deprivation harms memory.", "target": "斯坦福大学的研究人员发现，睡眠剥夺会损害记忆。", "expect": ["Stanford University"]}
+{"lang": "zh", "source": "李华在北京一家银行工作，每天坐地铁上班。", "target": "Li Hua works at a bank in Beijing and takes the subway to work every day.", "expect": ["李华", "北京"]}
+{"lang": "en", "source": "I had a cup of coffee and went for a walk in the park.", "target": "我喝了一杯咖啡，然后去公园散步。", "expect": []}

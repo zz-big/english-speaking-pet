@@ -362,7 +362,7 @@ api = "transcriptions"
                 else iter(["Translated: ", f"{len(source)} characters."])
         records, _ = self.records()
         records.settings.save(deck="daily")
-        models = types.SimpleNamespace(ensure=lambda: None, chat=translate)
+        models = types.SimpleNamespace(ensure=lambda: None, chat=translate, ask=lambda *a: {"terms": []})
         english = ("Why We Sleep\n\n"
                    "Researchers have found that people who sleep less than six hours a night perform worse\n"
                    "on memory tests.\n\n"

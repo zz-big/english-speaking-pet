@@ -3,3 +3,5 @@
 {"lang": "en", "source": "Prices rose by 3 percent in March, the fastest pace in two years.", "must": ["3"]}
 {"lang": "zh", "source": "李华在北京一家银行工作，每天坐地铁上班。", "must": ["Li Hua", "Beijing"]}
 {"lang": "zh", "source": "这家公司去年的收入增长了百分之二十。", "must": ["20"]}
+{"lang": "en", "source": "An agent can book a flight for you.", "glossary": [["agent", "智能体"]], "must": ["智能体"]}
+{"lang": "en", "source": "Altman also met the board of OpenAI.", "glossary": [["Altman", "奥尔特曼"]], "must": ["奥尔特曼"]}

@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from typing import Iterator, Protocol, runtime_checkable
 
 from .model import (Article, CardState, Confusion, Deck, DeckProgress, Example, ExerciseStat, Forgotten, Graded,
-                    Item, Memory, ModelCall, Paragraph, Phrase, Sense, Sentence, Settings, Tech)
+                    Item, Memory, ModelCall, Paragraph, Term, Phrase, Sense, Sentence, Settings, Tech)
 
 
 class ModelError(RuntimeError): ...
@@ -174,7 +174,13 @@ class Articles(Protocol):
 
     def translated(self, article_id: int, n: int, target: str, model: str) -> None: ...
 
-    def untranslate(self, article_id: int) -> None: ...
+    def untranslate(self, article_id: int) -> None:
+        """Also forgets the terms, which came from the translations."""
+
+    def terms(self, article_id: int) -> list[Term]: ...
+
+    def add_terms(self, article_id: int, n: int, terms: list[Term]) -> None:
+        """A term keeps the translation it was first given."""
 
     def opened(self, article_id: int) -> None: ...
 

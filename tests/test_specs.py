@@ -8,8 +8,8 @@ from pet.storage.fsrs import GRADES
 from pet.cli import answer as cli_answer
 from pet.cli import chat as cli_chat
 from pet.cli import exercises as cli_exercises
-from pet.core import rules
-from pet.core.model import ARTICLE_VIEWS, Article, Settings
+from pet.core import context, rules
+from pet.core.model import ARTICLE_VIEWS, Article, Settings, Term
 from pet.core.text import language
 from pet.sessions import settings
 from pet.sessions.articles import Reading
@@ -191,6 +191,36 @@ class Events(unittest.TestCase):
         self.assertLessEqual(literals("cli/articles.py", compared_with("kind")), table)
 
 
+class Context(unittest.TestCase):
+    """What goes along with each model call: budgets in estimated tokens."""
+
+    def test_tokens(self):
+        for text, n in {"": 0, "Hi": 1, "Hello there": 3, "我很好": 3, "我很好。OK": 5}.items():
+            self.assertEqual(context.tokens(text), n, text)
+
+    def test_folding_the_talk(self):
+        line = {"role": "user", "content": "x" * 384}  # 100 tokens with the template's
+        table = {  # lines: (folded into the notes, sent while the notes are being written)
+            4: (0, 4), 12: (0, 12), 13: (7, 12), 20: (14, 12),
+        }
+        for n, (folded, sent) in table.items():
+            talk = [line] * n
+            self.assertEqual((context.to_fold(talk), len(context.fit(talk))), (folded, sent), n)
+        self.assertEqual(context.to_fold([{"role": "user", "content": "x" * 4000}] * 7), 1)  # newest 6 always stay
+        self.assertEqual(len(context.fit([{"role": "user", "content": "x" * 9000}])), 1)  # the newest line always goes
+
+    def test_glossary_for_a_paragraph(self):
+        terms = [Term("AI", "人工智能"), Term("OpenAI", "OpenAI"), Term("李华", "Li Hua"), Term("agent", "智能体")]
+        table = {
+            "OpenAI said AI agents are coming.": ["AI", "OpenAI"],  # word by word: agent is not agents
+            "He said it again.": [],  # "said" holds the letters of AI, not the word
+            "李华在北京。": ["李华"],
+        }
+        for source, chosen in table.items():
+            self.assertEqual([t.source for t in context.glossary_for(source, terms)], chosen, source)
+        self.assertEqual(context.glossary_for("AI and OpenAI", terms, budget=10), [Term("AI", "人工智能")])
+
+
 class Stored(unittest.TestCase):
     """Values written to enum columns of user.db."""
 
@@ -222,13 +252,13 @@ class Stored(unittest.TestCase):
             for node in ast.walk(ast.parse(p.read_text())):
                 found |= {c.value for c in tasks(node) if isinstance(c, ast.Constant) and isinstance(c.value, str)}
         self.assertEqual(found, {"judge_to_en", "judge_to_zh", "check", "explain", "translate_line", "hint", "open",
-                                 "reply", "easier", "render"})
+                                 "reply", "easier", "summarize", "render", "terms"})
 
     def test_model_call_outcome(self):
         assigned = literals("agent/runtime.py", lambda n: n.value if isinstance(n, ast.Assign)
                             and getattr(n.targets[0], "id", "") == "outcome" else None)
         self.assertEqual(assigned | literals("agent/runtime.py", call_arg("_log", 1)),
-                         {"ok", "malformed", "failed", "stopped"})
+                         {"ok", "malformed", "invalid", "failed", "stopped"})
 
     def test_own_entry_origin(self):
         origins = set().union(*(literals(p.relative_to(PET), call_arg("add_item", 2))

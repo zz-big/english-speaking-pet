@@ -9,6 +9,13 @@ from ..texts import Common
 
 def run(sessions: Sessions, speaker):
     reading = sessions.reading()
+    try:
+        browse(reading, speaker)
+    finally:
+        reading.close()
+
+
+def browse(reading: Reading, speaker):
     while True:
         items = reading.all()[:screens.ARTICLES_LISTED]
         ui.draw(screens.articles(items))

@@ -1,3 +1,4 @@
+import json
 import re
 from collections.abc import Iterator
 
@@ -24,6 +25,14 @@ TRANSLATE_SCHEMA = {"type": "object", "additionalProperties": False, "required":
                     "properties": {"zh": {"type": "string"}}}
 EASIER = """Rewrite this for a beginner who did not understand it: {}
 Keep the same meaning and the same question. Use at most 6 very common words per sentence. Output only the new text."""
+NOTES = """You keep short notes on a voice chat between a friend (assistant) and an adult learner of English (user),
+so the chat can go on once its old lines are dropped. You get the notes so far and the next lines.
+notes: the updated notes, at most 60 words, plain English, about the learner in the third person: what was talked about,
+what the learner said about their life, and the questions the friend already asked. Only what the lines say; add nothing."""
+NOTES_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["notes"],
+                "properties": {"notes": {"type": "string"}}}
+NOTES_MOST_WORDS = 90
+EARLIER = "\nEarlier in this chat (your notes): {}"
 SORRY = "Sorry, could you say that again?"
 OPENING = "(Start: greet me briefly and ask one easy question.)"
 
@@ -33,6 +42,17 @@ def persona(level, phrases):
     if phrases:
         system += PHRASES.format("\n- ".join(phrases))
     return system
+
+
+def with_notes(system, notes):
+    return system + EARLIER.format(notes) if notes else system
+
+
+def notes(run: Runner, before, lines):
+    said = [{"who": "friend" if m["role"] == "assistant" else "learner", "text": m["content"]} for m in lines]
+    a = run.ask("summarize", NOTES, json.dumps({"notes": before, "lines": said}, ensure_ascii=False), NOTES_SCHEMA,
+                max_tokens=160, valid=lambda a: 0 < len(a["notes"].split()) <= NOTES_MOST_WORDS)
+    return a["notes"].strip()
 
 
 def opening():

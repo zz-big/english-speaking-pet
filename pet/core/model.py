@@ -174,6 +174,12 @@ class Graded:
 
 
 @dataclass(frozen=True)
+class Term:
+    source: str
+    target: str
+
+
+@dataclass(frozen=True)
 class ModelCall:
     task: str
     model: str

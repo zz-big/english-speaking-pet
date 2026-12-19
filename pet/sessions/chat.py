@@ -5,6 +5,7 @@ from collections.abc import Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 
+from ..core import context
 from ..core.ports import ModelError, Records
 from ..core.rules import CHAT_LEVELS
 from ..core.text import contains, words
@@ -16,7 +17,6 @@ LOST = re.compile(r"(don't|do not|didn't|can't|cannot) (really )?(understand|get
                   r"|speak chinese|in chinese|what do you mean|say (that|it) again|repeat that"
                   r"|^(pardon|sorry|what)\W*$", re.I)
 MAX_CORRECTIONS = 3
-HISTORY = 20
 
 
 @dataclass(frozen=True)
@@ -57,6 +57,8 @@ class Chatting:
         self.used = set()
         self.system = talk.persona(CHAT_LEVELS[self.level].talk, [t.en for t in self.targets])
         self.messages = []
+        # The oldest lines go into notes the model keeps, written in the background; messages[:folded] are in them.
+        self.notes, self.folded, self.folding = "", 0, None
         self.said: list[Said] = []
         self.pool = ThreadPoolExecutor(1)
         # The Chinese of the friend's last line. From intermediate level on, it is made while the learner thinks and
@@ -97,7 +99,7 @@ class Chatting:
         yield Event("reply")
         self.parts = []
         try:
-            for s in talk.reply(self.models, task, self.system, messages):
+            for s in talk.reply(self.models, task, talk.with_notes(self.system, self.notes), messages):
                 self.parts.append(s)
                 yield Event("sentence", s)
         except ModelError:
@@ -167,7 +169,19 @@ class Chatting:
         self.messages.append({"role": "user", "content": text})
         if lost:
             return talk.easier(last), True
-        return self.messages[-HISTORY:], False
+        self.fold()
+        return context.fit(self.messages[self.folded:]), False
+
+    def fold(self):
+        if self.folding and self.folding.done():
+            try:
+                self.notes, self.folded = self.folding.result()
+            except ModelError:
+                pass  # the newest lines that fit still go along; folding is tried again
+            self.folding = None
+        if self.folding is None and (n := context.to_fold(self.messages[self.folded:])):
+            notes, lines, end = self.notes, self.messages[self.folded:self.folded + n], self.folded + n
+            self.folding = self.pool.submit(lambda: (talk.notes(self.models, notes, lines), end))
 
     def unanswered(self):
         self.messages.pop()
