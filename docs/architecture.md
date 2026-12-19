@@ -6,7 +6,7 @@
 
 ## 1. 原则
 
-1. 端口与适配器：核心层用接口声明需要什么，适配器去实现，只有 `app.py` 负责组装。界面只拿到会话（`sessions/factory.py`），拿不到学习记录和模型。
+1. 端口与实现：核心层用接口声明需要什么，存储、本地模型、语音三层去实现，agent 层只通过接口使用模型，只有 `app.py` 负责组装。界面只拿到会话（`sessions/factory.py`），拿不到学习记录和模型。
 2. 功能逻辑和界面分开：学习、巩固、翻译、聊天、文章的流程写在会话层，只收动作、只出视图数据；CLI 和 App 只负责显示和输入。同一个功能只写一次逻辑。
 3. 依赖只朝一个方向，由测试保证（`tests/test_layers.py`、`tests/test_layout.py`）。
 4. 每个模块只做一件事、只有一个归属：SQL、文案、终端输出、网页界面各在一处。
@@ -17,7 +17,7 @@
 ## 2. 分层
 
 ```
-                       pet/app.py（组装：构建适配器和会话，启动 CLI 或 App）
+                       pet/app.py（组装：构建存储、模型、语音和会话，启动 CLI 或 App）
                             │
               ┌─────────────┴─────────────┐
               ▼                           ▼
@@ -27,19 +27,23 @@
                             ▼          共用：pet/texts.py（所有文案）
                      pet/sessions/  会话：每个功能的流程，收动作、出视图数据
                             │
-                     pet/services/  判分、纠错、文章翻译、录音识别
+                     pet/agent/     给模型的任务：提示词、输出格式、解析（判分、纠错、聊天、翻译）
                             │
                             ▼
-   pet/core（值、端口、规则）  ◄──实现──  pet/adapters（SQLite、FSRS、模型、音频）
+                  pet/core（值、端口、规则）
+                            ▲ 实现端口
+              ┌─────────────┼─────────────┐
+     pet/storage/       pet/llm/        pet/voice/
+     SQLite、FSRS     本地模型运行     麦克风、朗读、录音转文字
 ```
 
 | 层 | 可以导入 | 不能导入 |
 |---|---|---|
 | `pet/core/` | 标准库 | `pet` 里的其他任何模块 |
-| `pet/adapters/` | `core`、第三方包 | 其他各层 |
-| `pet/services/` | `core` | 会话、界面、适配器 |
-| `pet/sessions/` | `core`、`services` | 界面、适配器 |
-| `pet/cli/`、`pet/mac/` | `sessions`、`core` 的值、`texts` | 适配器、彼此 |
+| `pet/storage/`、`pet/llm/`、`pet/voice/` | `core`、第三方包 | 其他各层、彼此 |
+| `pet/agent/` | `core` | 其他各层、第三方包 |
+| `pet/sessions/` | `core`、`agent` | 界面、存储、模型、语音 |
+| `pet/cli/`、`pet/mac/` | `sessions`、`core` 的值、`texts` | 其他各层、彼此 |
 | `pet/app.py`、`pet/config.py` | 全部 | — |
 
 ## 3. 模块
@@ -48,33 +52,45 @@
 
 | 模块 | 职责 |
 |---|---|
-| `model.py` | 各层之间传递的不可变值：`Item`、`Memory`、`Settings`、`Deck`、`Phrase`、统计行、文章的 `Article`、`Paragraph` 等。`sqlite3.Row` 和松散的 dict 不会传出适配器 |
-| `ports.py` | 接口：`Recognizer`、`ChatModel`、`StructuredModel`（合起来是 `Models`）、`Voice`、`Microphone`、`Scheduler`，以及学习者数据 `Records`，分六部分：`library`、`progress`、`settings`、`talk`、`stats`、`articles` |
+| `model.py` | 各层之间传递的不可变值：`Item`、`Memory`、`Settings`、`Deck`、`Phrase`、统计行、文章的 `Article`、`Paragraph` 等。`sqlite3.Row` 和松散的 dict 不会传出存储层 |
+| `ports.py` | 接口和语音格式（`SAMPLE_RATE`）：`Recognizer`、`ChatModel`、`StructuredModel`（合起来是 `Models`）、`Voice`、`Microphone`、`Scheduler`，以及学习者数据 `Records`，分六部分：`library`、`progress`、`settings`、`talk`、`stats`、`articles` |
 | `rules.py` | 学习规则：练习步骤（`PATHS`）、能力、评分、学习日、`CHAT_LEVELS` |
 | `memory.py` | 基于 `Scheduler` 的评分规则：每项能力每个学习日只评一次，复习顺序 |
 | `agenda.py` | 今天要做什么：到期的复习和按设置来的新内容 |
 | `text.py` | 文本规范化和匹配，用于比对口头回答；粘贴文本的分段、标题和语言判断（`split_article`） |
 
-### 适配器（`pet/adapters/`）
+### 存储（`pet/storage/`）
 
 | 模块 | 实现 | 依靠 |
 |---|---|---|
 | `sql.py` | — | 两个建表语句和全部查询，都是具名常量 |
 | `store.py` | `Records`（每部分一个类） | SQLite：打开 `user.db`，以只读方式挂上 `content.db` |
-| `fsrs.py` | `Scheduler` | `fsrs` 包 |
-| `models.py`、`llama.py` | `Models` | 自己启动的 llama-server，或任何 OpenAI 兼容服务；两个通道（聊天、检查） |
-| `audio.py` | `Microphone`、`Voice` | ffmpeg（音频只在内存里）、macOS `say` |
+| `fsrs.py` | `Scheduler` | `fsrs` 包；记忆状态以不透明的 `card` 存进 `skill` 表 |
 
-### 服务（`pet/services/`）
+### 本地模型（`pet/llm/`）
 
-无界面的能力，供会话调用：
+| 模块 | 实现 | 依靠 |
+|---|---|---|
+| `llama.py` | — | 启动、等待、停止 llama-server 进程；HTTP 请求和流式读取 |
+| `models.py` | `Models` | 自己启动的 llama-server，或任何 OpenAI 兼容服务；两个通道（聊天、检查）；把录音打包成 wav 发给语音识别 |
+
+### 语音（`pet/voice/`）
 
 | 模块 | 职责 |
 |---|---|
-| `judge.py` | 把回答和参考答案比对判分（说出来、翻译）；提示词和输出格式 |
-| `correct.py` | 聊天的语法检查和解释；提示词和输出格式 |
+| `audio.py` | `Microphone`、`Voice`：ffmpeg 录音（只在内存里）、macOS `say` 朗读 |
 | `ear.py` | 一次录音到文字：`begin()` 开始录、`end()` 停止并识别，返回文字或出了什么问题（没有模型、没有麦克风、没听到、环境太吵） |
-| `render.py` | 文章一段的翻译：提示词，前一段原文和译文作为前一轮对话附上以保持术语一致，流式返回 |
+
+### Agent（`pet/agent/`）
+
+给模型的每一项任务：提示词、要求的输出格式和结果解析。只通过 `core` 的 `ChatModel` / `StructuredModel` 端口调用，不知道背后是内置模型还是外部服务；什么时候调用、结果怎么用由会话决定，模型不决定下一步。
+
+| 模块 | 职责 |
+|---|---|
+| `judge.py` | 把回答和参考答案比对判分（说出来、翻译） |
+| `correct.py` | 聊天的语法检查和解释 |
+| `chat.py` | 聊天对象的人设和目标短语、开场、简化重说、提示、单句翻译、把流式回复切成句子 |
+| `render.py` | 文章一段的翻译：前一段原文和译文作为前一轮对话附上以保持术语一致，流式返回 |
 
 ### 会话（`pet/sessions/`）
 
@@ -87,7 +103,7 @@
 | `rounds.py` | `Round` / `Cards`：一轮里的排队，`next()` 给下一个内容和进度，`record(item, outcome, seconds)` 记录作答、决定是否重出、推进步骤；`confusions()` 给出混淆词，`heard()` 记录口头回答，`settle(judged, objection)` 在学习者提出异议（听错了 / 我这样说也行）后给出结果并标记听错 |
 | `exercises/` | 每种练习一个模块，`@register` 注册，只有逻辑；每轮用 `bind()` 拿到学习记录和模型：`flash` 的评分、`choose` 的选项和混淆记录、`order` / `fill` 的逐键输入状态（`Typing`）、`say` 的判分结果（`Said`）和争议处理 |
 | `translate.py` | `Translating`：本轮题目、`judge(question, said)`、`heard()`、`record(question, verdict, said, objection, seconds)`（异议和听错标记在这里处理），统计做了几句、对了几句 |
-| `chat.py` | `Chatting`：提示词；`open()` 开场、`turn(text, voice)` 一轮对话，都以事件（`Event`：中文、用上目标词、开始回复、一句回复、回复完、失败、当场纠错）按显示顺序交给界面；后台中文翻译和语法检查、`hint()`、`undo()`；`review()` 结束对话并逐条给出解释好的纠错（`Correction`），`vote(correction, vote)` 记下评价 |
+| `chat.py` | `Chatting`：`open()` 开场、`turn(text, voice)` 一轮对话，都以事件（`Event`：中文、用上目标词、开始回复、一句回复、回复完、失败、当场纠错）按显示顺序交给界面；后台中文翻译和语法检查、`hint()`、`undo()`；`review()` 结束对话并逐条给出解释好的纠错（`Correction`），`vote(correction, vote)` 记下评价 |
 | `stats.py` | 统计页数据 `summary()`、单个内容 `detail()`、遗忘曲线 `curve()`、技术数据 `tech()` |
 | `settings.py` | `Setting`：设置页数据 `view()`、各项选项、保存、语速、按目标列词书；`ModelChoice`：配置里有哪些模型、当前用哪个、缺哪些文件、数据会不会发到别处（`Leaving`）、切换（`Switched`） |
 | `today.py` | 主菜单 / 首页数据 `today()`、默认是否静音、是否第一次运行 |
@@ -114,7 +130,7 @@
 | 模块 | 职责 |
 |---|---|
 | `pet/config.py` | 唯一读取环境变量和 `config.toml` 的地方 |
-| `pet/app.py` | 构建适配器、`ModelChoice` 和 `Sessions`，检查模型文件，把模型加载提示接到界面上，然后启动界面。`./talk` 启动 CLI；`./talk --app` 打开桌面窗口（尚未实现） |
+| `pet/app.py` | 构建存储、模型、语音、`ModelChoice` 和 `Sessions`，检查模型文件，把模型加载提示接到界面上，然后启动界面。`./talk` 启动 CLI；`./talk --app` 打开桌面窗口（尚未实现） |
 | `scripts/content/check.py` | 词典格式，以校验器的形式 |
 | `scripts/content/build.py` | 校验通过后，把词典生成 `content.db` |
 | `scripts/content/review.py` | 确认、修改（立即校验）或删除草稿词 |
@@ -127,7 +143,7 @@ dictionary/ ──校验──► 生成 ──► data/content.db   只读，�
                                data/user.db      学习者自己的，永不重建
 ```
 
-软件打开 `user.db`，把 `content.db` 挂成 `content`。词条 id（`w:agree`、`s:<小写英文>`）永远不变，所以每次重建后学习记录都能对上。两个建表语句都在 `pet/adapters/sql.py`。
+软件打开 `user.db`，把 `content.db` 挂成 `content`。词条 id（`w:agree`、`s:<小写英文>`）永远不变，所以每次重建后学习记录都能对上。两个建表语句都在 `pet/storage/sql.py`。
 
 ### content.db
 

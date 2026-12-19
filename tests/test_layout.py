@@ -74,7 +74,7 @@ class Layout(unittest.TestCase):
                         and node.func.id in ("print", "input"):
                     self.fail(f"{path.relative_to(ROOT)}:{node.lineno} calls {node.func.id}; use ui")
                 if isinstance(node, ast.Attribute) and node.attr in ("stdout", "frame", "bar") \
-                        and "adapters" not in path.parts:  # adapters read process pipes, not the terminal
+                        and not {"llm", "voice"} & set(path.parts):  # these read process pipes, not the terminal
                     self.fail(f"{path.relative_to(ROOT)}:{node.lineno} uses .{node.attr}; use ui.draw")
 
     def test_only_screens_style_and_arrange(self):

@@ -22,14 +22,17 @@ uv run python scripts/content/review.py   # confirm, edit or reject draft words
 
 ## Structure
 
-- Layers (`tests/test_layers.py`): `core` imports nothing else; `adapters` and `services` only `core`; `sessions`
-  only `core` and `services`; interfaces (`cli`, later `mac`) only `sessions`, `core` and `texts`, and get only
-  `Sessions` (`sessions/factory.py`). Only `app.py` wires adapters; only `config.py` reads the environment.
+- Layers (`tests/test_layers.py`): `core` (values, ports, rules) imports nothing else. `storage` (SQLite, FSRS),
+  `llm` (the local model runtime) and `voice` (microphone, speech, recognition) implement core's ports and import
+  only `core`. `agent` holds every prompt, schema and parse of a model's answer, over core's model ports only.
+  `sessions` import only `core` and `agent`. Interfaces (`cli`, later `mac`) import only `sessions`, `core` and
+  `texts`, and get only `Sessions` (`sessions/factory.py`). Only `app.py` wires the layers; only `config.py` reads
+  the environment.
 - A feature's flow (what to ask, how it grades, what is logged, what comes next, how a failure is undone) is written
   once, in `sessions/`. Long work reaches the interface as a generator of events (`chat.Event`,
   `articles.Rendered`); the interface shows them and turns keys into actions (e.g. `rules.MISHEARD`), nothing more.
-- One home each (`tests/test_layout.py`): SQL in `adapters/sql.py` as named queries; wording in `texts.py`;
-  terminal layout in `cli/screens.py`; terminal output in `cli/ui.py`.
+- One home each (`tests/test_layout.py`): SQL in `storage/sql.py` as named queries; prompts in `agent/`; wording
+  in `texts.py`; terminal layout in `cli/screens.py`; terminal output in `cli/ui.py`.
 - Every model call can raise `ModelError`: degrade on the current screen, never exit. The prompts were measured on
   the built-in 4B; after changing one, try it on that model.
 

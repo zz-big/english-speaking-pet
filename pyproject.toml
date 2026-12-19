@@ -30,4 +30,4 @@ select = ["E", "W", "F", "B"]
 
 [tool.ruff.lint.per-file-ignores]
 # Model prompts: rewrapping their lines would change what the models are told.
-"pet/{services/correct,services/judge,sessions/chat}.py" = ["E501"]
+"pet/agent/*.py" = ["E501"]

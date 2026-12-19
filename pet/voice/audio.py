@@ -1,16 +1,13 @@
 """Audio stays in memory, never on disk."""
-import io
 import queue
 import shlex
 import subprocess
 import threading
-import wave
 
 import numpy as np
 
+from ..core.ports import SAMPLE_RATE as RATE
 from ..core.ports import MicrophoneError
-
-RATE = 16000
 
 
 class FfmpegMicrophone:
@@ -65,16 +62,6 @@ class Recording:
     def cancel(self):
         self._proc.kill()
         self._proc.wait()
-
-
-def wav_bytes(samples):
-    buf = io.BytesIO()
-    with wave.open(buf, "wb") as w:
-        w.setnchannels(1)
-        w.setsampwidth(2)
-        w.setframerate(RATE)
-        w.writeframes(samples.tobytes())
-    return buf.getvalue()
 
 
 def quality(samples):

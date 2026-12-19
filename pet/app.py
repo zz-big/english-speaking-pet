@@ -3,13 +3,13 @@ import argparse
 import signal
 import sys
 
-from .adapters.audio import FfmpegMicrophone, SayVoice
-from .adapters.models import ServerModels
-from .adapters.store import LibraryMissing, open_records
+from .voice.audio import FfmpegMicrophone, SayVoice
+from .llm.models import ServerModels
+from .storage.store import LibraryMissing, open_records
 from .cli import menu, stats
 from .cli.ear import Ear
 from .config import Config, ConfigError
-from .services import ear
+from .voice import ear
 from .sessions.factory import Sessions
 from .sessions.settings import KINDS, ModelChoice
 from .texts import Errors

@@ -1,5 +1,5 @@
-"""The dependency funnel: core needs nothing; services need core; sessions need services and core; the
-interfaces need only sessions, core values and wording; only app.py picks adapters."""
+"""The dependency funnel: core needs nothing; storage, llm, voice and agent need only core; sessions need agent
+and core; the interfaces need only sessions, core values and wording; only app.py picks implementations."""
 import ast
 import unittest
 from pathlib import Path
@@ -42,15 +42,17 @@ class Layers(unittest.TestCase):
     def test_core_needs_nothing_else(self):
         self.check(PET.glob("core/*.py"), {"core"}, outside_ok=False)
 
-    def test_adapters_need_only_core(self):
-        self.check(PET.glob("adapters/*.py"), {"core", "adapters"})
+    def test_implementations_need_only_core(self):
+        for layer in ("storage", "llm", "voice"):
+            self.check(PET.glob(f"{layer}/*.py"), {"core", layer})
 
-    def test_services_need_only_core(self):
-        self.check(PET.glob("services/*.py"), {"core", "services"}, outside_ok=False)
+    def test_agent_needs_only_core(self):
+        """Prompts and what a model is asked for, over the core's model ports: any backend can answer them."""
+        self.check(PET.glob("agent/*.py"), {"core", "agent"}, outside_ok=False)
 
     def test_sessions_know_no_interface(self):
-        """The flow of each feature, written once for every interface: no wording, no screens, no adapters."""
-        self.check(PET.rglob("sessions/**/*.py"), {"core", "services", "sessions"}, outside_ok=False)
+        """The flow of each feature, written once for every interface: no wording, no screens, no storage or models."""
+        self.check(PET.rglob("sessions/**/*.py"), {"core", "agent", "sessions"}, outside_ok=False)
 
     def test_interfaces_go_through_the_sessions(self):
         """An interface shows and reads input; it never picks an implementation or calls a service itself."""
@@ -85,7 +87,7 @@ class Layers(unittest.TestCase):
 
     def test_features_reach_data_only_through_the_store(self):
         """No feature runs SQL itself: it calls a named Store method."""
-        features = [f for f in PET.rglob("*.py") if "adapters" not in f.parts]
+        features = [f for f in PET.rglob("*.py") if "storage" not in f.parts]
         for f in features:
             for node in ast.walk(ast.parse(f.read_text())):
                 if isinstance(node, ast.Attribute) and node.attr in ("db", "execute", "executescript"):

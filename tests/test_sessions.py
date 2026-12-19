@@ -4,7 +4,7 @@ import types
 import unittest
 from pathlib import Path
 
-from pet.adapters.store import Database
+from pet.storage.store import Database
 from pet.core.ports import ModelError
 from pet.core.rules import FINE, MISHEARD
 from pet.core.text import language, split_article

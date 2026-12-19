@@ -18,13 +18,13 @@ from pathlib import Path
 from unittest import mock
 
 from pet.cli import drill, menu, screens, stats, ui
-from pet.adapters.audio import SayVoice
-from pet.adapters.store import Database
+from pet.voice.audio import SayVoice
+from pet.storage.store import Database
 from pet.sessions.settings import ModelChoice
 from pet.sessions.factory import Sessions
 from pet.config import Config
 from pet.cli.chat import Chat
-from pet.adapters.sql import CONTENT_SCHEMA
+from pet.storage.sql import CONTENT_SCHEMA
 from pet.core.ports import ModelError
 from pet.cli import exercises
 from pet.sessions.exercises import choose
@@ -184,7 +184,7 @@ class Screens(unittest.TestCase):
         time.tzset()
         ticks = itertools.count()
         for patch in (mock.patch.object(ui, "TTY", False), mock.patch("datetime.datetime", Frozen),
-                      mock.patch("pet.core.rules.now", lambda: NOW), mock.patch("pet.adapters.store.now", lambda: NOW),
+                      mock.patch("pet.core.rules.now", lambda: NOW), mock.patch("pet.storage.store.now", lambda: NOW),
                       mock.patch("pet.sessions.stats.now", lambda: NOW), mock.patch.object(exercises, "PAUSE_NOTE", 0),
                       mock.patch("time.perf_counter", lambda: float(next(ticks)))):
             patch.start()

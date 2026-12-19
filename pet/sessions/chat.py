@@ -8,32 +8,13 @@ from dataclasses import dataclass
 from ..core.ports import ModelError, Records
 from ..core.rules import CHAT_LEVELS
 from ..core.text import contains, words
-from ..services.correct import check, explain
+from ..agent import chat as talk
+from ..agent.correct import check, explain
 
-SYSTEM = """You are a warm, curious friend chatting by voice with an adult Chinese learner of English.
-React in one short sentence, then ask at most one simple question. Prefer what, why, how, who or where over yes/no questions.
-{level}
-Never correct or comment on the learner's English; react to what they mean.
-The text comes from speech recognition and may contain wrong words. If it makes no sense, say you did not catch it and ask again.
-Plain spoken English only: no emoji, no lists, no Chinese."""
-PHRASES = """
-The learner is practising the words and sentences below. When the talk allows, ask about a situation in their own life
-where they would use one, so that they get to say it. Never say these sentences yourself.
-- {}"""
-HINT = """You help an adult Chinese learner who does not know what to say next.
-You get what their friend just said. Invent a simple, believable reply from the learner's side.
-reply_en: that reply, one short sentence starting with "I", "We", "My", "Yes" or "No". Never repeat the friend's words as the reply.
-reply_zh: the same reply in natural Simplified Chinese."""
-HINT_INPUT = "Friend: {friend}"
-HINT_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["reply_en", "reply_zh"],
-               "properties": {"reply_en": {"type": "string"}, "reply_zh": {"type": "string"}}}
-TRANSLATE_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["zh"],
-                    "properties": {"zh": {"type": "string"}}}
 STOP = {"quit", "please quit", "stop", "please stop", "exit", "bye", "goodbye", "bye bye"}
-LOST = re.compile(r"(don't|do not|didn't|can't|cannot) (really )?(understand|get it|know what you)|speak chinese|in chinese"
-                  r"|what do you mean|say (that|it) again|repeat that|^(pardon|sorry|what)\W*$", re.I)
-EASIER = """Rewrite this for a beginner who did not understand it: {}
-Keep the same meaning and the same question. Use at most 6 very common words per sentence. Output only the new text."""
+LOST = re.compile(r"(don't|do not|didn't|can't|cannot) (really )?(understand|get it|know what you)"
+                  r"|speak chinese|in chinese|what do you mean|say (that|it) again|repeat that"
+                  r"|^(pardon|sorry|what)\W*$", re.I)
 MAX_CORRECTIONS = 3
 HISTORY = 20
 
@@ -67,22 +48,6 @@ class Said:
     check: Future | None = None
 
 
-def sentences(pieces):
-    """So speech can start early."""
-    buf = ""
-    for piece in pieces:
-        buf += piece
-        while m := re.search(r"[.!?][\"')]*\s+", buf):
-            yield buf[:m.end()].strip()
-            buf = buf[m.end():]
-    if buf.strip():
-        yield buf.strip()
-
-
-SORRY = "Sorry, could you say that again?"
-OPENING = "(Start: greet me briefly and ask one easy question.)"
-
-
 class Chatting:
     def __init__(self, models, records: Records):
         self.models, self.records = models, records
@@ -90,9 +55,7 @@ class Chatting:
         self.timing, self.level = settings.correct, settings.chat_level
         self.targets = records.progress.recent_phrases()
         self.used = set()
-        self.system = SYSTEM.format(level=CHAT_LEVELS[self.level].talk)
-        if self.targets:
-            self.system += PHRASES.format("\n- ".join(t.en for t in self.targets))
+        self.system = talk.persona(CHAT_LEVELS[self.level].talk, [t.en for t in self.targets])
         self.messages = []
         self.said: list[Said] = []
         self.pool = ThreadPoolExecutor(1)
@@ -108,7 +71,7 @@ class Chatting:
 
     def open(self):
         self.models.ensure()
-        return self.reply([{"role": "user", "content": OPENING}])
+        return self.reply(talk.opening())
 
     def turn(self, text, voice, asr_ms=None, started=None):
         started = time.perf_counter() if started is None else started
@@ -134,7 +97,7 @@ class Chatting:
         yield Event("reply")
         self.parts = []
         try:
-            for s in sentences(self.models.chat([{"role": "system", "content": self.system}, *messages])):
+            for s in talk.reply(self.models, self.system, messages):
                 self.parts.append(s)
                 yield Event("sentence", s)
         except ModelError:
@@ -150,8 +113,8 @@ class Chatting:
                 pass  # the answer itself came through; the translation is only a help
 
     def replied(self, translate=False):
-        fallback = None if self.parts else SORRY
-        self.messages.append({"role": "assistant", "content": " ".join(self.parts or [SORRY])})
+        fallback = None if self.parts else talk.SORRY
+        self.messages.append({"role": "assistant", "content": " ".join(self.parts or [talk.SORRY])})
         self.shown = False
         at_once = translate or self.level == "beginner"
         if not at_once:
@@ -159,7 +122,7 @@ class Chatting:
         return fallback, at_once
 
     def chinese(self, text):
-        return self.models.ask("Translate into natural Simplified Chinese.", text, TRANSLATE_SCHEMA)["zh"]
+        return talk.chinese(self.models, text)
 
     def chinese_of_last(self):
         if self.shown:
@@ -203,7 +166,7 @@ class Chatting:
         last = self.last
         self.messages.append({"role": "user", "content": text})
         if lost:
-            return [{"role": "user", "content": EASIER.format(last)}], True
+            return talk.easier(last), True
         return self.messages[-HISTORY:], False
 
     def unanswered(self):
@@ -218,8 +181,7 @@ class Chatting:
         return None
 
     def hint(self):
-        a = self.models.ask(HINT, HINT_INPUT.format(friend=self.last), HINT_SCHEMA)
-        return a["reply_zh"], a["reply_en"]
+        return talk.hint(self.models, self.last)
 
     def undo(self):
         if not self.said:

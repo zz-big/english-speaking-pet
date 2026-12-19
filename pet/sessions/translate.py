@@ -3,7 +3,7 @@ from dataclasses import dataclass
 
 from ..core.ports import ModelError, Records
 from ..core.rules import CHAT_LEVELS, MISHEARD
-from ..services.judge import changed_words, judge
+from ..agent.judge import changed_words, judge
 
 ROUND = 10
 

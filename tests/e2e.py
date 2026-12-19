@@ -11,15 +11,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from pet.cli import ui  # noqa: E402
-from pet.adapters.audio import FfmpegMicrophone, SayVoice  # noqa: E402
-from pet.adapters.models import ServerModels  # noqa: E402
-from pet.adapters.store import Database  # noqa: E402
+from pet.voice.audio import FfmpegMicrophone, SayVoice  # noqa: E402
+from pet.llm.models import ServerModels  # noqa: E402
+from pet.storage.store import Database  # noqa: E402
 from pet.cli.chat import Chat  # noqa: E402
 from pet.config import Config  # noqa: E402
 from pet.core.rules import DONE  # noqa: E402
 from pet.cli.drill import Drill  # noqa: E402
 from pet.cli.ear import Ear  # noqa: E402
-from pet.services import ear as services_ear  # noqa: E402
+from pet.voice import ear as voice_ear  # noqa: E402
 from pet.sessions.factory import Sessions  # noqa: E402
 
 config = Config.from_env()
@@ -65,7 +65,7 @@ with tempfile.TemporaryDirectory() as tmp:
         records.progress.log(entry, "fill", skill="recall_en")
         records.progress.log(entry, "choose", skill="recall_zh")
     with ServerModels(config.asr, config.llm, config.logs) as models:
-        ear, speaker = Ear(services_ear.Ear(models, mic)), SayVoice(mute=True)
+        ear, speaker = Ear(voice_ear.Ear(models, mic)), SayVoice(mute=True)
         script(tmp, [
             speak("A cup of tea."), "enter",
             speak("I believe."), "enter",

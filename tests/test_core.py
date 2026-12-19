@@ -20,18 +20,19 @@ from pet.cli import drill, menu, ui
 from pet.sessions import stats
 from pet.sessions.settings import Setting
 from pet.sessions.factory import Sessions
-from pet.services import judge as services_judge
+from pet.agent import judge as agent_judge
 from pet.cli import exercises
 from pet.sessions.exercises import EXERCISES, base, choose, say
 from pet.sessions.rounds import Round
-from pet.adapters.audio import SayVoice, quality
-from pet.adapters.llama import LlamaServer, form, post, stream
-from pet.adapters.models import Endpoint, ServerModels
+from pet.voice.audio import SayVoice, quality
+from pet.llm.llama import LlamaServer, form, post, stream
+from pet.llm.models import Endpoint, ServerModels
 from pet.config import Config, ConfigError, Model
-from pet.adapters.store import Database
+from pet.storage.store import Database
 from pet.cli.chat import Chat
-from pet.sessions.chat import Said, changed, sentences
-from pet.adapters.sql import CONTENT_SCHEMA
+from pet.agent.chat import sentences
+from pet.sessions.chat import Said, changed
+from pet.storage.sql import CONTENT_SCHEMA
 from pet.core.ports import ModelError
 from pet.core import agenda, rules
 from pet.core import memory as core_memory
@@ -107,7 +108,7 @@ class Translating(unittest.TestCase):
         return types.SimpleNamespace(ask=lambda *a: {"problem_zh": "x", "verdict": verdict, "better": better})
 
     def test_two_grades_and_a_better_wording_only_when_it_differs(self):
-        judge = services_judge.judge
+        judge = agent_judge.judge
         self.assertEqual(judge(None, True, "我同意。", "I agree.", "i agree"), ("right", None))  # no model needed
         self.assertEqual(judge(self.models("minor", "I agree with you."), True, "", "", "I agree you."),
                          ("right", "I agree with you."))
@@ -116,8 +117,8 @@ class Translating(unittest.TestCase):
         self.assertEqual(judge(None, False, "I agree.", "我同意。", "我同意"), ("right", None))
 
     def test_changed_words_are_marked(self):
-        self.assertEqual(services_judge.changed_words("I goes home.", "I go home."), {1})
-        self.assertEqual(services_judge.changed_words("I agree you", "I agree with you."), {2})
+        self.assertEqual(agent_judge.changed_words("I goes home.", "I go home."), {1})
+        self.assertEqual(agent_judge.changed_words("I agree you", "I agree with you."), {2})
 
 
 class Pieces(unittest.TestCase):
@@ -232,7 +233,7 @@ class ModelFailures(unittest.TestCase):
 
             def stop(self):
                 events.append(("stop", self.name))
-        return events, mock.patch("pet.adapters.models.LlamaServer", Fake)
+        return events, mock.patch("pet.llm.models.LlamaServer", Fake)
 
     def wait_for(self, events, n):
         deadline = time.time() + 5
@@ -281,7 +282,7 @@ class ModelFailures(unittest.TestCase):
 
             def stop(self):
                 release.set()
-        with mock.patch("pet.adapters.models.LlamaServer", Slow), \
+        with mock.patch("pet.llm.models.LlamaServer", Slow), \
              ServerModels(Model(), Model(file=Path("l")), Path("logs"), on_load=lambda: told.append(1)) as models:
             models.start()
             time.sleep(0.05)
@@ -290,7 +291,7 @@ class ModelFailures(unittest.TestCase):
         self.assertEqual(told, [1])
 
     def test_server_that_does_not_start_is_a_model_error(self):
-        with mock.patch("pet.adapters.llama.subprocess.Popen") as popen, self.assertRaises(ModelError):
+        with mock.patch("pet.llm.llama.subprocess.Popen") as popen, self.assertRaises(ModelError):
             popen.return_value.poll.return_value = 1
             LlamaServer(log_path=Path(tempfile.mkdtemp()) / "x.log").ready()
 
@@ -298,9 +299,9 @@ class ModelFailures(unittest.TestCase):
         models = ServerModels(Model(), Model(), Path("logs"))
         models._endpoints["llm"] = Endpoint("http://unused", Model(), started=False)
         reply = {"choices": [{"message": {"content": '{"zh": "\\u001b[2J好"}'}}]}
-        with mock.patch("pet.adapters.models.post", return_value=reply):
+        with mock.patch("pet.llm.models.post", return_value=reply):
             self.assertEqual(models.ask("", "", {"required": ["zh"]}), {"zh": "[2J好"})
-        with mock.patch("pet.adapters.models.stream", return_value=iter(["Hi\x1b[1A", "!"])):
+        with mock.patch("pet.llm.models.stream", return_value=iter(["Hi\x1b[1A", "!"])):
             self.assertEqual(list(models.chat([])), ["Hi[1A", "!"])
 
     def test_a_reply_of_another_shape_is_a_model_error_but_a_bug_is_not(self):
@@ -308,19 +309,19 @@ class ModelFailures(unittest.TestCase):
         models._endpoints["llm"] = Endpoint("http://unused", Model(), started=False)
         for content in ('["a list"]', '"text"', "not json"):
             reply = {"choices": [{"message": {"content": content}}]}
-            with self.subTest(content), mock.patch("pet.adapters.models.post", return_value=reply), \
+            with self.subTest(content), mock.patch("pet.llm.models.post", return_value=reply), \
                     self.assertRaises(ModelError):
                 models.ask("", "", {})
-        with mock.patch("pet.adapters.models.post", side_effect=NameError("a bug")), self.assertRaises(NameError):
+        with mock.patch("pet.llm.models.post", side_effect=NameError("a bug")), self.assertRaises(NameError):
             models.ask("", "", {})
 
     def test_answer_missing_a_field_is_a_model_error(self):
         models = ServerModels(Model(), Model(), Path("logs"))
         models._endpoints["llm"] = Endpoint("http://unused", Model(), started=True)
         reply = {"choices": [{"message": {"content": '{"has_error": true}'}}]}
-        with mock.patch("pet.adapters.models.post", return_value=reply), self.assertRaises(ModelError):
+        with mock.patch("pet.llm.models.post", return_value=reply), self.assertRaises(ModelError):
             models.ask("", "", {"required": ["has_error", "corrected"]})
-        with mock.patch("pet.adapters.models.post", return_value={"error": "busy"}), self.assertRaises(ModelError):
+        with mock.patch("pet.llm.models.post", return_value={"error": "busy"}), self.assertRaises(ModelError):
             models.ask("", "", {})
 
 
@@ -374,7 +375,7 @@ class ModelRequests(unittest.TestCase):
         whisper = Model(url="http://h/v1", name="whisper-1", api="transcriptions")
         models._endpoints["asr"] = Endpoint("http://h/v1", whisper, False)
         models._endpoints["llm"] = Endpoint("http://h/v1", Model(url="http://h/v1"), False)
-        with mock.patch("pet.adapters.models.post_form", return_value={"text": " 我同意。 "}) as sent:
+        with mock.patch("pet.llm.models.post_form", return_value={"text": " 我同意。 "}) as sent:
             self.assertEqual(models.transcribe(np.zeros(1600, dtype=np.int16), "Chinese"), "我同意。")
         url, fields, files = sent.call_args.args
         self.assertEqual((url, fields["language"], fields["model"], files["file"][0]),
@@ -483,7 +484,7 @@ class StoreCase(unittest.TestCase):
     def test_review_log_rebuilds_the_memory_state(self):
         item, start = "w:aterm0", dt.datetime(2026, 12, 1, 12, tzinfo=dt.timezone.utc)
         for day, mistakes in ((0, 0), (2, 3), (3, 0), (9, 1), (30, 0)):
-            with mock.patch("pet.adapters.store.now", return_value=start + dt.timedelta(days=day)):
+            with mock.patch("pet.storage.store.now", return_value=start + dt.timedelta(days=day)):
                 self.records.progress.log(item, "fill", mistakes, skill="recall_en")
         stored = self.q("SELECT card, lapses FROM skill WHERE entry_id = ?", item)[0]
         rebuilt = None

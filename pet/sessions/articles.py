@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from ..core.model import ARTICLE_VIEWS, Article, Paragraph
 from ..core.ports import ModelError, Records
 from ..core.text import printable, split_article
-from ..services import render
+from ..agent import render
 
 
 @dataclass(frozen=True)

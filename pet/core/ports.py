@@ -12,10 +12,12 @@ class ModelError(RuntimeError): ...
 class MicrophoneError(RuntimeError): ...
 
 
+SAMPLE_RATE = 16000  # speech is mono int16 samples at this rate, from the microphone to the recogniser
+
+
 @runtime_checkable
 class Recognizer(Protocol):
-    def transcribe(self, samples, language: str = "English") -> str:
-        """16 kHz mono int16 samples."""
+    def transcribe(self, samples, language: str = "English") -> str: ...
 
 
 @runtime_checkable

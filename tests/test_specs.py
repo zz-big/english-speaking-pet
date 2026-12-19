@@ -4,7 +4,7 @@ import types
 import unittest
 from pathlib import Path
 
-from pet.adapters.fsrs import GRADES
+from pet.storage.fsrs import GRADES
 from pet.cli import answer as cli_answer
 from pet.cli import chat as cli_chat
 from pet.cli import exercises as cli_exercises
@@ -180,7 +180,7 @@ class Events(unittest.TestCase):
 
     def test_listening_problems_are_all_shown(self):
         table = {"no_model", "no_microphone", "not_heard"}
-        problems = literals("services/ear.py", lambda n: next((k.value for k in n.keywords if k.arg == "problem"), None)
+        problems = literals("voice/ear.py", lambda n: next((k.value for k in n.keywords if k.arg == "problem"), None)
                             if isinstance(n, ast.Call) else None)
         self.assertEqual(problems, table)
         self.assertEqual(literals("cli/ear.py", compared_with("problem")), table)

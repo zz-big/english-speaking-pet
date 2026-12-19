@@ -1,11 +1,12 @@
 import base64
 import contextlib
+import io
 import json
 import threading
+import wave
 
-from ..core.ports import ModelError
+from ..core.ports import SAMPLE_RATE, ModelError
 from ..core.text import printable
-from .audio import wav_bytes
 from .llama import MALFORMED, LlamaServer, post, post_form, stream
 
 # Separate slots keep the chat prompt cached while corrections run (llama-server started here only).
@@ -164,3 +165,13 @@ def _text(response, *path):
 
 def _answer(response):
     return _text(response, "choices", 0, "message", "content")
+
+
+def wav_bytes(samples):
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(SAMPLE_RATE)
+        w.writeframes(samples.tobytes())
+    return buf.getvalue()

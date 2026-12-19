@@ -3,7 +3,7 @@ from dataclasses import dataclass
 
 from ...core.ports import ModelError
 from ...core.text import same, words
-from ...services.judge import changed_words, judge
+from ...agent.judge import changed_words, judge
 from .base import MISSED, RIGHT, UNJUDGED, Exercise, register
 
 
