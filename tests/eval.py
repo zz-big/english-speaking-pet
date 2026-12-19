@@ -1,0 +1,159 @@
+"""Each model task on its labelled cases in tests/evals/, with the real model; fails when a task is below its bar.
+
+Run: uv run python tests/eval.py [task ...]
+"""
+import json
+import re
+import statistics
+import sys
+import types
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from pet.agent import chat as talk  # noqa: E402
+from pet.agent import render  # noqa: E402
+from pet.agent.correct import check, explain  # noqa: E402
+from pet.agent.judge import judge  # noqa: E402
+from pet.agent.runtime import Runner  # noqa: E402
+from pet.config import Config  # noqa: E402
+from pet.core.ports import ModelError  # noqa: E402
+from pet.core.rules import CHAT_LEVELS  # noqa: E402
+from pet.llm.models import ServerModels  # noqa: E402
+
+CASES = Path(__file__).parent / "evals"
+CHINESE = re.compile(r"[\u4e00-\u9fff]")
+EMOJI = re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]")
+
+
+def sentences_of(text):
+    return [s for s in re.split(r"(?<=[.!?])\s+", text.strip()) if s]
+
+
+def word_count(text):
+    return len(re.findall(r"[A-Za-z']+", text))
+
+
+def judged(run, case, to_english):
+    verdict, better = judge(run, to_english, case["source"], case["reference"], case["answer"])
+    got = "wrong" if verdict == "wrong" else "fix" if better else "right"
+    return got == case["expect"], f"{case['answer']!r}: {got}, expected {case['expect']}"
+
+
+def checked(run, case):
+    better = check(run, case["sentence"])
+    return (better is not None) == case["error"], f"{case['sentence']!r} -> {better!r}"
+
+
+def explained(run, case):
+    reason, zh = explain(run, case["original"], case["corrected"])
+    ok = bool(CHINESE.search(reason)) and len(reason) <= 30 and bool(CHINESE.search(zh))
+    return ok, f"{reason} / {zh}"
+
+
+def line_in_chinese(run, case):
+    zh = talk.chinese(run, case["en"])
+    ok = bool(CHINESE.search(zh)) and not re.search(r"[A-Za-z]{3,}", zh) and all(m in zh for m in case["must"])
+    return ok, f"{case['en']!r} -> {zh}"
+
+
+def hinted(run, case):
+    zh, en = talk.hint(run, case["friend"])
+    first = re.split(r"[\s,']", en.strip(), maxsplit=1)[0]
+    ok = (first in ("I", "We", "My", "Yes", "No")
+          and en.strip().lower() != case["friend"].lower() and bool(CHINESE.search(zh)))
+    return bool(ok), f"{case['friend']!r} -> {en} / {zh}"
+
+
+def spoken(text, most_words):
+    """What every line the learner hears must be: short, plain English, ending on a question."""
+    problems = []
+    if CHINESE.search(text) or EMOJI.search(text):
+        problems.append("not plain English")
+    if word_count(text) > most_words:
+        problems.append(f"{word_count(text)} words")
+    if len(sentences_of(text)) > 3:
+        problems.append(f"{len(sentences_of(text))} sentences")
+    return problems
+
+
+def replied(run, case):
+    messages = []
+    for i, line in enumerate(case["said"]):
+        messages.append({"role": "assistant" if i % 2 == 0 else "user", "content": line})
+    system = talk.persona(CHAT_LEVELS[case["level"]].talk, [])
+    text = " ".join(talk.reply(run, "reply", system, messages))
+    problems = spoken(text, 40)
+    return not problems, f"{case['said'][-1]!r} -> {text} {problems or ''}"
+
+
+def opened(run, case):
+    system = talk.persona(CHAT_LEVELS[case["level"]].talk, [])
+    text = " ".join(talk.reply(run, "open", system, talk.opening()))
+    problems = spoken(text, 30) + ([] if "?" in text else ["no question"])
+    return not problems, f"{case['level']} -> {text} {problems or ''}"
+
+
+def made_easier(run, case):
+    system = talk.persona(CHAT_LEVELS["beginner"].talk, [])
+    text = " ".join(talk.reply(run, "easier", system, talk.easier(case["line"])))
+    longest = max((word_count(s) for s in sentences_of(text)), default=0)
+    problems = spoken(text, 30) + ([f"a sentence of {longest} words"] if longest > 8 else [])
+    return not problems, f"-> {text} {problems or ''}"
+
+
+def rendered(run, case):
+    before = tuple(case["before"]) if "before" in case else None
+    text = "".join(render.stream(run, case["lang"], case["source"], before))
+    target_chinese = case["lang"] == "en"
+    ok = bool(text.strip()) and bool(CHINESE.search(text)) == target_chinese and all(m in text for m in case["must"])
+    return ok, f"-> {text.strip()}"
+
+
+# task: (how a case is run, share of cases that must pass)
+TASKS = {
+    "judge_to_en": (lambda run, c: judged(run, c, True), 0.85),
+    "judge_to_zh": (lambda run, c: judged(run, c, False), 0.85),
+    "check": (checked, 0.85),
+    "explain": (explained, 0.8),
+    "translate_line": (line_in_chinese, 0.8),
+    "hint": (hinted, 0.8),
+    "open": (opened, 0.8),
+    "reply": (replied, 0.8),
+    "easier": (made_easier, 0.6),
+    "render": (rendered, 0.8),
+}
+
+
+def main(names):
+    config = Config.from_env()
+    calls = []
+    below = []
+    with ServerModels(config.asr, config.llm, config.logs) as models:
+        run = Runner(models, types.SimpleNamespace(log_call=calls.append), lambda: config.llm.file.name
+                     if config.llm.file else config.llm.url)
+        for name in names or TASKS:
+            how, bar = TASKS[name]
+            cases = [json.loads(line) for line in (CASES / f"{name}.jsonl").read_text().splitlines() if line.strip()]
+            start, passed, misses = len(calls), 0, []
+            for case in cases:
+                try:
+                    ok, detail = how(run, case)
+                except ModelError as e:
+                    ok, detail = False, f"model error: {e}"
+                passed += ok
+                if not ok:
+                    misses.append(detail)
+            ms = [c.ms for c in calls[start:]]
+            rate = passed / len(cases)
+            mark = "ok " if rate >= bar else "LOW"
+            print(f"{mark} {name:15} {passed:2}/{len(cases):<2} {rate:4.0%} (bar {bar:.0%})  "
+                  f"median {statistics.median(ms) / 1000 if ms else 0:.1f}s  calls {len(ms)}", flush=True)
+            for m in misses:
+                print(f"      miss: {m}", flush=True)
+            if rate < bar:
+                below.append(name)
+    return 1 if below else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

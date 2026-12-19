@@ -45,6 +45,10 @@ CREATE TABLE IF NOT EXISTS paragraph (
   target TEXT,
   model TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (article_id, n)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS model_call (  -- no text: what was said is in turn, correction and paragraph
+  id INTEGER PRIMARY KEY, at TEXT NOT NULL, task TEXT NOT NULL, model TEXT NOT NULL,
+  outcome TEXT NOT NULL, attempts INTEGER NOT NULL, ms INTEGER NOT NULL, first_ms INTEGER,
+  sent INTEGER NOT NULL, received INTEGER NOT NULL);
 """
 
 # content.db is rebuilt by scripts/content/build.py and read only by the app.
@@ -247,6 +251,11 @@ SELECT first_sound_ms
  ORDER BY first_sound_ms
 """
 VOTES = "SELECT vote, COUNT(*) AS n FROM correction GROUP BY vote"
+ADD_MODEL_CALL = """
+INSERT INTO model_call (at, task, model, outcome, attempts, ms, first_ms, sent, received)
+VALUES (:at, :task, :model, :outcome, :attempts, :ms, :first_ms, :sent, :received)
+"""
+MODEL_CALLS = "SELECT task, outcome, ms FROM model_call ORDER BY task, ms"
 
 ARTICLE_FIELDS = """
 SELECT a.id, a.title, a.lang, a.created_at, a.read_at, a.view,

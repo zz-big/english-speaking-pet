@@ -1,0 +1,57 @@
+import json
+import time
+from collections.abc import Callable, Iterator
+
+from ..core.model import ModelCall
+from ..core.ports import CallLog, MalformedAnswer, ModelError, Models
+
+ATTEMPTS = 2  # a malformed answer is asked once more; an unreachable model is not
+
+
+class Runner:
+    def __init__(self, models: Models, log: CallLog | None = None, model: Callable[[], str] = lambda: "",
+                 clock=time.monotonic):
+        self.models, self.calls, self.model, self.clock = models, log, model, clock
+
+    def ensure(self):
+        self.models.ensure()
+
+    def ask(self, task, system, user, schema, max_tokens=200) -> dict:
+        start, sent = self.clock(), len(system) + len(user)
+        for attempt in range(1, ATTEMPTS + 1):
+            try:
+                answer = self.models.ask(system, user, schema, max_tokens)
+            except MalformedAnswer:
+                if attempt < ATTEMPTS:
+                    continue
+                self._log(task, "malformed", start, attempt, sent=sent)
+                raise
+            except ModelError:
+                self._log(task, "failed", start, attempt, sent=sent)
+                raise
+            self._log(task, "ok", start, attempt, sent=sent, received=len(json.dumps(answer, ensure_ascii=False)))
+            return answer
+
+    def chat(self, task, messages, max_tokens=90) -> Iterator[str]:
+        start, sent = self.clock(), sum(len(m["content"]) for m in messages)
+        first, received = None, 0
+        outcome = "stopped"
+        try:
+            for piece in self.models.chat(messages, max_tokens):
+                first = first if first is not None else self.clock()
+                received += len(piece)
+                yield piece
+            outcome = "ok"
+        except ModelError:
+            outcome = "failed"
+            raise
+        finally:
+            self._log(task, outcome, start, 1, first, sent, received)
+
+    def _log(self, task, outcome, start, attempts, first=None, sent=0, received=0):
+        if self.calls is None:
+            return
+        def ms(at):
+            return round((at - start) * 1000)
+        self.calls.log_call(ModelCall(task, self.model(), outcome, ms(self.clock()), attempts,
+                                      None if first is None else ms(first), sent, received))

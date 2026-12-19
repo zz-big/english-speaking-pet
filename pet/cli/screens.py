@@ -342,6 +342,8 @@ def tech(t, exercises, median):
     for r in exercises:
         line = Tech.exercise.format(name=Tech.names.get(r.exercise, r.exercise), n=r.n, seconds=r.ms / 1000)
         lines.append(line if r.exercise == "flash" else line + Tech.clean.format(rate=r.clean))
+    for c in t.calls:
+        lines.append(Tech.call.format(task=c.task, n=c.n, failed=c.failed, seconds=c.median_ms / 1000))
     return Screen(Tech.title, tuple(lines))
 
 

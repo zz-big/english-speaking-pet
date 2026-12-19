@@ -1,0 +1,16 @@
+{"sentence": "I goes to work every day.", "error": true}
+{"sentence": "Yesterday I go to the park.", "error": true}
+{"sentence": "She don't like coffee.", "error": true}
+{"sentence": "I have two brother.", "error": true}
+{"sentence": "I enjoy to cook at weekends.", "error": true}
+{"sentence": "I am agree with you.", "error": true}
+{"sentence": "He can sings very well.", "error": true}
+{"sentence": "We discussed about the plan.", "error": true}
+{"sentence": "I'm good, thanks.", "error": false}
+{"sentence": "Yeah, pretty busy this week.", "error": false}
+{"sentence": "I went to the park with my friends.", "error": false}
+{"sentence": "My boss is very busy.", "error": false}
+{"sentence": "Um, I think so.", "error": false}
+{"sentence": "I was born in 1990.", "error": false}
+{"sentence": "I'm looking forward to seeing you.", "error": false}
+{"sentence": "Gonna grab some lunch.", "error": false}

@@ -3,6 +3,7 @@ only its corrected sentence."""
 import difflib
 
 from ..core.text import same, words
+from .runtime import Runner
 
 TO_ENGLISH = """You check an adult learner's English translation of a Chinese sentence.
 You get the Chinese, a reference translation and the learner's answer. The reference is one good answer
@@ -27,10 +28,10 @@ SCHEMA = {"type": "object", "required": ["problem_zh", "verdict", "better"],
                          "better": {"type": "string"}}}
 
 
-def judge(models, to_english, source, reference, answer):
+def judge(run: Runner, to_english, source, reference, answer):
     if to_english and same(reference, answer) or not to_english and plain(reference) == plain(answer):
         return "right", None
-    a = models.ask(TO_ENGLISH if to_english else TO_CHINESE,
+    a = run.ask("judge_to_en" if to_english else "judge_to_zh", TO_ENGLISH if to_english else TO_CHINESE,
                    INPUT.format(source_language="Chinese" if to_english else "English", source=source,
                                 reference=reference, answer=answer), SCHEMA)
     if a["verdict"] == "wrong":

@@ -257,6 +257,7 @@ class Tech:
     votes = "纠错：有用 {useful}，听错 {misheard}，不用改 {unneeded}"
     exercise = "{name}：{n} 次，平均 {seconds:.1f} 秒"
     clean = "，一次做对 {rate:.0%}"
+    call = "模型 {task}：{n} 次，未成功 {failed} 次，中位数 {seconds:.1f} 秒"
     names = {"flash": "看", "choose": "选", "order": "拼", "fill": "填", "say": "说", "translate": "翻译",
              "chat": "聊天里用上"}
 

@@ -1,7 +1,7 @@
 import re
 from collections.abc import Iterator
 
-from ..core.ports import ChatModel, StructuredModel
+from .runtime import Runner
 
 SYSTEM = """You are a warm, curious friend chatting by voice with an adult Chinese learner of English.
 React in one short sentence, then ask at most one simple question. Prefer what, why, how, who or where over yes/no questions.
@@ -43,16 +43,16 @@ def easier(line):
     return [{"role": "user", "content": EASIER.format(line)}]
 
 
-def reply(models: ChatModel, system, messages) -> Iterator[str]:
-    return sentences(models.chat([{"role": "system", "content": system}, *messages]))
+def reply(run: Runner, task, system, messages) -> Iterator[str]:
+    return sentences(run.chat(task, [{"role": "system", "content": system}, *messages]))
 
 
-def chinese(models: StructuredModel, text):
-    return models.ask("Translate into natural Simplified Chinese.", text, TRANSLATE_SCHEMA)["zh"]
+def chinese(run: Runner, text):
+    return run.ask("translate_line", "Translate into natural Simplified Chinese.", text, TRANSLATE_SCHEMA)["zh"]
 
 
-def hint(models: StructuredModel, friend):
-    a = models.ask(HINT, HINT_INPUT.format(friend=friend), HINT_SCHEMA)
+def hint(run: Runner, friend):
+    a = run.ask("hint", HINT, HINT_INPUT.format(friend=friend), HINT_SCHEMA)
     return a["reply_zh"], a["reply_en"]
 
 

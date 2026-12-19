@@ -53,7 +53,7 @@
 | 模块 | 职责 |
 |---|---|
 | `model.py` | 各层之间传递的不可变值：`Item`、`Memory`、`Settings`、`Deck`、`Phrase`、统计行、文章的 `Article`、`Paragraph` 等。`sqlite3.Row` 和松散的 dict 不会传出存储层 |
-| `ports.py` | 接口和语音格式（`SAMPLE_RATE`）：`Recognizer`、`ChatModel`、`StructuredModel`（合起来是 `Models`）、`Voice`、`Microphone`、`Scheduler`，以及学习者数据 `Records`，分六部分：`library`、`progress`、`settings`、`talk`、`stats`、`articles` |
+| `ports.py` | 接口和语音格式（`SAMPLE_RATE`）：`Recognizer`、`ChatModel`、`StructuredModel`（合起来是 `Models`）、`Voice`、`Microphone`、`Scheduler`，以及学习者数据 `Records`，分七部分：`library`、`progress`、`settings`、`talk`、`stats`、`articles`、`calls`（模型调用记录）；模型的回答格式不对时抛出 `MalformedAnswer`（`ModelError` 的一种） |
 | `rules.py` | 学习规则：练习步骤（`PATHS`）、能力、评分、学习日、`CHAT_LEVELS` |
 | `memory.py` | 基于 `Scheduler` 的评分规则：每项能力每个学习日只评一次，复习顺序 |
 | `agenda.py` | 今天要做什么：到期的复习和按设置来的新内容 |
@@ -64,7 +64,7 @@
 | 模块 | 实现 | 依靠 |
 |---|---|---|
 | `sql.py` | — | 两个建表语句和全部查询，都是具名常量 |
-| `store.py` | `Records`（每部分一个类） | SQLite：打开 `user.db`，以只读方式挂上 `content.db` |
+| `store.py` | `Records`（每部分一个类） | SQLite：打开 `user.db`，以只读方式挂上 `content.db`；一个连接加一把锁，聊天后台线程记录模型调用时不会插进别的事务 |
 | `fsrs.py` | `Scheduler` | `fsrs` 包；记忆状态以不透明的 `card` 存进 `skill` 表 |
 
 ### 本地模型（`pet/llm/`）
@@ -85,8 +85,11 @@
 
 给模型的每一项任务：提示词、要求的输出格式和结果解析。只通过 `core` 的 `ChatModel` / `StructuredModel` 端口调用，不知道背后是内置模型还是外部服务；什么时候调用、结果怎么用由会话决定，模型不决定下一步。
 
+所有任务都经过 `runtime.py` 的 `Runner`：会话拿到的是它，不是模型本身。它按任务名调用模型，回答格式不对时再问一次（连不上则不重试），每次调用都记一条 `model_call`。完整的 agent 设计见 [agent.md](agent.md)。
+
 | 模块 | 职责 |
 |---|---|
+| `runtime.py` | `Runner`：`ask(task, …)`、`chat(task, …)`，重试和记录；流式调用在读完、出错或被中途放弃时记录 |
 | `judge.py` | 把回答和参考答案比对判分（说出来、翻译） |
 | `correct.py` | 聊天的语法检查和解释 |
 | `chat.py` | 聊天对象的人设和目标短语、开场、简化重说、提示、单句翻译、把流式回复切成句子 |
@@ -170,6 +173,8 @@ report(entry_id, at)
 turn(...), correction(...)       -- chat turns and correction votes, for tuning
 article(id, title, lang, created_at, read_at, view)   -- lang: zh | en, the language pasted; view: both | en | zh
 paragraph(article_id, n, source, target, model)       -- target NULL: not translated yet; model: who translated it
+model_call(id, at, task, model, outcome, attempts, ms, first_ms, sent, received)
+    -- one row per model call; no text, sent/received are characters
 ```
 
 文章的原文永远保留，重译只覆盖 `target`。软件只在聊天纠错时新建 `my_entry`（`origin = 'chat'`）；已有的 `origin = 'mine'` 条目照常学习和复习。
@@ -183,6 +188,7 @@ paragraph(article_id, n, source, target, model)       -- target NULL: not transl
 - `config.toml` 可以列出其他后端：模型文件、OpenAI 兼容服务或云端服务（语音识别还可以用 `/audio/transcriptions`）。由 `app.py` 构建选中的那个，其他模块都不知道用的是哪个。
 - 生命周期：`ServerModels` 和软件同生同灭。`app.py` 在打开界面前调用 `start()`，在后台线程里为每个本地模型文件启动 llama-server；调用来得比加载完更早时等待，并提示一次"正在加载"。离开 `with models` 时停掉所有服务，包括还在加载的；关闭 App 窗口、CLI 里的 `q`、Ctrl+C、关终端窗口（SIGHUP）和 SIGTERM 都会走到这里。切换模型时旧服务立即停止、新服务在后台启动。配置成 url 的模型不启动任何进程。
 - 每次调用都可能抛出 `ModelError`，由调用方降级。
+- 每个任务在 `tests/evals/<任务>.jsonl` 里有带答案的样例，`tests/eval.py` 用真实模型跑并对照各任务的门槛；改了提示词或换了默认模型就重跑。
 
 ## 6. 扩展点
 

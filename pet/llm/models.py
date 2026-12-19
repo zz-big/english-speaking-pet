@@ -5,7 +5,7 @@ import json
 import threading
 import wave
 
-from ..core.ports import SAMPLE_RATE, ModelError
+from ..core.ports import SAMPLE_RATE, MalformedAnswer, ModelError
 from ..core.text import printable
 from .llama import MALFORMED, LlamaServer, post, post_form, stream
 
@@ -144,11 +144,11 @@ class ServerModels:
         try:
             answer = json.loads(_answer(r))
         except ValueError as e:
-            raise ModelError(f"not JSON: {e}") from e
+            raise MalformedAnswer(f"not JSON: {e}") from e
         if not isinstance(answer, dict):
-            raise ModelError(f"not the JSON object asked for: {answer!r:.80}")
+            raise MalformedAnswer(f"not the JSON object asked for: {answer!r:.80}")
         if missing := set(schema.get("required", ())) - set(answer):
-            raise ModelError(f"answer lacks {sorted(missing)}")
+            raise MalformedAnswer(f"answer lacks {sorted(missing)}")
         return {k: printable(v) if isinstance(v, str) else v for k, v in answer.items()}
 
 

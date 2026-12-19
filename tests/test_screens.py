@@ -25,6 +25,7 @@ from pet.sessions.factory import Sessions
 from pet.config import Config
 from pet.cli.chat import Chat
 from pet.storage.sql import CONTENT_SCHEMA
+from pet.core.model import ModelCall
 from pet.core.ports import ModelError
 from pet.cli import exercises
 from pet.sessions.exercises import choose
@@ -229,6 +230,8 @@ class Screens(unittest.TestCase):
                     lines=["1", "2", "abc", "25"])
         ear = types.SimpleNamespace(listen=lambda: "I goes home.", asr_ms=5, released_at=0.0)
         self.check("menu", lambda: menu.run(Sessions(records, chat_models()), ear, SayVoice(mute=True)), keys)
+        for outcome, ms in (("ok", 400), ("ok", 900), ("failed", 3000)):
+            records.calls.log_call(ModelCall("check", "builtin", outcome, ms))
         self.check("tech", lambda: stats.tech(Sessions(records)), Keys([]))  # ./talk --tech
 
     def test_switching_models(self):

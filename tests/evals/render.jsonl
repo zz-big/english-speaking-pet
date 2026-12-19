@@ -1,0 +1,5 @@
+{"lang": "en", "source": "Sam Altman said OpenAI would release a new model next month.", "must": ["OpenAI"]}
+{"lang": "en", "source": "The agent reads the learner's notes and plans the next lesson.", "before": ["An agent is a program that acts on its own.", "智能体是一种能自主行动的程序。"], "must": ["智能体"]}
+{"lang": "en", "source": "Prices rose by 3 percent in March, the fastest pace in two years.", "must": ["3"]}
+{"lang": "zh", "source": "李华在北京一家银行工作，每天坐地铁上班。", "must": ["Li Hua", "Beijing"]}
+{"lang": "zh", "source": "这家公司去年的收入增长了百分之二十。", "must": ["20"]}

@@ -208,6 +208,28 @@ class Stored(unittest.TestCase):
     def test_correction_vote(self):
         self.assertEqual(set(cli_chat.VOTES.values()), {"useful", "misheard", "unneeded"})
 
+    def test_model_call_task(self):
+        def tasks(node):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+                args = [*node.args[:1]] if node.func.attr in ("ask", "chat") else []
+                args += [k.value for k in node.keywords if k.arg == "task"]
+                args += node.args[2:3] if node.func.attr == "reply" else []
+                for a in args:
+                    yield from (a.body, a.orelse) if isinstance(a, ast.IfExp) else (a,)
+
+        found = set()
+        for p in [*(PET / "agent").glob("*.py"), *(PET / "sessions").rglob("*.py")]:
+            for node in ast.walk(ast.parse(p.read_text())):
+                found |= {c.value for c in tasks(node) if isinstance(c, ast.Constant) and isinstance(c.value, str)}
+        self.assertEqual(found, {"judge_to_en", "judge_to_zh", "check", "explain", "translate_line", "hint", "open",
+                                 "reply", "easier", "render"})
+
+    def test_model_call_outcome(self):
+        assigned = literals("agent/runtime.py", lambda n: n.value if isinstance(n, ast.Assign)
+                            and getattr(n.targets[0], "id", "") == "outcome" else None)
+        self.assertEqual(assigned | literals("agent/runtime.py", call_arg("_log", 1)),
+                         {"ok", "malformed", "failed", "stopped"})
+
     def test_own_entry_origin(self):
         origins = set().union(*(literals(p.relative_to(PET), call_arg("add_item", 2))
                                 for p in (PET / "sessions").rglob("*.py")))

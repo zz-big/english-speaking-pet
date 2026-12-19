@@ -1,4 +1,5 @@
 from ..core.text import same
+from .runtime import Runner
 
 SYSTEM = """You check one sentence spoken by an adult learner of English.
 Only look for definite errors in: verb tense, subject-verb agreement, singular/plural, articles, verb form, prepositions.
@@ -17,11 +18,11 @@ EXPLAIN_SCHEMA = {"type": "object", "additionalProperties": False, "required": [
                   "properties": {"reason_zh": {"type": "string"}, "translation_zh": {"type": "string"}}}
 
 
-def check(models, sentence):
-    a = models.ask(SYSTEM, sentence, SCHEMA)
+def check(run: Runner, sentence):
+    a = run.ask("check", SYSTEM, sentence, SCHEMA)
     return a["corrected"] if a["has_error"] and not same(a["corrected"], sentence) else None
 
 
-def explain(models, original, corrected):
-    a = models.ask(EXPLAIN, EXPLAIN_INPUT.format(original=original, corrected=corrected), EXPLAIN_SCHEMA)
+def explain(run: Runner, original, corrected):
+    a = run.ask("explain", EXPLAIN, EXPLAIN_INPUT.format(original=original, corrected=corrected), EXPLAIN_SCHEMA)
     return a["reason_zh"].strip(), a["translation_zh"].strip()

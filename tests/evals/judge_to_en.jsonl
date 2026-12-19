@@ -1,0 +1,16 @@
+{"source": "我同意你的看法。", "reference": "I agree with you.", "answer": "I think you're right.", "expect": "right"}
+{"source": "他昨天去了公园。", "reference": "He went to the park yesterday.", "answer": "He go to the park yesterday.", "expect": "fix"}
+{"source": "他昨天去了公园。", "reference": "He went to the park yesterday.", "answer": "He went to the school yesterday.", "expect": "wrong"}
+{"source": "我每天早上喝咖啡。", "reference": "I drink coffee every morning.", "answer": "Every morning I have coffee.", "expect": "right"}
+{"source": "我每天早上喝咖啡。", "reference": "I drink coffee every morning.", "answer": "I drinks coffee every morning.", "expect": "fix"}
+{"source": "我每天早上喝咖啡。", "reference": "I drink coffee every morning.", "answer": "I drink tea every morning.", "expect": "wrong"}
+{"source": "你能再说一遍吗？", "reference": "Could you say that again?", "answer": "Can you repeat that?", "expect": "right"}
+{"source": "你能再说一遍吗？", "reference": "Could you say that again?", "answer": "Can you speak more slowly?", "expect": "wrong"}
+{"source": "这个周末你有什么计划？", "reference": "What are your plans for this weekend?", "answer": "What's your plan for the weekend?", "expect": "right"}
+{"source": "这个周末你有什么计划？", "reference": "What are your plans for this weekend?", "answer": "What is you plan for this weekend?", "expect": "fix"}
+{"source": "这个周末你有什么计划？", "reference": "What are your plans for this weekend?", "answer": "What did you do last weekend?", "expect": "wrong"}
+{"source": "我买不起这么贵的车。", "reference": "I can't afford such an expensive car.", "answer": "I can't afford such a expensive car.", "expect": "fix"}
+{"source": "我买不起这么贵的车。", "reference": "I can't afford such an expensive car.", "answer": "I don't want such an expensive car.", "expect": "wrong"}
+{"source": "她有两个兄弟。", "reference": "She has two brothers.", "answer": "She has two brother.", "expect": "fix"}
+{"source": "她有两个兄弟。", "reference": "She has two brothers.", "answer": "She has two sisters.", "expect": "wrong"}
+{"source": "会议推迟到下周了。", "reference": "The meeting has been put off until next week.", "answer": "The meeting was moved to next week.", "expect": "right"}

@@ -3,10 +3,13 @@ from dataclasses import dataclass
 from typing import Iterator, Protocol, runtime_checkable
 
 from .model import (Article, CardState, Confusion, Deck, DeckProgress, Example, ExerciseStat, Forgotten, Graded,
-                    Item, Memory, Paragraph, Phrase, Sense, Sentence, Settings, Tech)
+                    Item, Memory, ModelCall, Paragraph, Phrase, Sense, Sentence, Settings, Tech)
 
 
 class ModelError(RuntimeError): ...
+
+
+class MalformedAnswer(ModelError): ...
 
 
 class MicrophoneError(RuntimeError): ...
@@ -182,6 +185,10 @@ class Articles(Protocol):
     def delete(self, article_id: int) -> None: ...
 
 
+class CallLog(Protocol):
+    def log_call(self, call: ModelCall) -> None: ...
+
+
 @dataclass(frozen=True)
 class Records:
     library: Library
@@ -190,4 +197,5 @@ class Records:
     talk: TalkLog
     stats: Statistics
     articles: Articles
+    calls: CallLog
     scheduler: Scheduler

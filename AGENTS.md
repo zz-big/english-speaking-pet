@@ -13,6 +13,7 @@ uv run python -m unittest discover tests  # no models or mic; after every change
 uv run --group dev ruff check .           # after every change
 UPDATE_SNAPSHOTS=1 uv run python -m unittest tests.test_screens   # after an intended screen change; review the diff
 uv run python tests/e2e.py                # real models, takes minutes; after changing a prompt or the chat flow
+uv run python tests/eval.py [task ...]    # each model task on its labelled cases; after changing a prompt or model
 uv run python scripts/content/build.py    # check the dictionary and rebuild data/content.db
 uv run python scripts/content/review.py   # confirm, edit or reject draft words
 ```

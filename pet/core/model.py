@@ -174,7 +174,28 @@ class Graded:
 
 
 @dataclass(frozen=True)
+class ModelCall:
+    task: str
+    model: str
+    outcome: str
+    ms: int
+    attempts: int = 1
+    first_ms: int | None = None
+    sent: int = 0  # characters, a stand-in for tokens that needs no tokenizer
+    received: int = 0
+
+
+@dataclass(frozen=True)
+class CallStat:
+    task: str
+    n: int
+    failed: int
+    median_ms: int
+
+
+@dataclass(frozen=True)
 class Tech:
     turns: dict = field(default_factory=dict)  # (kind, misheard) to count
     first_sound: tuple[int, ...] = ()  # ms, sorted
     votes: dict = field(default_factory=dict)
+    calls: tuple[CallStat, ...] = ()

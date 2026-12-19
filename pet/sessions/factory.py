@@ -1,3 +1,4 @@
+from ..agent.runtime import Runner
 from ..core.ports import Records
 from . import stats, today
 from .articles import Reading
@@ -10,7 +11,11 @@ from .translate import Translating
 
 class Sessions:
     def __init__(self, records: Records, models=None, chosen=None):
-        self._records, self._models, self._chosen = records, models, chosen
+        self._records, self._chosen = records, chosen
+        self._models = Runner(models, records.calls, self._model) if models is not None else None
+
+    def _model(self):
+        return self._chosen.current("llm").id if self._chosen else ""
 
     def studying(self):
         return Studying(self._records)
@@ -25,8 +30,7 @@ class Sessions:
         return Chatting(self._models, self._records)
 
     def reading(self):
-        translator = self._chosen.current("llm").id if self._chosen else ""
-        return Reading(self._records, self._models, translator)
+        return Reading(self._records, self._models, self._model())
 
     def setting(self):
         return Setting(self._records, self._chosen)

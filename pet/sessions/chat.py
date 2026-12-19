@@ -71,7 +71,7 @@ class Chatting:
 
     def open(self):
         self.models.ensure()
-        return self.reply(talk.opening())
+        return self.reply(talk.opening(), task="open")
 
     def turn(self, text, voice, asr_ms=None, started=None):
         started = time.perf_counter() if started is None else started
@@ -82,7 +82,7 @@ class Chatting:
             yield Event("used", t.en)
         messages, at_once = self.answer(text)
         first = None
-        for e in self.reply(messages, at_once):
+        for e in self.reply(messages, at_once, "easier" if at_once else "reply"):
             if e.kind == "failed":
                 self.unanswered()
             yield e
@@ -93,11 +93,11 @@ class Chatting:
         if better := self.log(text, voice, asr_ms, round((first - started) * 1000) if first else None):
             yield Event("better", better)
 
-    def reply(self, messages, translate=False):
+    def reply(self, messages, translate=False, task="reply"):
         yield Event("reply")
         self.parts = []
         try:
-            for s in talk.reply(self.models, self.system, messages):
+            for s in talk.reply(self.models, task, self.system, messages):
                 self.parts.append(s)
                 yield Event("sentence", s)
         except ModelError:

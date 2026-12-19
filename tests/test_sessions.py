@@ -4,8 +4,9 @@ import types
 import unittest
 from pathlib import Path
 
+from pet.agent.runtime import Runner
 from pet.storage.store import Database
-from pet.core.ports import ModelError
+from pet.core.ports import MalformedAnswer, ModelError
 from pet.core.rules import FINE, MISHEARD
 from pet.core.text import language, split_article
 from pet.sessions.exercises import EXERCISES, base
@@ -128,7 +129,7 @@ class Objections(SessionCase):
         self.assertEqual(self.q("SELECT misheard FROM turn"), [(1,)])
 
     def test_spoken_answer_settled(self):
-        r = Round(self.records, EXERCISES["say"], [], "review", models=models())
+        r = Round(self.records, EXERCISES["say"], [], "review", models=Runner(models()))
         r.heard("I like it", 5)
         self.assertIs(r.settle(Said("wrong"), FINE), base.RIGHT)
         self.assertEqual(self.q("SELECT misheard FROM turn"), [(0,)])
@@ -149,7 +150,7 @@ class Articles(SessionCase):
             if fail_on and fail_on in source:
                 raise ModelError("down")
             return iter(["<", source, ">"])
-        return Reading(self.records, types.SimpleNamespace(chat=chat), "builtin")
+        return Reading(self.records, Runner(types.SimpleNamespace(chat=chat)), "builtin")
 
     def test_pasted_text_splits_into_a_title_and_paragraphs(self):
         self.assertEqual(split_article("Title\n\nOne line\nand its rest.\r\n\r\n\n Two. "),
@@ -201,6 +202,72 @@ class Articles(SessionCase):
         self.assertEqual([(a.title, a.view) for a in r.all()], [("New", "zh")])
         r.delete(article_id)
         self.assertEqual((r.all(), self.q("SELECT COUNT(*) FROM paragraph")), ([], [(0,)]))
+
+
+
+class Runtime(SessionCase):
+    """Every model call goes through the runner, which logs it and asks again only after a malformed answer."""
+
+    def runner(self, ask=None, chat=None):
+        ticks = iter(range(0, 10_000, 100))
+        return Runner(types.SimpleNamespace(ask=ask, chat=chat), self.records.calls, lambda: "m",
+                      clock=lambda: next(ticks) / 1000)
+
+    def calls(self):
+        return self.q("SELECT task, model, outcome, attempts, ms, first_ms FROM model_call ORDER BY id")
+
+    def test_a_malformed_answer_is_asked_once_more(self):
+        answers = iter([MalformedAnswer("cut off"), {"zh": "好"}, MalformedAnswer("a"), MalformedAnswer("b")])
+
+        def ask(*a):
+            answer = next(answers)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+        run = self.runner(ask)
+        self.assertEqual(run.ask("hint", "s", "u", {}), {"zh": "好"})
+        with self.assertRaises(MalformedAnswer):
+            run.ask("hint", "s", "u", {})
+        self.assertEqual(self.calls(), [("hint", "m", "ok", 2, 100, None), ("hint", "m", "malformed", 2, 100, None)])
+
+    def test_an_unreachable_model_is_not_asked_again(self):
+        asked = []
+
+        def ask(*a):
+            asked.append(a)
+            raise ModelError("down")
+        with self.assertRaises(ModelError):
+            self.runner(ask).ask("check", "s", "u", {})
+        self.assertEqual((len(asked), self.calls()), (1, [("check", "m", "failed", 1, 100, None)]))
+
+    def test_a_stream_is_logged_when_it_ends_fails_or_is_left(self):
+        def chat(messages, max_tokens):
+            yield "Hi"
+            if messages[-1]["content"] == "fail":
+                raise ModelError("down")
+            yield " there"
+        run = self.runner(chat=chat)
+        self.assertEqual("".join(run.chat("reply", [{"role": "user", "content": "ok"}])), "Hi there")
+        with self.assertRaises(ModelError):
+            list(run.chat("reply", [{"role": "user", "content": "fail"}]))
+        left = run.chat("render", [{"role": "user", "content": "ok"}])
+        next(left)
+        left.close()
+        self.assertEqual([c[2] for c in self.calls()], ["ok", "failed", "stopped"])
+        self.assertEqual(self.calls()[0][4:], (200, 100))
+
+    def test_a_chat_logs_each_task_and_the_checks_from_the_background(self):
+        self.records.settings.save(correct="end", chat_level="beginner")
+        s = self.chat()
+        list(s.open())
+        list(s.turn("I goes home.", voice=False))
+        list(s.turn("What do you mean?", voice=False))
+        list(s.review().corrections)
+        self.assertEqual([c[0] for c in self.calls()].count("check"), 2)
+        self.assertEqual({c[0] for c in self.calls()}, {"open", "translate_line", "reply", "easier", "check",
+                                                         "explain"})
+        stats = {c.task: c for c in self.records.stats.tech().calls}
+        self.assertEqual((stats["check"].n, stats["check"].failed), (2, 0))
 
 
 if __name__ == "__main__":

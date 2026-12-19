@@ -21,6 +21,7 @@ from pet.sessions import stats
 from pet.sessions.settings import Setting
 from pet.sessions.factory import Sessions
 from pet.agent import judge as agent_judge
+from pet.agent.runtime import Runner
 from pet.cli import exercises
 from pet.sessions.exercises import EXERCISES, base, choose, say
 from pet.sessions.rounds import Round
@@ -105,7 +106,7 @@ class FillIn(unittest.TestCase):
 
 class Translating(unittest.TestCase):
     def models(self, verdict, better=""):
-        return types.SimpleNamespace(ask=lambda *a: {"problem_zh": "x", "verdict": verdict, "better": better})
+        return Runner(types.SimpleNamespace(ask=lambda *a: {"problem_zh": "x", "verdict": verdict, "better": better}))
 
     def test_two_grades_and_a_better_wording_only_when_it_differs(self):
         judge = agent_judge.judge
@@ -593,7 +594,8 @@ class StoreCase(unittest.TestCase):
     def test_previous_line_in_chinese_after_answering(self):
         self.records.settings.save(chat_level="intermediate")  # beginners get it at once instead
         models = types.SimpleNamespace(chat=lambda m, max_tokens=90: iter(["How was your day?"]),
-                                       ask=lambda system, text, schema: {"zh": f"<{text}>"}, ensure=lambda: None)
+                                       ask=lambda system, text, schema, max_tokens: {"zh": f"<{text}>"},
+                                       ensure=lambda: None)
         c = Chat(Sessions(self.records, models), None, SayVoice(mute=True))
         notes = []
         with mock.patch.object(ui, "fill", lambda spot, text: notes.append(text)), mock.patch("builtins.print"):
@@ -666,7 +668,8 @@ class StoreCase(unittest.TestCase):
         presses = iter(["enter", "o"])
         with mock.patch.object(ui, "key", lambda *a, **k: next(presses)), mock.patch.object(ui, "frame"), \
              mock.patch("builtins.print"):
-            d.practice.round = Round(self.records, EXERCISES["say"], [], "review", models=self.failing_models())
+            d.practice.round = Round(self.records, EXERCISES["say"], [], "review",
+                                     models=Runner(self.failing_models()))
             self.assertEqual(exercises.speak(d.practice, self.records.library.item("w:aterm0")), base.RIGHT)
 
     def test_unjudged_answer_moves_no_review(self):
@@ -676,7 +679,7 @@ class StoreCase(unittest.TestCase):
         with mock.patch.object(ui, "key", lambda *a, **k: next(presses)), mock.patch.object(ui, "frame"), \
              mock.patch("builtins.print"):
             d.run(Round(self.records, EXERCISES["say"], [self.records.library.item("w:aterm0")], "review",
-                        models=self.failing_models()))
+                        models=Runner(self.failing_models())))
         self.assertEqual(self.q("SELECT exercise, skill, grade, answer FROM review"), [("say", None, None, "unjudged")])
         self.assertEqual(self.q("SELECT COUNT(*) FROM skill"), [(0,)])
 

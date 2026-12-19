@@ -1,10 +1,12 @@
 import contextlib
 import dataclasses
 import sqlite3
+import statistics
+import threading
 from pathlib import Path
 
 from ..core import memory as rules_of_memory
-from ..core.model import (Article, CardState, Confusion, Deck, DeckProgress, Example, ExerciseStat, Forgotten,
+from ..core.model import (Article, CallStat, CardState, Confusion, Deck, DeckProgress, Example, ExerciseStat, Forgotten,
                           Graded, Item, Memory, Paragraph, Phrase, Sense, Sentence, Settings, Tech)
 from ..core.ports import Records
 from ..core.rules import DONE, NEW, STUDY, grade_of, now
@@ -38,36 +40,42 @@ class Database:
     def __init__(self, path, content):
         if not Path(content).exists():
             raise LibraryMissing(content)
-        self.conn = sqlite3.connect(Path(path), isolation_level=None)
+        # Model calls are logged from the chat's background thread; the lock keeps them out of a transaction.
+        self.conn = sqlite3.connect(Path(path), isolation_level=None, check_same_thread=False)
+        self.lock = threading.RLock()
         self.conn.row_factory = sqlite3.Row
         self.conn.executescript(sql.USER_SCHEMA)
         self.conn.execute("ATTACH DATABASE ? AS content", (str(content),))
         self.conn.execute(sql.ITEMS_VIEW)
 
     def all(self, query, *args, **named):
-        return self.conn.execute(query, named or args).fetchall()
+        with self.lock:
+            return self.conn.execute(query, named or args).fetchall()
 
     def one(self, query, *args, **named):
-        return self.conn.execute(query, named or args).fetchone()
+        with self.lock:
+            return self.conn.execute(query, named or args).fetchone()
 
     def run(self, query, *args, **named):
-        return self.conn.execute(query, named or args)
+        with self.lock:
+            return self.conn.execute(query, named or args)
 
     @contextlib.contextmanager
     def transaction(self):
-        self.conn.execute("BEGIN")
-        try:
-            yield
-        except BaseException:
-            self.conn.execute("ROLLBACK")
-            raise
-        self.conn.execute("COMMIT")
+        with self.lock:
+            self.conn.execute("BEGIN")
+            try:
+                yield
+            except BaseException:
+                self.conn.execute("ROLLBACK")
+                raise
+            self.conn.execute("COMMIT")
 
     def records(self, scheduler=None):
         scheduler = scheduler or FsrsScheduler()
         return Records(library=SqlLibrary(self), progress=SqlProgress(self, scheduler), settings=SqlSettings(self),
                        talk=SqlTalkLog(self), stats=SqlStatistics(self), articles=SqlArticles(self),
-                       scheduler=scheduler)
+                       calls=SqlCallLog(self), scheduler=scheduler)
 
 
 def open_records(path, content):
@@ -234,7 +242,23 @@ class SqlStatistics:
     def tech(self):
         return Tech(turns={(r["kind"], r["misheard"]): r["n"] for r in self.db.all(sql.TURNS)},
                     first_sound=tuple(r[0] for r in self.db.all(sql.FIRST_SOUND)),
-                    votes={r["vote"]: r["n"] for r in self.db.all(sql.VOTES)})
+                    votes={r["vote"]: r["n"] for r in self.db.all(sql.VOTES)},
+                    calls=self.calls())
+
+    def calls(self):
+        by_task = {}
+        for r in self.db.all(sql.MODEL_CALLS):
+            by_task.setdefault(r["task"], []).append(r)
+        return tuple(CallStat(task, len(rows), sum(r["outcome"] != "ok" for r in rows),
+                              statistics.median_low([r["ms"] for r in rows])) for task, rows in by_task.items())
+
+
+class SqlCallLog:
+    def __init__(self, db: Database):
+        self.db = db
+
+    def log_call(self, call):
+        self.db.run(sql.ADD_MODEL_CALL, at=now().isoformat(), **dataclasses.asdict(call))
 
 
 class SqlArticles:

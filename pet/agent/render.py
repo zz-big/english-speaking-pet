@@ -1,6 +1,6 @@
 from collections.abc import Iterator
 
-from ..core.ports import ChatModel
+from .runtime import Runner
 
 LANGUAGES = {"en": "English", "zh": "Simplified Chinese"}
 SYSTEM = """You translate an article from {source} into {target}, one paragraph at a time.
@@ -17,11 +17,11 @@ def most_tokens(source):
     return min(4000, 64 + 2 * len(source))
 
 
-def stream(models: ChatModel, lang, source, before=None) -> Iterator[str]:
+def stream(run: Runner, lang, source, before=None) -> Iterator[str]:
     # The paragraph before goes along as an earlier exchange, so names and terms stay the same.
     system = SYSTEM.format(source=LANGUAGES[lang], target=LANGUAGES[other(lang)])
     messages = [{"role": "system", "content": system}]
     if before:
         messages += [{"role": "user", "content": before[0]}, {"role": "assistant", "content": before[1]}]
     messages.append({"role": "user", "content": source})
-    return models.chat(messages, max_tokens=most_tokens(source))
+    return run.chat("render", messages, max_tokens=most_tokens(source))
