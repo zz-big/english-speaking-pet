@@ -1,3 +1,5 @@
+from functools import partial
+
 from . import screens, ui
 from ..core.rules import HARD_AFTER
 from ..sessions.factory import Sessions
@@ -5,12 +7,12 @@ from ..sessions.stats import MIN_REVIEWS, TARGET
 
 
 def show(sessions: Sessions, drill_for):
+    at = 0
     while True:
         s = sessions.summary()
-        ui.draw(screens.stats(s, MIN_REVIEWS, TARGET, HARD_AFTER))
-        k = ui.key(echo=False)
-        if k.isdigit() and 1 <= int(k) <= len(s.forgotten):
-            detail(sessions, s.forgotten[int(k) - 1].entry_id, drill_for)
+        k, at = ui.pick(partial(screens.stats, s, MIN_REVIEWS, TARGET, HARD_AFTER), len(s.forgotten), at)
+        if k == "enter" and s.forgotten:
+            detail(sessions, s.forgotten[at].entry_id, drill_for)
         elif k in ("enter", "esc", "q"):
             return
 

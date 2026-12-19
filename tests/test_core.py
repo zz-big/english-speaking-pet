@@ -734,8 +734,8 @@ class StoreCase(unittest.TestCase):
             self.records.settings.save(colour="red")
 
     def test_deck_is_picked_by_its_number_among_all(self):
-        answers = iter(["99", "x", "2"])  # not a deck number twice; then the exam deck, after the everyday one
-        with mock.patch.object(ui, "line", lambda *a, **k: next(answers)), mock.patch.object(ui, "draw"):
+        answers = iter(["0", "x", "2"])  # not a deck number twice; then the exam deck, after the everyday one
+        with mock.patch.object(ui, "key", lambda *a, **k: next(answers)), mock.patch.object(ui, "draw"):
             menu.pick_deck(Setting(self.records))
         self.assertEqual(self.records.settings.load().deck, "cet4")
 
@@ -747,8 +747,17 @@ class StoreCase(unittest.TestCase):
         p, _ = agenda.deck_progress(self.records)
         self.assertEqual((p.learned, p.total), (1, 44))
 
+    def test_moving_down_picks_the_next_deck_and_esc_keeps_it(self):
+        answers = iter(["down", "enter"])
+        with mock.patch.object(ui, "key", lambda *a, **k: next(answers)), mock.patch.object(ui, "draw"):
+            menu.pick_deck(Setting(self.records))
+        self.assertEqual(self.records.settings.load().deck, "cet4")
+        with mock.patch.object(ui, "key", lambda *a, **k: "esc"), mock.patch.object(ui, "draw"):
+            menu.pick_deck(Setting(self.records))
+        self.assertEqual(self.records.settings.load().deck, "cet4")
+
     def test_an_empty_answer_keeps_the_deck(self):
-        with mock.patch.object(ui, "line", lambda *a, **k: ""), mock.patch.object(ui, "draw"):
+        with mock.patch.object(ui, "key", lambda *a, **k: "esc"), mock.patch.object(ui, "draw"):
             menu.pick_deck(Setting(self.records))
         self.assertEqual(self.records.settings.load().deck, "daily")
 
@@ -799,7 +808,7 @@ class Player:
                 self.wrong_fills -= 1
                 self.queued = ["z", "z", *self.queued[1:]]
 
-    def key(self, prompt="", timeout=None, echo=True):
+    def key(self, prompt="", timeout=None, echo=True, margin=True):
         if timeout is not None:
             self.title = None
             return None
@@ -820,7 +829,7 @@ class Player:
                 self.wrong_choice -= 1
                 return "2" if right == "1" else "1"
             return right
-        if Exercises.forgot in self.screen:  # the back of a card: rate it
+        if Exercises.forgot in prompt:  # the back of a card: rate it
             if self.forgot:
                 self.forgot -= 1
                 return "3"

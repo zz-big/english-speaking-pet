@@ -1,4 +1,5 @@
 from dataclasses import replace
+from functools import partial
 
 from . import screens, ui
 from ..sessions.articles import Reading, english
@@ -16,12 +17,13 @@ def run(sessions: Sessions, speaker):
 
 
 def browse(reading: Reading, speaker):
+    at = 0
     while True:
         items = reading.all()[:screens.ARTICLES_LISTED]
-        ui.draw(screens.articles(items))
-        k = ui.key(echo=False)
-        if k.isdigit() and 1 <= int(k) <= len(items):
-            Page(reading, items[int(k) - 1].id, speaker).run()
+        at = min(at, max(0, len(items) - 1))
+        k, at = ui.pick(partial(screens.articles, items), len(items), at)
+        if k == "enter" and items:
+            Page(reading, items[at].id, speaker).run()
         elif k == "p":
             if (text := ui.paste(screens.pasting)) is None:
                 continue
@@ -61,8 +63,7 @@ class Page:
     def draw(self):
         pages = self.pages()
         self.at = min(self.at, len(pages) - 1)
-        can_translate = not self.translating and any(p.target is None for p in self.paragraphs)
-        ui.draw(screens.article_page(self.article, pages[self.at], self.at, len(pages), can_translate))
+        ui.draw(screens.article_page(self.article, pages[self.at], self.at, len(pages)))
 
     def translate(self, rendered):
         self.translating = True
@@ -84,12 +85,19 @@ class Page:
             self.translating = False
         return True
 
+    def more(self):
+        actions = screens.article_actions(any(p.target is None for p in self.paragraphs))
+        k, at = ui.pick(partial(screens.options, T.more, list(actions.values()), None, True), len(actions))
+        return list(actions)[at] if k == "enter" else None
+
     def handle(self, k):
         if k in ("esc", "q"):
             return False
-        if k == "enter":
+        if k == "m" and not self.translating:
+            k = self.more()
+        if k in ("enter", "right"):
             self.at += 1
-        elif k == "b":
+        elif k in ("b", "left"):
             self.at = max(0, self.at - 1)
         elif k == "v":
             first = self.pages()[self.at][0][0]  # stay at the paragraph the page starts with
@@ -112,8 +120,7 @@ class Page:
                 self.reading.rename(self.article.id, title)
                 self.article = replace(self.article, title=title)
         elif k == "d":
-            ui.show(screens.delete_ask(self.article.title))
-            if ui.key(ui.keys(enter=T.delete, esc=Common.back)) == "enter":
+            if ui.press({"esc": Common.back, "d": T.delete}, screens.delete_ask(self.article.title) + "  ") == "d":
                 self.reading.delete(self.article.id)
                 ui.show(T.deleted)
                 return False

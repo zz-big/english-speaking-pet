@@ -26,10 +26,18 @@ KEYS = {
     "order": {Exercises.first_letter: Exercises.order_how, "enter": Exercises.hint},
     "say": {"enter": Exercises.speak, "s": Exercises.show_answer},
     "vote": {"enter": Summary.add, "k": Summary.misheard, "n": Summary.fine},
-    "chat": ({"enter": Chat.talk, "t": Chat.translate, "i": Chat.type, "h": Chat.hint},
-             {"tab": Chat.again, "k": Chat.undo, "esc": Chat.end}),
+    "chat": {"enter": Chat.talk, "t": Chat.translate, "h": Chat.hint, "i": Chat.type, "k": Chat.undo,
+             "esc": Chat.end},
     "stop": {"enter": Chat.stop_yes, "esc": Chat.stop_no},
 }
+
+
+def pointer(on):
+    return focus("›") if on else " "
+
+
+def list_keys(enter, back=True):
+    return {"↑↓": Common.move, "enter": enter} | ({"esc": Common.back} if back else {})
 
 
 def choice_keys(n):
@@ -47,7 +55,7 @@ def finish_keys(more):
     return labels
 
 
-def main_menu(v: MenuView):
+def main_menu(v: MenuView, at):
     study = Menu.joiner.join(text.format(n=n) for n, text in ((v.new, Menu.new), (v.due, Menu.review)) if n)
     notes = {"study": dim(study or Menu.all_done), "test": dim(Menu.tests.format(n=v.tests)) if v.tests else "",
              "translate": dim(Menu.translated.format(n=v.translated)) if v.translated else "",
@@ -55,19 +63,18 @@ def main_menu(v: MenuView):
              "articles": dim(clip(v.article, TITLE_WIDTH)) if v.article else ""}
     lines = []
     for n, name in enumerate(v.items, 1):
-        mark = bold(Menu.next) if name == v.next else " "
-        lines.append(column(f"{mark} {n}  {getattr(Menu, name)}", notes.get(name, ""), LABELS + 5))
+        lines.append(column(f"{pointer(n - 1 == at)} {n}  {getattr(Menu, name)}", notes.get(name, ""), LABELS + 5))
         if name == "study":
             left = Menu.days_left.format(days=v.days) if v.days else Menu.deck_finished
             lines.append("     " + dim(Menu.deck_line.format(deck=v.deck, learned=v.learned, total=v.total, left=left)))
     return Screen(Menu.title, (
         *lines, "",
         column(f"  m  {Menu.silent}", dim(Menu.on if v.silent else Menu.off), LABELS + 5),
-        f"  q  {Menu.quit}", "", keys(enter=Menu.start_next) if v.next else dim(Menu.day_done),
-        dim(Menu.common_keys), ""))
+        f"  q  {Menu.quit}", "", *(() if v.next else (dim(Menu.day_done),)), dim(Menu.common_keys)),
+        list_keys(Menu.start, back=False))
 
 
-def decks(groups, current, first=False):
+def decks(groups, current, first, at):
     rows, n = [], 0
     for shelf, group in groups:
         if len(groups) > 1:
@@ -75,17 +82,20 @@ def decks(groups, current, first=False):
         for d in group:
             n += 1
             mark = "  " + Settings.deck_current if d.id == current else ""
-            rows.append(column(f"{n:>2}  {d.title}", f"{dim(d.note)}{mark}", 18))
+            rows.append(column(f"{pointer(n - 1 == at)} {n:>2}  {d.title}", f"{dim(d.note)}{mark}", 20))
         rows.append("")
     head = (Menu.first_run, "") if first else ()
-    return Screen(Menu.welcome if first else Settings.deck, (*head, *rows))
+    return Screen(Menu.welcome if first else Settings.deck, (*head, *rows[:-1]), list_keys(Common.ok, not first))
 
 
-def options_line(title, labels):
-    return f"{title}  {keys(**labels)}"
+def options(title, labels, current, back, at):
+    at_mark = max(map(width, labels)) + 9
+    rows = (column(f"{pointer(n == at)} {n + 1}  {label}", Settings.deck_current if n == current else "", at_mark)
+            for n, label in enumerate(labels))
+    return Screen(title, tuple(rows), list_keys(Common.ok, back))
 
 
-def settings(v: SettingsView):
+def settings(v: SettingsView, at):
     rows = [(Settings.deck, f"{v.deck}  {dim(v.deck_note)}"),
             (Settings.per_day, Settings.per_day_value.format(n=v.per_day) + dim(Settings.per_day_note)),
             (Settings.chat_level, Settings.chat_levels[v.chat_level]),
@@ -95,8 +105,8 @@ def settings(v: SettingsView):
             (Settings.memory, Memory.row.format(n=v.remembered))]
     if v.models:
         rows += [(Settings.llm, model_label("llm", v.models[0])), (Settings.asr, model_label("asr", v.models[1]))]
-    return Screen(Settings.title, (*(column(f"{n}  {label}", value, LABELS + 3)
-                                     for n, (label, value) in enumerate(rows, 1)), ""))
+    return Screen(Settings.title, tuple(column(f"{pointer(n == at)} {n + 1}  {label}", value, LABELS + 5)
+                                        for n, (label, value) in enumerate(rows)), list_keys(Settings.change))
 
 
 def model_label(kind, label):
@@ -113,10 +123,6 @@ def leaving(w):
 
 def per_day_ask(most):
     return Settings.per_day_ask.format(most=most)
-
-
-def settings_keys(rows):
-    return {f"1-{rows}": Settings.change, "esc": Common.back}
 
 
 def gapped(text, gap):
@@ -187,13 +193,15 @@ def say_prompt(title, progress, item):
     return Screen(title, (bold(item.use_zh),), progress=progress)
 
 
-def translate_prompt(source, progress, to_english, silent):
+def translate_prompt(source, progress):
+    return Screen(Translate.title, (bold(source),), progress=progress)
+
+
+def translate_keys(to_english, silent):
     if silent:
-        labels = {"enter": Translate.type, "s": Exercises.show_answer}
-    else:
-        labels = {"enter": Translate.speak_en if to_english else Translate.speak_zh, "i": Translate.type,
-                  "s": Exercises.show_answer}
-    return Screen(Translate.title, (bold(source),), labels, progress)
+        return {"enter": Translate.type, "s": Exercises.show_answer}
+    return {"enter": Translate.speak_en if to_english else Translate.speak_zh, "i": Translate.type,
+            "s": Exercises.show_answer}
 
 
 def better_line(better, changed):
@@ -231,17 +239,13 @@ def listening():
     return f"{red('●')} {Input.listening}"
 
 
-def chat_help():
-    return [keys(**labels) for labels in KEYS["chat"]]
-
-
 def chat_start(targets, practise=None, topic=None):
     lines = [Chat.targets, *(Chat.target.format(en=en) for en in targets), ""] if targets else []
     about = [*([Chat.topic.format(slot=Memory.slots[topic.slot], value=topic.value,
                                   date=Memory.on.format(date=topic.date) if topic.date else "")] if topic else []),
              *([Chat.practise.format(kind=Memory.kinds[practise])] if practise else [])]
     lines += [*about, ""] if about else []
-    return Screen(Chat.title, (*lines, *chat_help()))
+    return Screen(Chat.title, tuple(lines[:-1]))
 
 
 def target_used(en):
@@ -250,14 +254,6 @@ def target_used(en):
 
 def targets_result(used, total):
     return ["", Summary.targets.format(used=used, total=total)]
-
-
-def chat_prompt():
-    return dim(Chat.prompt) + " "
-
-
-def stop_ask():
-    return f"{Chat.stop}  {keys(**KEYS['stop'])}"
 
 
 def you(text):
@@ -296,7 +292,7 @@ def correction(heard, better, reason=None, zh=None):
     return lines + [Summary.reason.format(text=reason), Summary.zh.format(text=zh)]
 
 
-def stats(s: StatsView, min_reviews, target, hard_after):
+def stats(s: StatsView, min_reviews, target, hard_after, at=0):
     memory = s.memory
     plan = Stats.plan.format(due=s.due, new=s.new, minutes=max(1, round(s.minutes))) \
         if s.due or s.new else Stats.all_done
@@ -318,10 +314,9 @@ def stats(s: StatsView, min_reviews, target, hard_after):
         lines += ["", Stats.forgotten]
         for n, r in enumerate(s.forgotten, 1):
             mixed = "   " + Stats.mixed.format(en=r.mixed) if r.mixed else ""
-            lines.append(f"{n}  {r.en[:34]:<36}{dim(Stats.misses.format(n=r.misses) + mixed)}")
+            lines.append(f"{pointer(n - 1 == at)} {n}  {r.en[:34]:<36}{dim(Stats.misses.format(n=r.misses) + mixed)}")
     lines += ["", dim(Stats.legend.format(n=hard_after))]
-    details = {"1-9": Stats.details} if s.forgotten else {}
-    return Screen(Stats.title, tuple(lines), {**details, "esc": Common.back})
+    return Screen(Stats.title, tuple(lines), list_keys(Stats.details) if s.forgotten else {"esc": Common.back})
 
 
 def detail(item, confusions, skills: list[SkillView]):
@@ -403,17 +398,17 @@ def wrap(text, columns):
     return lines
 
 
-def articles(items: list[Article]):
+def articles(items: list[Article], at=0):
     if not items:
         return Screen(Articles.title, (Articles.none,), {"p": Articles.paste, "esc": Common.back})
     lines = []
     for n, a in enumerate(items[:ARTICLES_LISTED], 1):
         when = dt.datetime.fromisoformat(a.read_at or a.created_at).astimezone().strftime("%m-%d")
         state = when if a.done else Articles.partly.format(done=a.translated, total=a.paragraphs)
-        lines.append(column(f"{n}  {clip(a.title, TITLE_WIDTH)}", dim(state), TITLE_WIDTH + 5))
-    shown = min(len(items), ARTICLES_LISTED)
-    return Screen(Articles.title, tuple(lines), {f"1-{shown}" if shown > 1 else "1": Articles.open,
-                                                  "p": Articles.paste, "esc": Common.back})
+        row = f"{pointer(n - 1 == at)} {n}  {clip(a.title, TITLE_WIDTH)}"
+        lines.append(column(row, dim(state), TITLE_WIDTH + 7))
+    return Screen(Articles.title, tuple(lines), {"↑↓": Common.move, "enter": Articles.open, "p": Articles.paste,
+                                                  "esc": Common.back})
 
 
 def article_lines(a: Article, paragraphs: list[Paragraph], columns, failed=(), translating=False):
@@ -448,15 +443,18 @@ def pages(lines, rows):
     return found + [page] if page or not found else found
 
 
-def article_page(a: Article, page, at, total, can_translate):
+def article_page(a: Article, page, at, total):
     views = " ".join(bold(f"[{text}]") if view == a.view else dim(text) for view, text in Articles.views.items())
     under = dim(Articles.machine.format(direction=Articles.directions[a.lang]))
-    labels = ({"enter": Articles.next_page} if at + 1 < total else {}) | ({"b": Articles.prev_page} if at else {}) \
-        | {"v": Articles.view, "tab": Articles.read, "esc": Common.back}
-    more = ({"t": Articles.go_on} if can_translate else {}) | {"r": Articles.retranslate, "e": Articles.rename,
+    labels = ({"←→": Articles.turn} if total > 1 else {}) | {"v": Articles.view, "tab": Articles.read,
+                                                              "m": Articles.more, "esc": Common.back}
+    return Screen(clip(a.title, TITLE_WIDTH * 2), (f"{under}   {views}", "", *(line for _, line in page)), labels,
+                  (at + 1, total))
+
+
+def article_actions(can_translate):
+    return ({"t": Articles.go_on} if can_translate else {}) | {"r": Articles.retranslate, "e": Articles.rename,
                                                                "d": Articles.delete}
-    return Screen(clip(a.title, TITLE_WIDTH * 2), (f"{under}   {views}", "", *(line for _, line in page), "",
-                                                   keys(**more)), labels, (at + 1, total))
 
 
 def fact_line(f):
@@ -474,11 +472,12 @@ def memory_ask(p):
     return Memory.replace_ask.format(slot=Memory.slots[p.fact.slot], new=p.observation.value, old=p.fact.value)
 
 
-def memory_page(facts, waiting, mistakes):
+def memory_page(facts, waiting, mistakes, at=0):
     if not facts and not waiting:
         lines = [Memory.none]
     else:
-        lines = [column(f"{n}  {fact_line(f)}", dim(Memory.since.format(since=f.since[:10], times=f.times)), 40)
+        lines = [column(f"{pointer(n - 1 == at)} {n}  {fact_line(f)}",
+                        dim(Memory.since.format(since=f.since[:10], times=f.times)), 42)
                  for n, f in enumerate(facts, 1)]
         if waiting:
             lines += ["", Memory.waiting, *(f"  {memory_ask(p)}" for p in waiting)]
@@ -486,9 +485,8 @@ def memory_page(facts, waiting, mistakes):
         lines += ["", Memory.mistakes.format(list=Memory.list_joiner.join(
             Memory.mistake.format(kind=Memory.kinds[k], n=n) for k, n in mistakes))]
     lines += ["", dim(Memory.how)]
-    labels = {**({f"1-{len(facts)}": Memory.forget} if facts else {}), **({"c": Memory.confirm} if waiting else {}),
-              "esc": Common.back}
-    return Screen(Memory.title, (*lines, "", keys(**labels)))
+    labels = ({"↑↓": Common.move, "enter": Memory.forget} if facts else {}) | ({"c": Memory.confirm} if waiting else {})
+    return Screen(Memory.title, tuple(lines), labels | {"esc": Common.back})
 
 
 def forget_ask(f):

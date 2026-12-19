@@ -222,14 +222,15 @@ class Screens(unittest.TestCase):
             records.progress.set_step(entry, "done")
             records.progress.log(entry, "fill", 3, 0, 4.0, skill="recall_en")
             records.progress.confused(entry, "w:a1word2")
-        keys = Keys(["1",  # can speak while practising (after the first deck, typed)
-                     # every setting
-                     "6", "1", "2", "4", "3", "1", "4", "esc", "4", "1", "5", "2", "6", "2", "enter",
+        keys = Keys(["1", "1",  # the first deck; can speak while practising
+                     "up", "up", "enter",  # settings, the list going round from the top
+                     "1", "2",  # every setting: the second deck by its number
+                     "down", "enter", "down", "enter",  # the daily number, from 30 down to an own one
+                     "3", "1", "4", "esc", "4", "1", "5", "2", "6", "2", "esc",
                      "5", "esc",  # articles: none yet
-                     "7", "1", "enter", "x", "enter",  # statistics, detail
+                     "7", "1", "enter", "x", "esc",  # statistics, detail
                      "m", "m", "q"],
-                    # the first deck; the second, in settings; an own daily number
-                    lines=["1", "2", "abc", "25"])
+                    lines=["abc", "25"])
         ear = types.SimpleNamespace(listen=lambda: "I goes home.", asr_ms=5, released_at=0.0)
         self.check("menu", lambda: menu.run(Sessions(records, chat_models()), ear, SayVoice(mute=True)), keys)
         for outcome, ms in (("ok", 400), ("ok", 900), ("failed", 3000)):
@@ -262,7 +263,7 @@ api = "transcriptions"
                      "8", "2", "enter",  # the 9B file is not there: nothing changes
                      "8", "3", "enter",  # a cloud service: where the text goes is said
                      "9", "1",  # back to built-in speech recognition
-                     "enter", "q"])
+                     "esc", "q"])
         self.check("models", lambda: menu.run(Sessions(records, None, chosen), None, SayVoice(mute=True)), keys)
         self.assertEqual(used, [["llm"], ["asr"]])
         s = records.settings.load()
@@ -402,10 +403,10 @@ api = "transcriptions"
         chinese = "如何准备雅思口语\n\n先练最常见的话题。\n每天说十分钟。\n\n录下来，再听一遍。"
         keys = Keys(["5", "p",  # paste the English one; it is translated up to the storm
                      "v", "v", "v",  # English only, Chinese only, back to both
-                     "enter", "b",  # the next page and back
-                     "t",  # try the storm again: it fails again
+                     "right", "left",  # the next page and back
+                     "m", "enter",  # more: try the storm again, the first there; it fails again
                      "esc", "1", "esc",  # from the list, still partly translated; opening it carries on
-                     "1", "e", "d", "esc", "d", "enter",  # rename; delete, first not, then yes
+                     "1", "e", "m", "4", "enter", "d", "d",  # rename; delete from more, Enter keeps it; d twice deletes
                      "p", "enter",  # nothing pasted, the Esc way
                      "p", "esc",  # the Chinese one: English first
                      "esc", "q"],

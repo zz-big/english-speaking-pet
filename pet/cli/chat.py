@@ -27,7 +27,7 @@ class Chat:
             return
         try:
             while True:
-                k = ui.key(screens.chat_prompt(), margin=False)  # the talk itself runs at column 0
+                k = ui.press(screens.KEYS["chat"], margin=False, erase=True)  # the talk runs at column 0
                 if k not in ("h", "t"):
                     self.speaker.stop()
                 if k in ("esc", "q"):
@@ -50,7 +50,7 @@ class Chat:
             s.start_check()
             if text := self.ear.listen():
                 ui.transcript(screens.you(text))
-                if s.is_stop(text) and ui.key(screens.stop_ask()) == "enter":
+                if s.is_stop(text) and ui.press(screens.KEYS["stop"], T.stop + "  ") == "enter":
                     return True
                 self.turn(text, voice=True)
         elif k == "i":
@@ -65,8 +65,6 @@ class Chat:
             self.translate()
         elif k == "k":
             self.undo()
-        else:
-            ui.show(*screens.chat_help())
         return False
 
     def translate(self):
@@ -154,7 +152,7 @@ VOTES = {"enter": "useful", "k": "misheard", "n": "unneeded"}
 def confirm(answer, asks):
     """y or n for each change; Esc leaves the rest for later."""
     for p in asks:
-        while (k := ui.key(screens.memory_ask(p) + " " + ui.keys(y=Memory.yes, n=Memory.no, esc=Memory.skip))) \
+        while (k := ui.press({"y": Memory.yes, "n": Memory.no, "esc": Memory.skip}, screens.memory_ask(p) + "  ")) \
                 not in ("y", "n", "esc"):
             pass
         if k == "esc":
@@ -163,6 +161,6 @@ def confirm(answer, asks):
 
 
 def ask_vote():
-    while (k := ui.key(ui.keys(**screens.KEYS["vote"]))) not in ("enter", "k", "n"):
+    while (k := ui.press(screens.KEYS["vote"])) not in VOTES:
         pass
     return k

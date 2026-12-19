@@ -13,13 +13,13 @@ TITLES = {"flash": (T.study, T.study_review), "choose": (T.choose, ""), "order":
 
 def card(p: Practice, item):
     front = screens.card_front(item)
-    ui.draw(p.screen(*front, labels=screens.KEYS["front"]))
+    ui.draw(p.screen(*front))
     p.play(item)
-    while p.key(item=item) != "enter":
+    while p.key(screens.KEYS["front"], item=item) != "enter":
         pass
     back = screens.card_back(item, *p.round.exercise.back(item))
-    ui.draw(p.screen(*front, *back, labels=screens.KEYS["back"]))
-    while (k := p.key(item=item, phrase=True)) not in (*RATINGS, REPORT):
+    ui.draw(p.screen(*front, *back))
+    while (k := p.key(screens.KEYS["back"], item=item, phrase=True)) not in (*RATINGS, REPORT):
         pass
     return REPORTED if k == REPORT else p.round.exercise.rate(RATINGS[k])
 

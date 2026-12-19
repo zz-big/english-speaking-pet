@@ -1,3 +1,5 @@
+from functools import partial
+
 from . import articles, screens, stats, ui
 from .chat import Chat, confirm
 from .drill import Drill
@@ -5,18 +7,20 @@ from ..core.ports import ModelError
 from ..sessions.factory import Sessions
 from ..sessions.memory import Remembering
 from ..sessions.settings import LEVELS, MOST_PER_DAY, PER_DAY, SPEEDS, TIMINGS, VOICES, Setting
-from ..texts import Common, Memory, Menu, Settings, Translate
+from ..texts import Common, Memory, Settings, Translate
 from .translate import Translation
 
 
-def choose(title, options, extra=(), cancel=True):
-    numbered = {str(n): option for n, option in enumerate(options, 1)} | {k: (v, label) for k, v, label in extra}
-    labels = {k: label for k, (_, label) in numbered.items()} | ({"esc": Common.back} if cancel else {})
-    ui.show(screens.options_line(title, labels))
-    while (k := ui.key()) not in numbered:
-        if cancel and k == "esc":
+def choose(title, options, current=None, cancel=True):
+    values, labels = [v for v, _ in options], [label for _, label in options]
+    now = values.index(current) if current in values else None
+    at = now or 0
+    while True:
+        k, at = ui.pick(partial(screens.options, title, labels, now, cancel), len(values), at)
+        if k == "enter":
+            return values[at]
+        if cancel and k in ("esc", "q"):
             return None
-    return numbered[k][0]
 
 
 def apply_speed(setting: Setting, speaker):
@@ -24,22 +28,29 @@ def apply_speed(setting: Setting, speaker):
 
 
 def pick_deck(setting: Setting, first=False):
-    ui.draw(screens.decks(setting.decks(), setting.load().deck, first))
+    groups, current = setting.decks(), setting.load().deck
+    ids = [d.id for _, group in groups for d in group]
+    at = ids.index(current) if current in ids else 0
     while True:
-        answer = ui.line(Settings.deck_ask_first if first else Settings.deck_ask)
-        if setting.pick_deck(answer) or (not answer and not first):
+        k, at = ui.pick(partial(screens.decks, groups, current, first), len(ids), at)
+        if k == "enter":
+            setting.pick_deck(str(at + 1))
+            return
+        if not first and k in ("esc", "q"):
             return
 
 
 def pick_voice(setting: Setting, first=False):
-    silent = choose(Settings.voice_ask, [(v, Settings.voices[v]) for v in VOICES], cancel=not first)
+    silent = choose(Settings.voice_ask, [(v, Settings.voices[v]) for v in VOICES],
+                    None if first else setting.load().silent, cancel=not first)
     if silent is not None:
         setting.save(silent=silent)
 
 
 def pick_per_day(setting: Setting):
+    now = str(setting.load().new_per_day)
     n = choose(Settings.per_day_pick, [*((n, Settings.per_day_option.format(n=n)) for n in PER_DAY),
-                                       ("own", Settings.per_day_own)])
+                                       ("own", Settings.per_day_own)], now if now in PER_DAY else "own")
     if n is None:
         return
     while n == "own":
@@ -53,7 +64,7 @@ def pick_per_day(setting: Setting):
 def pick_model(setting: Setting, kind):
     options, current = setting.models(kind)
     pick = choose(Settings.llm if kind == "llm" else Settings.asr,
-                  [(id, screens.model_label(kind, label)) for id, label in options])
+                  [(id, screens.model_label(kind, label)) for id, label in options], current)
     if not pick or pick == current:
         return
     switched = setting.switch_model(kind, pick)
@@ -65,44 +76,46 @@ def pick_model(setting: Setting, kind):
 
 
 def settings(setting: Setting, speaker, remembering: Remembering):
+    at = 0
     while True:
-        ui.draw(screens.settings(setting.view()))
-        rows = 9 if setting.chosen else 7
-        hint = ui.keys(**screens.settings_keys(rows))
-        while (pick := ui.key(hint)) not in ("enter", "esc", "q", *map(str, range(1, rows + 1))):
-            hint = ""
+        view, s = setting.view(), setting.load()
+        k, at = ui.pick(partial(screens.settings, view), 9 if setting.chosen else 7, at)
+        if k in ("esc", "q"):
+            return
+        if k != "enter":
+            continue
+        pick = str(at + 1)
         if pick == "1":
             pick_deck(setting)
         elif pick == "2":
             pick_per_day(setting)
         elif pick == "3":
-            if level := choose(Settings.chat_level, [(v, Settings.chat_levels[v]) for v in LEVELS]):
+            if level := choose(Settings.chat_level, [(v, Settings.chat_levels[v]) for v in LEVELS], s.chat_level):
                 setting.save(chat_level=level)
         elif pick == "4":
-            if speed := choose(Settings.speed, [(v, Settings.speeds[v]) for v in SPEEDS]):
+            if speed := choose(Settings.speed, [(v, Settings.speeds[v]) for v in SPEEDS], s.speed):
                 setting.save(speed=speed)
         elif pick == "5":
-            if timing := choose(Settings.correct, [(t, Settings.timings[t]) for t in TIMINGS]):
+            if timing := choose(Settings.correct, [(t, Settings.timings[t]) for t in TIMINGS], s.correct):
                 setting.save(correct=timing)
         elif pick == "6":
             pick_voice(setting)
         elif pick == "7":
             memory(remembering)
-        elif pick in ("8", "9") and setting.chosen:
-            pick_model(setting, "llm" if pick == "8" else "asr")
         else:
-            return
+            pick_model(setting, "llm" if pick == "8" else "asr")
         apply_speed(setting, speaker)
 
 
 def memory(remembering: Remembering):
+    at = 0
     while True:
-        facts, waiting = remembering.facts(), remembering.waiting()
-        ui.draw(screens.memory_page(facts, waiting, remembering.mistakes()))
-        k = ui.key(echo=False)
-        if k.isdigit() and 1 <= int(k) <= len(facts):
-            if ui.key(screens.forget_ask(facts[int(k) - 1]) + " " + ui.keys(y=Memory.yes, n=Memory.no)) == "y":
-                remembering.forget(facts[int(k) - 1])
+        facts, waiting, mistakes = remembering.facts(), remembering.waiting(), remembering.mistakes()
+        at = min(at, max(0, len(facts) - 1))
+        k, at = ui.pick(partial(screens.memory_page, facts, waiting, mistakes), len(facts), at)
+        if k == "enter" and facts:
+            if ui.press({"n": Memory.no, "y": Memory.yes}, screens.forget_ask(facts[at]) + "  ") == "y":
+                remembering.forget(facts[at])
         elif k == "c" and waiting:
             confirm(remembering.confirm, waiting)
         elif k in ("esc", "q"):
@@ -155,8 +168,9 @@ class Sitting:
 
 
 def menu(sessions: Sessions, silent):
-    ui.draw(screens.main_menu(sessions.today(MENU, silent)))
-    return ui.key(Menu.pick)
+    v = sessions.today(MENU, silent)
+    k, at = ui.pick(partial(screens.main_menu, v), len(MENU), MENU.index(v.next) if v.next else 0)
+    return MENU[at] if k == "enter" else k
 
 
 def loading():
@@ -174,17 +188,14 @@ def run(sessions: Sessions, ear, speaker):
             pick_voice(setting, first=True)
         apply_speed(setting, speaker)
         sitting = Sitting(sessions, ear, speaker)
-        items = {str(n): name for n, name in enumerate(MENU, 1)}
         while (pick := menu(sessions, sitting.silent)) != "q":
-            if pick == "enter" and (step := sessions.today(MENU, sitting.silent).next):
-                pick = str(MENU.index(step) + 1)
             if pick == "m":
                 sitting.silent = not sitting.silent
                 continue
-            if pick not in items:
+            if pick not in MENU:
                 continue
             try:
-                if not getattr(sitting, items[pick])():
+                if not getattr(sitting, pick)():
                     continue
             except ModelError:
                 speaker.stop()

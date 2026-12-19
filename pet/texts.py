@@ -9,6 +9,8 @@ class Common:
     goodbye = "再见。"
     you_said = "你说：{text}"
     key_names = {"enter": "回车", "space": "空格", "back": "退格", "tab": "Tab", "esc": "Esc"}
+    move = "选择"
+    ok = "确定"
 
 
 class Input:
@@ -36,15 +38,13 @@ class Menu:
     silent = "本次不出声"
     on, off = "开", "关"
     quit = "退出"
-    pick = "按一个键："
     new = "新词 {n}"
     review = "复习 {n}"
     tests = "待巩固 {n}"
     all_done = "今天的已学完，可以继续学"
     translated = "今天练了 {n} 句"
     chatted = "今天聊了 {n} 句"
-    next = "→"
-    start_next = "开始下一步"
+    start = "开始"
     day_done = "今天的计划都完成了"
     common_keys = "练习时：空格或回车 下一步 · Tab 再听一遍 · Esc 返回"
     joiner = "，"
@@ -53,8 +53,6 @@ class Menu:
 class Settings:
     title = "设置"
     deck = "词书"
-    deck_ask = "输入编号后回车（直接回车不换）："
-    deck_ask_first = "输入编号后回车："
     deck_current = "← 当前"
     per_day = "每日新词"
     per_day_value = "{n} 个"
@@ -100,8 +98,8 @@ class Articles:
     translating = "正在翻译 …"
     untranslated = "（还没翻译，按 t 接着翻）"
     failed = "这一段没有翻译成功，按 t 重试。"
-    next_page = "下一页"
-    prev_page = "上一页"
+    turn = "翻页"
+    more = "更多"
     view = "换看法"
     read = "朗读本页"
     go_on = "接着翻"
@@ -125,7 +123,7 @@ class Drill:
 
 class Translate:
     title = "翻译"
-    direction = "方向"
+    direction = "翻译方向"
     directions = {"en": "中译英", "zh": "英译中"}
     speak_en = "说英文"
     speak_zh = "说中文"
@@ -184,14 +182,12 @@ class Chat:
     title = "聊天"
     topic = "这次聊：{slot} {value}{date}"
     practise = "这次多练：{kind}"
-    talk = "说话，也能打断它"
+    talk = "说话"
     type = "打字"
-    hint = "给我提示"
+    hint = "提示"
     translate = "看中文"
-    again = "再听一遍"
-    undo = "它听错了，重说"
-    end = "结束看总结"
-    prompt = "[回车说话  t 看中文  ? 帮助]"
+    undo = "听错了"
+    end = "结束"
     typing = "打字：  "
     you = "你：    {text}"
     pet = "小精灵："

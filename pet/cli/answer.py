@@ -10,14 +10,13 @@ class Quit(Exception):
 
 
 def key(labels=None, replay=None, letters=False):
-    hint = "\n" + ui.keys(**labels) if labels else ""
+    again = ({"tab": replay} | ({} if letters else {"r": replay})) if replay else {}
     while True:
-        k = ui.key(hint, echo=False)
+        k = ui.press(labels, held=again, gap=True) if labels else ui.key(echo=False)
         if k == "esc" or (k == "q" and not letters):
             raise Quit
-        if replay and (k == "tab" or (k == "r" and not letters)):
-            replay()
-            hint = ""
+        if k in again:
+            again[k]()
             continue
         return k
 

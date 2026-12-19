@@ -21,16 +21,23 @@ def _style(*codes):
 
 bold, dim, green, red, blue = _style(1), _style(2), _style(32), _style(31), _style(34)
 focus = _style(1, 34)
+inverse = _style(7)
 typed = _style(1, 32)
 _pending = []
 _saved = None
 INDENT = "  "  # callers never write it themselves
 NAMES = {"\r": "enter", "\n": "enter", " ": "enter", "\x7f": "back", "\b": "back", "\x1b": "esc", "\t": "tab"}
+SEQUENCE = re.compile(rb"(\x1b(?:\[[0-9;]*[~A-Za-z]|O[A-Za-z]))")
+ARROWS = {b"A": "up", b"B": "down", b"C": "right", b"D": "left"}
+KEY_NAMES = {*NAMES.values(), "space"}
 ESCAPES = re.compile(r"\033(?:\[[0-9;?]*[A-Za-z]|[78])")
 # Terminal rows written since the start, so that fill() can find a line left by reserve().
 # Everything written goes through _out(), which keeps the count.
 _row = _col = 0
 _frames = 0  # a new frame clears the screen, and with it every reserved line
+# A row of keys from press() left with the cursor at its end, so it can be drawn again in place:
+# (frames, row, erase); the next output first ends that row, or with erase wipes it.
+_bar = None
 
 
 def _advance(text):
@@ -48,7 +55,18 @@ def _advance(text):
             _col += w
 
 
+def _settle():
+    global _bar
+    if _bar:
+        if _bar[:2] == (_frames, _row):
+            erase = _bar[2]
+            sys.stdout.write("\r\033[K" if erase else "\n")
+            _advance("\r" if erase else "\n")
+        _bar = None
+
+
 def _out(text="", end="\n"):
+    _settle()
     print(text, end=end, flush=True)
     if TTY:
         _advance(f"{text}{end}")
@@ -97,9 +115,12 @@ def key(prompt="", timeout=None, echo=True, margin=True):
             data = os.read(fd, 64)
             if not data:
                 raise EOFError
-            if data.startswith(b"\x1b") and data != b"\x1b":
-                continue  # arrow and function keys are ignored
-            _pending.extend(data.decode(errors="ignore"))
+            for part in SEQUENCE.split(data):
+                if SEQUENCE.fullmatch(part):
+                    if part[-1:] in ARROWS:  # other function keys are ignored
+                        _pending.append(ARROWS[part[-1:]])
+                else:
+                    _pending.extend(part.decode(errors="ignore"))
         while _pending:
             c = _pending.pop(0)
             if c == "\x04":
@@ -113,7 +134,60 @@ def key(prompt="", timeout=None, echo=True, margin=True):
             return NAMES.get(c, c.lower())
 
 
+MOVES = {"up": -1, "down": 1}
+
+
+def pick(screen, count, at=0):
+    """A list gone through with ↑↓ on screen(at); returns the key pressed and the row it was on. A row's number
+    picks that row, as Enter."""
+    while True:
+        draw(screen(at))
+        k = key(echo=False)
+        if k in MOVES and count:
+            at = (at + MOVES[k]) % count
+        elif k.isdigit() and 1 <= int(k) <= count:
+            return "enter", int(k) - 1
+        else:
+            return k, at
+
+
+def press(labels, before="", margin=True, erase=False, held=(), gap=False):
+    """A row of keys gone through with ←→, Enter pressing the one lit; each key also works on its own. held runs a
+    key in place (replay) and waits on. erase wipes the row once a key is taken, so the talk keeps no key hints.
+    Pressed again with nothing written since, the row is drawn again where it is; gap puts a new row under an empty
+    line."""
+    names = [k for k in labels if k in KEY_NAMES or len(k) == 1]
+    at = 0
+
+    def read():
+        global _bar
+        row = before + keys(lit=names[at] if names else None, **labels)
+        if not TTY:
+            return key(("\n" if gap else "") + row, echo=False, margin=margin)
+        shown = f"{indent(row)} " if margin else row
+        if _bar and _bar[:2] == (_frames, _row) and width(ESCAPES.sub("", shown)) < size()[0]:
+            _bar = None
+            _out("\r\033[K" + shown, end="")
+        else:
+            _out(("\n" if gap else "") + shown, end="")
+        k = key(echo=False)
+        _bar = (_frames, _row, erase)
+        return k
+    while True:
+        k = read()
+        if k in ("left", "right") and len(names) > 1:
+            at = (at + (1 if k == "right" else -1)) % len(names)
+            continue
+        if k == "enter" and names:
+            k = names[at]
+        if k in held:
+            held[k]()
+            continue
+        return k
+
+
 def line(prompt="", margin=True):
+    _settle()
     _pending.clear()
     _line_mode()
     prompt = indent(prompt) if margin else prompt
@@ -195,7 +269,8 @@ def draw(screen: Screen):
 
 def frame(*parts):
     """One write over the old screen, so it does not flicker or scroll."""
-    global _frames
+    global _frames, _bar
+    _bar = None
     text = indent("\n".join(parts))
     if TTY:
         sys.stdout.write("\033[H" + text.replace("\n", "\033[K\n") + "\033[K\n\033[J")
@@ -219,6 +294,7 @@ def transcript(text="", end="\n"):
 
 
 def reserve():
+    _settle()
     spot = (_frames, _row)
     if TTY:
         _out()
@@ -240,6 +316,6 @@ def note(text):
     show(dim(text))
 
 
-def keys(**labels):
-    return dim("   ".join(f"[{Common.key_names.get(k, k)}] {v}" for k, v in labels.items()))
+def keys(lit=None, **labels):
+    return "   ".join((inverse if k == lit else dim)(f"[{Common.key_names.get(k, k)}] {v}") for k, v in labels.items())
 

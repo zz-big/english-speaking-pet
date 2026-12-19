@@ -35,12 +35,12 @@ class Translation:
     def one(self, session, q, progress):
         to_english = session.to_english
         before = None if to_english else self.reader(q.english)
-        ui.draw(screens.translate_prompt(q.source, progress, to_english, self.silent))
+        ui.draw(screens.translate_prompt(q.source, progress))
         if not to_english and not self.silent:
             self.speaker.say(q.english)
         started, turn = time.perf_counter(), None
         while True:
-            k = answer.key(replay=before)
+            k = answer.key(screens.translate_keys(to_english, self.silent), before)
             if k == "s":
                 said = None
                 break
