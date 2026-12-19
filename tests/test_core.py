@@ -822,7 +822,7 @@ class Player:
         if Exercises.type_it in self.screen or Exercises.order_how in self.screen:
             return self.queued.pop(0)
         lines = self.screen.split("\n")
-        if Exercises.pick in prompt:
+        if f"] {Exercises.pick}" in self.screen:
             en = next(row.strip() for row in lines if row.strip() in self.book.en_zh)
             right = next(row.split()[-2] for row in lines if row.endswith(self.book.en_zh[en]))
             if self.wrong_choice:

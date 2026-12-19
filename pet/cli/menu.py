@@ -72,7 +72,7 @@ def pick_model(setting: Setting, kind):
         [screens.leaving(switched.leaving)] if switched.leaving else []
     if lines:
         ui.show(*lines)
-        ui.key("\n" + ui.keys(enter=Common.go_on))
+        ui.press({"enter": Common.go_on}, gap=True)
 
 
 def settings(setting: Setting, speaker, remembering: Remembering):
@@ -112,11 +112,11 @@ def memory(remembering: Remembering):
     while True:
         facts, waiting, mistakes = remembering.facts(), remembering.waiting(), remembering.mistakes()
         at = min(at, max(0, len(facts) - 1))
-        k, at = ui.pick(partial(screens.memory_page, facts, waiting, mistakes), len(facts), at)
-        if k == "enter" and facts:
-            if ui.press({"n": Memory.no, "y": Memory.yes}, screens.forget_ask(facts[at]) + "  ") == "y":
+        k, at = ui.pick(partial(screens.memory_page, facts, waiting, mistakes), len(facts) + bool(waiting), at)
+        if k == "enter" and at < len(facts):
+            if ui.press({"esc": Common.cancel, "y": Memory.forget}, screens.forget_ask(facts[at]) + "  ") == "y":
                 remembering.forget(facts[at])
-        elif k == "c" and waiting:
+        elif k in ("enter", "c") and waiting:
             confirm(remembering.confirm, waiting)
         elif k in ("esc", "q"):
             return
@@ -124,6 +124,8 @@ def memory(remembering: Remembering):
 
 # Each name is also the Sitting method that runs it.
 MENU = ("study", "test", "translate", "chat", "articles", "settings", "stats")
+ROWS = (*MENU, "voice", "quit")
+LETTERS = {"m": "voice", "q": "quit"}
 
 
 class Sitting:
@@ -169,8 +171,8 @@ class Sitting:
 
 def menu(sessions: Sessions, silent):
     v = sessions.today(MENU, silent)
-    k, at = ui.pick(partial(screens.main_menu, v), len(MENU), MENU.index(v.next) if v.next else 0)
-    return MENU[at] if k == "enter" else k
+    k, at = ui.pick(partial(screens.main_menu, v), len(ROWS), MENU.index(v.next) if v.next else 0)
+    return ROWS[at] if k == "enter" else LETTERS.get(k, k)
 
 
 def loading():
@@ -182,14 +184,14 @@ def run(sessions: Sessions, ear, speaker):
         setting = sessions.setting()
         if leaving := setting.leaving():
             ui.show(*map(screens.leaving, leaving))  # before anything is sent
-            ui.key("\n" + ui.keys(enter=Common.go_on))
+            ui.press({"enter": Common.go_on}, gap=True)
         if sessions.first_run():
             pick_deck(setting, first=True)
             pick_voice(setting, first=True)
         apply_speed(setting, speaker)
         sitting = Sitting(sessions, ear, speaker)
-        while (pick := menu(sessions, sitting.silent)) != "q":
-            if pick == "m":
+        while (pick := menu(sessions, sitting.silent)) != "quit":
+            if pick == "voice":
                 sitting.silent = not sitting.silent
                 continue
             if pick not in MENU:
@@ -200,7 +202,7 @@ def run(sessions: Sessions, ear, speaker):
             except ModelError:
                 speaker.stop()
                 ui.bad(Common.no_model)
-            ui.key("\n" + ui.keys(enter=Common.to_menu))
+            ui.press({"enter": Common.to_menu}, gap=True)
     except (KeyboardInterrupt, EOFError):
         ui.show("")
     finally:

@@ -4,31 +4,31 @@
 
 小精灵：Hi! How was your day? 
         你今天过得怎么样？
-[回车] 说话   [t] 看中文   [h] 提示   [i] 打字   [k] 听错了   [Esc] 结束<enter>
+[回车] 说话  [t] 看中文  [h] 提示  [i] 打字  [Tab] 重听  [k] 听错了  [Esc] 结束<enter>
 你：    I goes home.
 小精灵：Hi! How was your day? 
         你今天过得怎么样？
-[回车] 说话   [t] 看中文   [h] 提示   [i] 打字   [k] 听错了   [Esc] 结束<h>
+[回车] 说话  [t] 看中文  [h] 提示  [i] 打字  [Tab] 重听  [k] 听错了  [Esc] 结束<h>
   可以说：我去了公园。
   开头：  I went to ...
-[回车] 说话   [t] 看中文   [h] 提示   [i] 打字   [k] 听错了   [Esc] 结束<t>
-[回车] 说话   [t] 看中文   [h] 提示   [i] 打字   [k] 听错了   [Esc] 结束<t>
-[回车] 说话   [t] 看中文   [h] 提示   [i] 打字   [k] 听错了   [Esc] 结束<enter>
+[回车] 说话  [t] 看中文  [h] 提示  [i] 打字  [Tab] 重听  [k] 听错了  [Esc] 结束<t>
+[回车] 说话  [t] 看中文  [h] 提示  [i] 打字  [Tab] 重听  [k] 听错了  [Esc] 结束<t>
+[回车] 说话  [t] 看中文  [h] 提示  [i] 打字  [Tab] 重听  [k] 听错了  [Esc] 结束<enter>
 你：    I have a cat.
 小精灵：Hi! How was your day? 
         你今天过得怎么样？
-[回车] 说话   [t] 看中文   [h] 提示   [i] 打字   [k] 听错了   [Esc] 结束<i>
+[回车] 说话  [t] 看中文  [h] 提示  [i] 打字  [Tab] 重听  [k] 听错了  [Esc] 结束<i>
 打字：  
 <I goes to school.>
 小精灵：Hi! How was your day? 
         你今天过得怎么样？
-[回车] 说话   [t] 看中文   [h] 提示   [i] 打字   [k] 听错了   [Esc] 结束<k>
+[回车] 说话  [t] 看中文  [h] 提示  [i] 打字  [Tab] 重听  [k] 听错了  [Esc] 结束<k>
   已撤回“I goes to school.”，再说一次吧。它问的是：
   Hi! How was your day?
-[回车] 说话   [t] 看中文   [h] 提示   [i] 打字   [k] 听错了   [Esc] 结束<k>
+[回车] 说话  [t] 看中文  [h] 提示  [i] 打字  [Tab] 重听  [k] 听错了  [Esc] 结束<k>
   已撤回“I have a cat.”，再说一次吧。它问的是：
   Hi! How was your day?
-[回车] 说话   [t] 看中文   [h] 提示   [i] 打字   [k] 听错了   [Esc] 结束<q>
+[回车] 说话  [t] 看中文  [h] 提示  [i] 打字  [Tab] 重听  [k] 听错了  [Esc] 结束<q>
 
 总结  你说了 1 次。
 
@@ -36,5 +36,5 @@
   建议：  I go home.
   原因：  主语和动词要一致。
   中文：  我回家。
-  [回车] 加入复习   [k] 它听错了   [n] 不用改 <enter>
+  [回车] 加入复习  [k] 听错了  [n] 不用改 <enter>
   已加入复习。

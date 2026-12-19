@@ -4,6 +4,7 @@ from . import screens, ui
 from ..core.rules import HARD_AFTER
 from ..sessions.factory import Sessions
 from ..sessions.stats import MIN_REVIEWS, TARGET
+from ..texts import Common, Detail
 
 
 def show(sessions: Sessions, drill_for):
@@ -20,7 +21,7 @@ def show(sessions: Sessions, drill_for):
 def detail(sessions: Sessions, entry_id, drill_for):
     item, confusions, skills = sessions.detail(entry_id)
     ui.draw(screens.detail(item, confusions, skills))
-    if ui.key(echo=False) == "p":
+    if ui.press({"p": Detail.practise, "esc": Common.back}, gap=True) == "p":
         drill_for().practise_one(item)
 
 

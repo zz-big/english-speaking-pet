@@ -21,17 +21,17 @@ def browse(reading: Reading, speaker):
     while True:
         items = reading.all()[:screens.ARTICLES_LISTED]
         at = min(at, max(0, len(items) - 1))
-        k, at = ui.pick(partial(screens.articles, items), len(items), at)
-        if k == "enter" and items:
+        k, at = ui.pick(partial(screens.articles, items), len(items) + 1, at)
+        if k == "enter" and at < len(items):
             Page(reading, items[at].id, speaker).run()
-        elif k == "p":
+        elif k in ("enter", "p"):
             if (text := ui.paste(screens.pasting)) is None:
                 continue
             if article_id := reading.paste(text):
                 Page(reading, article_id, speaker).run()
             else:
                 ui.show(T.nothing)
-                ui.key(ui.keys(enter=Common.go_on))
+                ui.press({"enter": Common.go_on})
         elif k in ("esc", "q"):
             return
 
@@ -86,16 +86,16 @@ class Page:
         return True
 
     def more(self):
-        actions = screens.article_actions(any(p.target is None for p in self.paragraphs))
+        actions = screens.article_actions(any(p.target is None for p in self.paragraphs), self.translating)
         k, at = ui.pick(partial(screens.options, T.more, list(actions.values()), None, True), len(actions))
         return list(actions)[at] if k == "enter" else None
 
     def handle(self, k):
         if k in ("esc", "q"):
             return False
-        if k == "m" and not self.translating:
+        if k in ("enter", "m"):
             k = self.more()
-        if k in ("enter", "right"):
+        if k == "right":
             self.at += 1
         elif k in ("b", "left"):
             self.at = max(0, self.at - 1)
@@ -120,7 +120,7 @@ class Page:
                 self.reading.rename(self.article.id, title)
                 self.article = replace(self.article, title=title)
         elif k == "d":
-            if ui.press({"esc": Common.back, "d": T.delete}, screens.delete_ask(self.article.title) + "  ") == "d":
+            if ui.press({"esc": Common.cancel, "y": T.delete}, screens.delete_ask(self.article.title) + "  ") == "y":
                 self.reading.delete(self.article.id)
                 ui.show(T.deleted)
                 return False

@@ -59,7 +59,7 @@ class Drill:
     def finish(self, studying, more):
         ui.draw(screens.finish(studying.learned_today(), deck_done=not more))
         options = screens.finish_keys(more)
-        while (k := self.practice.key(options)) not in options:
+        while (k := self.practice.key(options, back=False)) not in options:
             pass
         return k
 

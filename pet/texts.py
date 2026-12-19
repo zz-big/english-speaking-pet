@@ -11,6 +11,8 @@ class Common:
     key_names = {"enter": "回车", "space": "空格", "back": "退格", "tab": "Tab", "esc": "Esc"}
     move = "选择"
     ok = "确定"
+    cancel = "取消"
+    again = "再听"
 
 
 class Input:
@@ -35,7 +37,9 @@ class Menu:
     articles = "文章"
     settings = "设置"
     stats = "统计"
-    silent = "本次不出声"
+    voice = "本次出声"
+    start = "开始"
+    switch = "切换"
     on, off = "开", "关"
     quit = "退出"
     new = "新词 {n}"
@@ -44,9 +48,7 @@ class Menu:
     all_done = "今天的已学完，可以继续学"
     translated = "今天练了 {n} 句"
     chatted = "今天聊了 {n} 句"
-    start = "开始"
     day_done = "今天的计划都完成了"
-    common_keys = "练习时：空格或回车 下一步 · Tab 再听一遍 · Esc 返回"
     joiner = "，"
 
 
@@ -92,12 +94,12 @@ class Articles:
     cancel = "不粘了"
     nothing = "没有读到文字。"
     partly = "已译 {done}/{total}"
-    machine = "{direction} · 机器翻译"
+    machine = "{direction} · 机器翻译 · {view}"
     directions = {"en": "英→中", "zh": "中→英"}
     views = {"both": "对照", "en": "英文", "zh": "中文"}
     translating = "正在翻译 …"
-    untranslated = "（还没翻译，按 t 接着翻）"
-    failed = "这一段没有翻译成功，按 t 重试。"
+    untranslated = "（还没翻译，在「更多」里选接着翻）"
+    failed = "这一段没有翻译成功，在「更多」里选接着翻重试。"
     turn = "翻页"
     more = "更多"
     view = "换看法"
@@ -134,7 +136,7 @@ class Translate:
     better = "更好：{text}"
     wrong = "意思不对"
     reference = "参考：{text}"
-    unjudged = "模型没有响应。如果你翻得对，按 o。"
+    unjudged = "模型没有响应。如果你翻得对，选「我这样说也行」。"
     nothing = "还没有可以翻译的句子。先学几个吧。"
     result = "翻译了 {done} 句，意思对 {right} 句。"
 
@@ -142,7 +144,7 @@ class Translate:
 class Done:
     title = "学完了"
     learned = "今天学了 {n} 个新的。"
-    deck_done = "这本词书的新词都学过了。可以在设置里换一本词书，或在菜单里自己添加。"
+    deck_done = "这本词书的新词都学过了，可以在设置里换一本。"
     more = "再学 {n} 个"
 
 
@@ -154,26 +156,26 @@ class Exercises:
     unsure = "模糊"
     forgot = "忘了"
     choose = "选意思"
-    pick = "选"
+    pick = "选这个"
     order = "拼句子"
     order_how = "按顺序选词"
     first_letter = "首字母"
-    hint = "提示"
+    hint = "提示一个词"
     fill = "填空"
     fill_review = "复习：写出英文"
     letters = "字母"
     type_it = "直接打"
     type_it_given = "直接打（首字母已给出）"
-    hint_one = "提示一个"
+    hint_one = "提示一个字母"
     say = "复习：说出来"
     say_learn = "说出来"
     speak = "说英文"
     show_answer = "看答案"
-    unjudged = "模型没有响应，再试一次。如果你说对了，按 o。"
+    unjudged = "模型没有响应。如果你说对了，选「我这样说也行」。"
     right = "对了"
     also_right = "也可以。参考说法：{answer}"
     not_heard = "没听到：{words}"
-    misheard = "它听错了"
+    misheard = "听错了"
     mine_ok = "我这样说也行"
     word_joiner = ", "
 
@@ -186,6 +188,7 @@ class Chat:
     type = "打字"
     hint = "提示"
     translate = "看中文"
+    again = "重听"
     undo = "听错了"
     end = "结束"
     typing = "打字：  "
@@ -214,7 +217,7 @@ class Memory:
     on = "（{date}）"
     since = "第一次提到 {since}，共 {times} 次"
     none = "还没有。聊天时说到自己的工作、住在哪、家人、爱好、目标和近期的事，它会记下来。"
-    how = "只记你自己说过的话，录音不保存。删掉的事以后再提到也不会记。"
+    how = "只记你自己说过的话，录音不保存。"
     waiting = "等你确认"
     mistakes = "最近 30 天常犯的错：{list}"
     mistake = "{kind} {n} 次"
@@ -234,14 +237,14 @@ class Memory:
 class Summary:
     title = "总结"
     count = "你说了 {n} 次。"
-    no_errors = "没发现明确的语法错误。（识别有时会悄悄改对，所以不代表完全没有）"
+    no_errors = "没发现明显的语法错误（识别有时会悄悄改对）。"
     heard = "我听到：{text}"
     better = "建议：  {text}"
     reason = "原因：  {text}"
     zh = "中文：  {text}"
     no_reason = "（解释没有生成）"
     add = "加入复习"
-    misheard = "它听错了"
+    misheard = "听错了"
     fine = "不用改"
     added = "已加入复习。"
     exists = "这句已经在复习里了。"
@@ -273,7 +276,7 @@ class Stats:
     misses = "忘 {n} 次"
     mixed = "常和 {en} 混"
     legend = "牢固：21 天后仍有九成把握。快忘：该复习了。难点：忘过 {n} 次以上。"
-    details = "看详情和遗忘曲线"
+    details = "看详情"
 
 
 class Detail:

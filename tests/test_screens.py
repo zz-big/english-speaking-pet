@@ -223,12 +223,12 @@ class Screens(unittest.TestCase):
             records.progress.log(entry, "fill", 3, 0, 4.0, skill="recall_en")
             records.progress.confused(entry, "w:a1word2")
         keys = Keys(["1", "1",  # the first deck; can speak while practising
-                     "up", "up", "enter",  # settings, the list going round from the top
+                     "up", "up", "up", "up", "enter",  # settings, the list going round from the top
                      "1", "2",  # every setting: the second deck by its number
                      "down", "enter", "down", "enter",  # the daily number, from 30 down to an own one
                      "3", "1", "4", "esc", "4", "1", "5", "2", "6", "2", "esc",
                      "5", "esc",  # articles: none yet
-                     "7", "1", "enter", "x", "esc",  # statistics, detail
+                     "7", "1", "esc", "x", "esc",  # statistics, detail
                      "m", "m", "q"],
                     lines=["abc", "25"])
         ear = types.SimpleNamespace(listen=lambda: "I goes home.", asr_ms=5, released_at=0.0)
@@ -404,11 +404,12 @@ api = "transcriptions"
         keys = Keys(["5", "p",  # paste the English one; it is translated up to the storm
                      "v", "v", "v",  # English only, Chinese only, back to both
                      "right", "left",  # the next page and back
-                     "m", "enter",  # more: try the storm again, the first there; it fails again
+                     "enter", "3",  # more: try the storm again; it fails again
                      "esc", "1", "esc",  # from the list, still partly translated; opening it carries on
-                     "1", "e", "m", "4", "enter", "d", "d",  # rename; delete from more, Enter keeps it; d twice deletes
-                     "p", "enter",  # nothing pasted, the Esc way
-                     "p", "esc",  # the Chinese one: English first
+                     "1", "e",  # rename
+                     "enter", "6", "enter", "d", "y",  # delete from more: Enter keeps it; d, then y, deletes it
+                     "p",  # nothing pasted, the Esc way
+                     "enter", "esc",  # the row to paste, the only one left: the Chinese one, English first
                      "esc", "q"],
                     lines=["Sleep"], texts=[english, None, chinese])
         self.check("articles", lambda: menu.run(Sessions(records, models), None, SayVoice(mute=True)), keys)

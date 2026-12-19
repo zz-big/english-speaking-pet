@@ -317,5 +317,5 @@ def note(text):
 
 
 def keys(lit=None, **labels):
-    return "   ".join((inverse if k == lit else dim)(f"[{Common.key_names.get(k, k)}] {v}") for k, v in labels.items())
+    return "  ".join((inverse if k == lit else dim)(f"[{Common.key_names.get(k, k)}] {v}") for k, v in labels.items())
 

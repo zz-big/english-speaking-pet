@@ -9,8 +9,10 @@ class Quit(Exception):
     ...
 
 
-def key(labels=None, replay=None, letters=False):
+def key(labels=None, replay=None, letters=False, back=True):
     again = ({"tab": replay} | ({} if letters else {"r": replay})) if replay else {}
+    if labels:
+        labels = labels | ({"tab": Common.again} if replay else {}) | ({"esc": Common.back} if back else {})
     while True:
         k = ui.press(labels, held=again, gap=True) if labels else ui.key(echo=False)
         if k == "esc" or (k == "q" and not letters):

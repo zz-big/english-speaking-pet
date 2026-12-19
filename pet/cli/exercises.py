@@ -1,3 +1,5 @@
+from functools import partial
+
 from . import answer as answers, screens, ui
 from .practice import Practice
 from ..sessions.exercises import EXERCISES, REPORTED, RIGHT
@@ -26,12 +28,17 @@ def card(p: Practice, item):
 
 def pick_meaning(p: Practice, item):
     shown = p.round.exercise.options(item)
-    ui.draw(screens.choice(p.title, p.progress, item, shown))
     p.play(item)
-    k = p.key(screens.choice_keys(len(shown)), item)
-    while not (k.isdigit() and 1 <= int(k) <= len(shown)):
-        k = p.key(item=item)
-    picked = shown[int(k) - 1]
+    at = 0
+    while True:
+        k, at = ui.pick(partial(screens.choice, p.title, p.progress, item, shown, None), len(shown), at)
+        if k == "enter":
+            break
+        if k in ("esc", "q"):
+            raise answers.Quit
+        if k in ("tab", "r"):
+            p.play(item, asked=True)
+    picked = shown[at]
     outcome = p.round.exercise.pick(item, picked)
     if outcome is not RIGHT:
         ui.draw(screens.choice(p.title, p.progress, item, shown, picked))
