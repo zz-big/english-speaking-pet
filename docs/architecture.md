@@ -178,7 +178,7 @@ deck_entry(deck_id, entry_id)
 
 ### user.db
 
-`user.db` 用 `PRAGMA user_version` 记版本。改动已有的表，是在 `sql.MIGRATIONS` 末尾加一步，同时改 `USER_SCHEMA`，让它描述最后一步之后的样子；已有的步骤不再改动或调换。打开时：新库直接按 `USER_SCHEMA` 建表、记为最新版本；旧库从缺的那一步起逐步执行，每一步和它的版本号在同一个事务里，失败就停在上一步；之后再建新加的表。版本比软件还新的库不打开、不改动（`NewerDatabase`）。
+`user.db` 用 `PRAGMA user_version` 记版本。改动已有的表，是在 `sql.MIGRATIONS` 末尾加一步，同时改 `USER_SCHEMA`，让它描述最后一步之后的样子；已有的步骤不再改动或调换。打开时：新库直接按 `USER_SCHEMA` 建表、记为最新版本；旧库从缺的那一步起逐步执行，失败就停在上一步；之后再建新加的表。每一步、建表都和写版本号在同一个事务里，所以不会留下“有表没版本”的库（那样下次会被当成旧库，把迁移再执行一遍）。`content.db` 用 `mode=ro` 挂上，应用的连接写不了它。版本比软件还新的库不打开、不改动（`NewerDatabase`）。
 
 ```sql
 setting(key, value)              -- deck, chat_level, new_per_day, speed, correct, silent, llm_model, asr_model

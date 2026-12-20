@@ -586,6 +586,15 @@ class Migrations(unittest.TestCase):
         self.assertFalse(conn.in_transaction)
         self.assertEqual(self.state(conn), (1, ["t"], [("kept", None)]))  # the first step stands, the second not
 
+    def test_a_new_database_left_half_made_is_made_anew(self):
+        conn = self.db(None, 0)
+        with self.assertRaises(sqlite3.OperationalError):
+            migrate(conn, self.STEPS, self.SCHEMA + " CREATE TABLE broken (")
+        self.assertFalse(conn.in_transaction)
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM sqlite_master").fetchone()[0], 0)  # nothing half made
+        migrate(conn, self.STEPS, self.SCHEMA)  # so it is new again, not an old one to step
+        self.assertEqual(self.state(conn), (2, ["t", "u"], []))
+
     def test_a_newer_database_is_not_touched(self):
         conn = self.db(3, 2)
         with self.assertRaises(NewerDatabase):
@@ -735,7 +744,7 @@ class StoreCase(unittest.TestCase):
         self.records.progress.set_step("w:aterm0", DONE)
         self.records.progress.log("w:aterm0", "fill", skill="recall_en")
         self.db.conn.execute("UPDATE skill SET lapses = 3")
-        item = self.records.progress.due("recall_en", "9999")[0]
+        item = self.records.progress.due("recall_en", dt.datetime(9999, 1, 1, tzinfo=dt.timezone.utc))[0]
         self.assertTrue(item.weak)
         player = self.player()
         self.practise(player, item=item)
@@ -788,7 +797,8 @@ class StoreCase(unittest.TestCase):
 
     def test_a_word_target_is_the_word_in_any_form(self):
         self.records.progress.set_step("w:aterm0", "fill")
-        self.db.conn.execute("UPDATE content.entry SET forms = 'aterms|atermed' WHERE id = 'w:aterm0'")
+        with contextlib.closing(sqlite3.connect(self.content)) as library, library:  # as the build script would
+            library.execute("UPDATE entry SET forms = 'aterms|atermed' WHERE id = 'w:aterm0'")
         models = types.SimpleNamespace(chat=lambda m, max_tokens=90: iter(["Nice."]), ask=lambda *a, **k: {"zh": "好"},
                                        ensure=lambda: None)
         ear = types.SimpleNamespace(released_at=0.0, asr_ms=1)
@@ -957,6 +967,21 @@ class StoreCase(unittest.TestCase):
 
     def test_a_new_user_db_is_at_the_latest_version(self):
         self.assertEqual(self.q("PRAGMA user_version"), [(len(sql.MIGRATIONS),)])
+
+    def test_the_library_is_read_only(self):
+        with self.assertRaisesRegex(sqlite3.OperationalError, "readonly"):
+            self.db.run("CREATE TABLE content.scratch (x)")
+        self.assertEqual(self.q("SELECT COUNT(*) FROM content.deck"), [(2,)])
+
+    def test_a_review_due_later_today_is_due_today(self):
+        # Shanghai: the learning day ends at 20:00 UTC, so most of it shares the UTC date of its end; stored times
+        # are compared as text, and a datetime sent as it is would be written with a space where they have a T.
+        card, _ = self.records.scheduler.review(None, rules.Grade.GOOD, self.clock.now() - dt.timedelta(days=3))
+        self.records.progress.set_step("w:aterm0", DONE)
+        end = self.clock.bounds()[1]
+        for due, expected in ((end - dt.timedelta(hours=1), ["w:aterm0"]), (end + dt.timedelta(hours=1), [])):
+            self.db.run(sql.SET_SKILL, "w:aterm0", rules.Skill.RECALL_EN, card, stamp(due), 0)
+            self.assertEqual([i.id for i in self.records.progress.due(rules.Skill.RECALL_EN, end)], expected, due)
 
     def test_a_failed_commit_leaves_no_transaction_open(self):
         class Busy:

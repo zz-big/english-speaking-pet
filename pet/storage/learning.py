@@ -59,7 +59,7 @@ class SqlProgress:
         return [as_item(r) for r in self.db.all(sql.UNTESTED, done=DONE, study=STUDY, known=KNOWN)]
 
     def due(self, skill, before):
-        rows = self.db.all(sql.DUE, skill=skill, done=DONE, known=KNOWN, before=before)
+        rows = self.db.all(sql.DUE, skill=skill, done=DONE, known=KNOWN, before=stamp(before))
         items = [as_item(r, memory=as_memory(r)) for r in rows]
         return rules_of_memory.at_risk_first(self.scheduler, items, self.db.clock.now())
 

@@ -357,7 +357,8 @@ class TooEasy(SessionCase):
         self.assertEqual(Agenda.of(self.records).learned_today(), 0)  # the day's new words are still all to come
         self.assertEqual([i.id for i in progress.known()], [first.id])
         self.db.conn.execute("UPDATE skill SET due = '2000-01-01'")
-        self.assertEqual((progress.untested(), progress.due("recall_zh", "9999")), ([], []))
+        ever = dt.datetime(9999, 1, 1, tzinfo=dt.timezone.utc)
+        self.assertEqual((progress.untested(), progress.due("recall_zh", ever)), ([], []))
         self.assertEqual(self.records.library.deck_progress("daily").learned, 1)
         Sessions(self.records, models()).bring_back(first.id)
         self.assertEqual(progress.known(), [])

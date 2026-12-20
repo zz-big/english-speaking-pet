@@ -26,11 +26,11 @@ class Database:
         if not Path(content).exists():
             raise LibraryMissing(content)
         # Model calls are logged from the chat's background thread; the lock keeps them out of a transaction.
-        self.conn = sqlite3.connect(Path(path), isolation_level=None, check_same_thread=False)
+        self.conn = sqlite3.connect(Path(path), isolation_level=None, check_same_thread=False, uri=True)
         self.lock = threading.RLock()
         self.conn.row_factory = sqlite3.Row
         migrate(self.conn, sql.MIGRATIONS, sql.USER_SCHEMA)
-        self.conn.execute("ATTACH DATABASE ? AS content", (str(content),))
+        self.conn.execute("ATTACH DATABASE ? AS content", (Path(content).resolve().as_uri() + "?mode=ro",))
         self.conn.execute(sql.ITEMS_VIEW)
 
     def all(self, query, *args, **named):
@@ -67,22 +67,26 @@ class Database:
 
 
 def migrate(conn, steps, schema):
-    """A new database gets the schema and the latest version; an older one takes each step it lacks, each in one
-    transaction with its version, and then any new tables."""
+    """A new database gets the schema and the latest version; an older one takes each step it lacks, and then any
+    new tables. Each goes in one transaction with its version, so a database is never left at a version that does
+    not describe it: tables without a version would be taken for an old database and stepped again."""
     version = conn.execute(sql.VERSION).fetchone()[0]
     if version > len(steps):
         raise NewerDatabase(version)
     if not conn.execute(sql.ANY_TABLE).fetchone():
         version = len(steps)
     for n in range(version, len(steps)):
-        try:
-            conn.executescript(f"BEGIN;\n{steps[n]};\n{sql.SET_VERSION.format(n + 1)};\nCOMMIT;")
-        except BaseException:
-            if conn.in_transaction:
-                conn.execute("ROLLBACK")
-            raise
-    conn.executescript(schema)
-    conn.execute(sql.SET_VERSION.format(len(steps)))
+        _at_once(conn, steps[n], n + 1)
+    _at_once(conn, schema, len(steps))
+
+
+def _at_once(conn, script, version):
+    try:
+        conn.executescript(f"BEGIN;\n{script};\n{sql.SET_VERSION.format(version)};\nCOMMIT;")
+    except BaseException:
+        if conn.in_transaction:
+            conn.execute("ROLLBACK")
+        raise
 
 
 def open_records(path, content):
