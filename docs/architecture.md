@@ -141,6 +141,7 @@
 | `pet/texts.py` | 两个界面共用的所有文案，用具名 `{字段}` 填充；代码里唯一出现中文的地方 |
 | `pet/cli/` | `console.py`（按平台读原始按键、切换按键模式），`ui.py`（唯一的终端输入输出，包括 ↑↓ 选择的列表 `pick` 和 ←→ 选择的按钮栏 `press`）、`view.py` 和 `screens.py`（排版）、`menu.py`（主菜单和设置）、`exercises.py`（每种练习的显示，按名字登记在 `VIEWS`，轮次标题在 `TITLES`）、`drill.py`、`translate.py`、`chat.py`、`articles.py`、`stats.py`（各功能的驱动：读按键 → 调会话 → 画出来）、`ear.py`（按键结束录音、显示录音问题）、`practice.py` 和 `answer.py`（练习界面共用的按键和朗读） |
 | `pet/desktop/window.py` | 用 pywebview 打开一个没有边框、背景透明、总在最前的窗口（macOS 用自带的 WKWebView，Windows 用 WebView2，都不打包浏览器）：窗口大小由网页按当前显示的内容报上来（`fit`），以右下角（小猫所在）为准伸缩，所以小猫不动；靠近屏幕边时整体挪进来。拖动时记下右下角的位置，关窗后存进设置 `pet_at`。网页只暴露一个 `act(name, value)`；Python 用 `app.receive(消息)` 推回去，网页没加载好时先攒着，重新加载时重放当前页。伸缩、退出是窗口自己的事，不经过驱动。会话在一个驱动线程里跑，窗口的事件循环占着主线程，所以 SIGHUP / SIGTERM / Ctrl+C 经信号管道交给一个线程去关窗口 |
+| `pet/desktop/macos.py` | 只在 macOS 用：菜单栏的猫（`MenuBar`，每次点开时按 `Desktop` 给的行现做菜单）、从像素格子画出的菜单栏模板图和 App 图标、窗口放到所有桌面但不进全屏、是否进 Dock。都在主线程上，用 pywebview 自带的 PyObjC；`Desktop` 收到的菜单动作里，隐藏、去哪一页、出题间隔和 Dock 交给 `Page.aside` 记进设置，暂停只在窗口这边计时 |
 | `pet/desktop/page.py` | `Page`：驱动线程和网页之间的队列。进来的是动作（`Action`），出去的是消息：`frame`（标题、返回、收起、小猫的右键菜单和出题间隔；首次运行时没有返回）、`pet`（今天还剩多少、打开时说什么、是否做完）、`quiz`（收起时小猫旁的题目和答案，见 `views.quiz`）、`open`（展开，首次运行用）、`view`（整页视图）、`event`（流式事件，如录音开关）、`note`（提示）、`busy`。`wait(*动作)` 阻塞到其中之一，可以限时；去别的页（`go`）抛 `Leave`，关窗抛 `Closed`，返回在没人等它时回首页。`aside` 里登记的动作（小猫出题 `quiz`、作答 `quiz_pick`）不论哪页在等都当场处理，处理完接着等，所以收起时答题不会打断停在半路的那一页 |
 | `pet/desktop/views.py` | 把会话给的数据和 `texts` 的文案拼成网页画的视图字典（`kind`、`title`、`progress`、`buttons` 加各页字段；按钮标 `minor` 的放在主按钮下面一行小字里）；网页里没有一个字的文案。通用的 `kind` 有 `pick`（分组的列表，可带上方的概要和下方的说明）、`ask`（输入一行）、`message`；各页专用的有 `home`、`card`、`detail`、`chat`、`paste`、`article`；所有练习和翻译都是一个 `exercise`，由要用的部分拼成（题目、选项、拼句子、填空、麦克风、输入框、反馈、答案） |
 | `pet/desktop/menu.py`、`onward.py`、`drill.py`、`translate.py`、`chat.py`、`articles.py`、`settings.py`、`stats.py`、`ear.py` | 和 CLI 同名模块对应的驱动：`Sitting` 管首次运行、页面切换和模型失败，留着中途离开、没按结束的那段聊天（`Chat`）好接着聊，首页每 10 分钟重看一次，让宠物的数字跟上，`onward` 是每一步的结尾（3 秒后自动进入今天的下一步，可以回首页或再学几个），`Drill` 跑学习卡片和巩固的各种练习，`Translation` 跑翻译（方向在窗口开着时记住），`Chat` 自己留着对话记录、每轮画一次整页（回复逐句以事件推过去），`Reader` 显示整篇文章、边翻边能切换看法，`settings.py` 管设置和「它记得关于你的事」，`stats.py` 管统计、详情和太简单的词，`Ear` 把麦克风按钮变成 `Ear.listen` 的 `wait` |
@@ -184,7 +185,7 @@ deck_entry(deck_id, entry_id)
 `user.db` 用 `PRAGMA user_version` 记版本。改动已有的表，是在 `sql.MIGRATIONS` 末尾加一步，同时改 `USER_SCHEMA`，让它描述最后一步之后的样子；已有的步骤不再改动或调换。打开时：新库直接按 `USER_SCHEMA` 建表、记为最新版本；旧库先整个复制成 `user.db.v<旧版本>.bak`（事务只能撤销失败的步骤，撤销不了写错的步骤；备份永不自动删除，同一版本已有备份就不再覆盖），再从缺的那一步起逐步执行，失败就停在上一步；之后再建新加的表。每一步、建表都和写版本号在同一个事务里，所以不会留下“有表没版本”的库（那样下次会被当成旧库，把迁移再执行一遍）。`content.db` 用 `mode=ro` 挂上，应用的连接写不了它。读出的值还原成 `core/rules.py` 的枚举；软件已经不认识的值（改名或删掉的设置、记忆槽位、错误类型）当作没有：设置用默认值，那条记忆或纠错不读。版本比软件还新的库不打开、不改动（`NewerDatabase`）。
 
 ```sql
-setting(key, value)              -- deck, chat_level, new_per_day, speed, correct, silent, llm_model, asr_model, remind_every, pet_at
+setting(key, value)              -- deck, chat_level, new_per_day, speed, correct, silent, llm_model, asr_model, remind_every, pet_hidden, in_dock, pet_at
 my_entry(id, kind, en, zh, gap, note, origin, created_at)   -- origin: mine | chat
 progress(entry_id, step, first_seen, last_seen)             -- step: the next exercise, done, or known (too easy)
 skill(entry_id, skill, card, due, lapses)    -- FSRS state; skill: recall_zh | recall_en | say

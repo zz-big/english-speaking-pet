@@ -130,6 +130,8 @@ class Settings:
     llm_model: str = ""
     asr_model: str = ""
     remind_every: int = 30  # minutes between the desktop pet's reminders; 0: never
+    pet_hidden: bool = False  # the desktop pet put away in the menu bar
+    in_dock: bool = False  # the desktop app shown in the Dock too
     pet_at: str = ""  # the desktop pet's bottom right corner on the screen, "x,y"; "": near the screen's
 
 

@@ -90,6 +90,19 @@ class App:
     soon = "{n} 秒后自动开始"
 
 
+class Tray:
+    """The cat in the menu bar."""
+    left = "今天还剩 {n} 个"
+    done = "今天都做完了"
+    show = "显示小猫"
+    hide = "隐藏小猫"
+    today = "继续今天"
+    pause = "暂停 1 小时"
+    paused = "暂停中，点这里恢复"
+    dock = "在 Dock 显示"
+    minutes = "每 {n} 分钟"
+
+
 class Settings:
     title = "设置"
     deck = "词书"

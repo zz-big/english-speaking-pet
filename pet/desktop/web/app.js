@@ -72,6 +72,10 @@ const app = (() => {
     if ("event" in message) take(message.event);
     if ("note" in message) note(message.note);
     if ("quiz" in message) showQuiz(message.quiz);
+    if ("quiet" in message) {
+      quiet = message.quiet;
+      if (quiet) dropQuiz();
+    }
     if ("busy" in message) document.body.classList.toggle("busy", message.busy);
   }
 
@@ -522,11 +526,12 @@ const app = (() => {
   // asks half as often until the learner answers again.
   let quizzing = null;
   let quizTimer = null;
+  let quiet = false; // put away in the menu bar, or paused from there
   let ignored = 0;
   setInterval(() => {
     const minutes = framed && framed.remind.minutes;
     const gap = minutes * 60000 * (ignored >= 2 ? 2 : 1);
-    if (!folded || !minutes || quizzing || Date.now() - lastActive < gap) return;
+    if (!folded || !minutes || quiet || quizzing || Date.now() - lastActive < gap) return;
     lastActive = Date.now();
     if (api) api.act("quiz");
   }, 30000);
@@ -608,9 +613,10 @@ const app = (() => {
 
   document.addEventListener("keydown", (e) => {
     if (!["Shift", "Meta", "Control", "Alt"].includes(e.key)) document.body.classList.add("keys");
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "q") {
-      const quit = framed && framed.menu.find((b) => b.action === "quit");
-      if (quit) send(quit.action);
+    if ((e.metaKey || e.ctrlKey) && ["q", "h"].includes(e.key.toLowerCase())) {
+      const action = e.key.toLowerCase() === "q" ? "quit" : "hide";
+      const b = framed && framed.menu.find((m) => m.action === action);
+      if (b) send(b.action);
       e.preventDefault();
       return;
     }

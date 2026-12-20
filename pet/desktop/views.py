@@ -10,7 +10,7 @@ from ..sessions.translate import Verdict
 from ..sessions.settings import VOICES
 from ..sessions.views import Ahead, MenuView, SettingsView, SkillView, StatsView
 from ..texts import (App, Articles, Chat, Common, Detail, Drill, Errors, Exercises, Memory, Menu, Settings, Stats,
-                     Summary, Translate)
+                     Summary, Translate, Tray)
 
 
 def button(action, label, key=None, value=None, primary=False, minor=False):
@@ -33,12 +33,14 @@ def view(kind, title, progress=None, buttons=(), **fields):
             "buttons": list(buttons), **fields}
 
 
-def frame(back=True, remind_every=0):
-    """Around every view: the bubble's bar, until the first run is over without a way back, and the pet's menu and
-    reminders, every `remind_every` minutes (0: never)."""
+def frame(back=True, remind_every=0, hide=False):
+    """Around every view: the bubble's bar, until the first run is over without a way back, and the pet's menu, with
+    a way to put it away in the menu bar where there is one, and its questions, every `remind_every` minutes
+    (0: never)."""
     return {"title": Menu.title, "back": Common.back if back else None, "fold": App.fold,
             "menu": [*(button("go", App.home if p == "home" else getattr(Menu, p), value=p)
-                       for p in ("home", "articles", "stats", "settings")), button("quit", Menu.quit)],
+                       for p in ("home", "articles", "stats", "settings")),
+                     *([button("hide", Tray.hide)] if hide else []), button("quit", Menu.quit)],
             "remind": {"minutes": remind_every}}
 
 

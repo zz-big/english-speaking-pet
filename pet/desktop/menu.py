@@ -16,13 +16,16 @@ REFRESH = 600  # seconds
 class Sitting:
     """The whole time the window is open: the pages the learner goes between, as the menu is in the terminal."""
 
-    def __init__(self, page: Page, sessions: Sessions, ear, speaker):
+    def __init__(self, page: Page, sessions: Sessions, ear, speaker, can_hide=False):
         self.page, self.sessions, self.ear, self.speaker = page, sessions, ear, speaker
+        self.can_hide = can_hide  # into the menu bar
         self.silent = sessions.silent()
         self.to_english = True  # the way the last translation went, while the window is open
         self.quizzing = sessions.quizzing(self.silent)
         self.talking = None  # a chat left without ending it, to go on with
-        page.aside.update(quiz=self.quiz, quiz_pick=self.quiz_pick)
+        page.aside.update(quiz=self.quiz, quiz_pick=self.quiz_pick, remind=self.remind,
+                          pet_hidden=lambda v: sessions.setting().save(pet_hidden=bool(v)),
+                          in_dock=lambda v: sessions.setting().save(in_dock=bool(v)))
 
     def run(self):
         try:
@@ -39,7 +42,7 @@ class Sitting:
                 self.talking.close()
 
     def start(self):
-        self.page.frame(views.frame(back=False))
+        self.page.frame(views.frame(back=False, hide=self.can_hide))
         if self.sessions.first_run():
             self.page.open()
         setting = self.sessions.setting()
@@ -53,7 +56,11 @@ class Sitting:
         self.frame()
 
     def frame(self):
-        self.page.frame(views.frame(remind_every=self.sessions.setting().load().remind_every))
+        self.page.frame(views.frame(remind_every=self.sessions.setting().load().remind_every, hide=self.can_hide))
+
+    def remind(self, minutes):
+        self.sessions.setting().save(remind_every=int(minutes))
+        self.frame()
 
     # The folded pet's questions, asked for by the window now and then, whatever page is open.
 
@@ -76,6 +83,8 @@ class Sitting:
     # Each page returns the day's step to go to straight after it, or None for the home page.
 
     def go(self, name):
+        if name == "today":  # the day's next step, asked for from the menu bar
+            name = self.sessions.today(PAGES, self.silent).next or "home"
         if name not in PAGES:  # a page asked for by name from the window
             name = "home"
         try:
