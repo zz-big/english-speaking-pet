@@ -12,6 +12,8 @@ const app = (() => {
   let keyHandler = null;   // a view's own keys, tried before its buttons
   let eventHandler = null; // a view's own events
   let listening = false;
+  let away = false; // folded by the window losing focus, to open again when it comes back
+  let backAt = 0;
 
   const KEYS = {
     " ": "enter", Enter: "enter", Escape: "esc", Tab: "tab",
@@ -436,6 +438,7 @@ const app = (() => {
   }
 
   function foldUp() {
+    away = false;
     if (folded) return;
     // A step's end counts down into the next one: folded away, the learner is not going on.
     const home = shown && shown.soon && shown.buttons.find((b) => b.action === "back");
@@ -501,7 +504,7 @@ const app = (() => {
     const moved = pressedAt && Math.hypot(e.screenX - pressedAt[0], e.screenY - pressedAt[1]) > 4;
     pressedAt = null;
     hideMenu();
-    if (moved) return;
+    if (moved || Date.now() - backAt < 500) return; // the click that brought the window back has opened it
     if (folded) open();
     else foldUp();
   });
@@ -925,7 +928,21 @@ const app = (() => {
     },
   };
 
-  window.addEventListener("focus", refocus);
+  // Out of the way while the learner works elsewhere: folded when the window loses focus, opened again where it was
+  // when it comes back, unless the cat is asking something then. Not while the microphone is on.
+  window.addEventListener("blur", () => {
+    if (folded || listening) return;
+    foldUp();
+    away = true;
+  });
+  window.addEventListener("focus", () => {
+    if (away && !quizzing) {
+      away = false;
+      backAt = Date.now();
+      open();
+    }
+    refocus();
+  });
   document.getElementById("view").addEventListener("click", (e) => {
     if (e.target.closest("button")) setTimeout(refocus);
   });

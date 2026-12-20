@@ -1,7 +1,7 @@
 from . import views
 from .ear import Ear
 from .onward import onward
-from .page import Page
+from .page import Leave, Page
 from .settings import confirm
 from ..core.ports import ModelError
 from ..core.rules import Vote
@@ -13,12 +13,14 @@ from ..texts import Common, Summary
 
 class Chat:
     """The talk is kept here and drawn whole after each turn, so a page loaded again shows all of it; the friend's
-    reply streams in between, a sentence at a time."""
+    reply streams in between, a sentence at a time. Leaving the page keeps it, to go on with when the learner comes
+    back; only ending it sums it up, and the next chat is a new one."""
 
     def __init__(self, page: Page, sessions: Sessions, ear: Ear, speaker, silent):
         self.page, self.ear, self.speaker, self.silent = page, ear, speaker, silent
         self.session = sessions.chatting()
         self.lines, self.used, self.just_used = [], [], []  # the targets said, and those of the last turn
+        self.opened = self.over = False
 
     def draw(self):
         self.page.show(views.chat(self.session.view(), self.lines, self.used, self.silent))
@@ -31,22 +33,32 @@ class Chat:
         s = self.session
         try:
             self.draw()
-            try:
-                opened = self.show(s.open())
-            except ModelError:
-                opened = False
-                self.page.note(Common.no_model, "bad")
-            if opened:
-                self.draw()
+            if not self.opened:
+                try:
+                    self.opened = self.show(s.open())
+                except ModelError:
+                    self.page.note(Common.no_model, "bad")
+                if self.opened:
+                    self.draw()
+            if self.opened:
                 self.talk()
             self.speaker.stop()
             self.summary()
-        finally:
+        except Leave:
             self.speaker.stop()
-            s.close()
+            raise
+        except BaseException:
+            self.close()
+            raise
+        self.close()
         v = s.view()
         lines = [Summary.targets.format(used=v.used, total=len(v.targets))] if v.targets and v.said else []
         return onward(self.page, T.title, lines, ahead())
+
+    def close(self):
+        self.speaker.stop()
+        self.session.close()
+        self.over = True
 
     def talk(self):
         while (a := self.page.wait("talk", "answer", "hint", "translate", "again", "undo", "end")).name != "end":

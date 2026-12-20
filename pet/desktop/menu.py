@@ -21,6 +21,7 @@ class Sitting:
         self.silent = sessions.silent()
         self.to_english = True  # the way the last translation went, while the window is open
         self.quizzing = sessions.quizzing(self.silent)
+        self.talking = None  # a chat left without ending it, to go on with
         page.aside.update(quiz=self.quiz, quiz_pick=self.quiz_pick)
 
     def run(self):
@@ -34,6 +35,8 @@ class Sitting:
                     to = e.to
         finally:
             self.speaker.stop()
+            if self.talking and not self.talking.over:
+                self.talking.close()
 
     def start(self):
         self.page.frame(views.frame(back=False))
@@ -118,7 +121,10 @@ class Sitting:
             self.to_english = translation.to_english
 
     def chat(self):
-        return Chat(self.page, self.sessions, self.ear, self.speaker, self.silent).run(lambda: self.after(DayStep.CHAT))
+        if self.talking is None or self.talking.over:
+            self.talking = Chat(self.page, self.sessions, self.ear, self.speaker, self.silent)
+        self.talking.silent = self.silent
+        return self.talking.run(lambda: self.after(DayStep.CHAT))
 
     def articles(self):
         articles.run(self.page, self.sessions, self.speaker)

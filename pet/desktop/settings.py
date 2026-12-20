@@ -1,7 +1,7 @@
 from . import views
 from .page import Page
 from ..sessions.memory import Memories
-from ..sessions.settings import LEVELS, MOST_PER_DAY, PER_DAY, REMINDERS, SPEEDS, TIMINGS, Setting
+from ..sessions.settings import LEVELS, MOST_MINUTES, MOST_PER_DAY, PER_DAY, REMINDERS, SPEEDS, TIMINGS, Setting
 from ..texts import Errors, Settings
 
 
@@ -41,6 +41,20 @@ def pick_per_day(page: Page, setting: Setting):
         setting.save(new_per_day=int(n))
 
 
+def pick_remind(page: Page, setting: Setting):
+    now = setting.load().remind_every
+    options = [*((m, Settings.reminds[m]) for m in REMINDERS), ("own", Settings.remind_own)]
+    every = choose(page, Settings.remind, options, now if now in REMINDERS else "own")
+    while every == "own":
+        page.show(views.ask(Settings.remind, Settings.remind_range.format(most=MOST_MINUTES), str(now)))
+        a = page.wait("answer", "back")
+        if a.name == "back" or not a.value.strip():
+            return
+        every = setting.remind_every(a.value) or "own"
+    if every is not None:
+        setting.save(remind_every=int(every))
+
+
 def pick_model(page: Page, setting: Setting, kind):
     options, current = setting.models(kind)
     pick = choose(page, Settings.llm if kind == "llm" else Settings.asr,
@@ -78,9 +92,7 @@ def settings(page: Page, setting: Setting, speaker, memories: Memories):
         elif pick == "memory":
             memory(page, memories)
         elif pick == "remind":
-            if (every := choose(page, Settings.remind, [(m, Settings.reminds[m]) for m in REMINDERS],
-                                s.remind_every)) is not None:
-                setting.save(remind_every=every)
+            pick_remind(page, setting)
         else:
             pick_model(page, setting, pick)
         speaker.rate = setting.speech_rate()

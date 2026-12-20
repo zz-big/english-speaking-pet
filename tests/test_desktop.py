@@ -217,12 +217,13 @@ class Desktop(unittest.TestCase):
                  nth(6), ("pick", "waiting"), ("answer", True),  # memory: a new job, once the learner says so
                  nth(0), ("back", None), nth(0), ("forget", None), ("back", None),  # forgetting, given a second look
                  nth(7), ("pick", 10),  # the pet asks often: its frame says so at once
+                 nth(7), ("pick", "own"), ("answer", "0"), ("answer", "45"),  # every 45 minutes
                  ("go", "stats"), ("pick", "w:a1word0"), ("back", None),
                  ("pick", "too_easy"), ("pick", "w:a1word5")]  # brought back: nothing is left there
         self.play("settings", records, moves)
         s = records.settings.load()
         self.assertEqual((s.deck, s.new_per_day, s.chat_level, s.silent, s.remind_every),
-                         ("all", 25, "advanced", True, 10))
+                         ("all", 25, "advanced", True, 45))
         self.assertEqual(records.progress.known(), [])
 
     def test_testing(self):
@@ -283,8 +284,8 @@ class Desktop(unittest.TestCase):
                       heard=["We goes there today.", "A cat.", "我们今天需要它。"])
 
     def test_chat(self):
-        """Talking and typing, a hint, the Chinese, undoing a misheard line, then voting on what was found; with
-        target phrases, one of them used."""
+        """Talking and typing, a hint, the Chinese, undoing a misheard line, leaving and coming back to the same
+        talk, then voting on what was found; with target phrases, one of them used."""
         records = self.records()
         records.settings.save(deck="daily", correct="end", chat_level="beginner", silent=False)
         records.progress.set_step("s:i agree with you.", "done")
@@ -294,6 +295,7 @@ class Desktop(unittest.TestCase):
                  ("hint", None), ("translate", None),
                  ("answer", "I agree with you."),  # typed, a target used
                  ("undo", None),  # misheard: taken back
+                 ("back", None), ("go", "chat"),  # home and back again: the same talk goes on, with no new opening
                  ("talk", None), ("stop", None), ("again", None),
                  ("talk", None), ("stop", None),  # "goodbye": the chat ends
                  ("vote", "useful"),  # the summary's one correction

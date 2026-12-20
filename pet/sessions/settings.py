@@ -13,6 +13,7 @@ RATES = {Speed.SLOW: 130, Speed.NORMAL: 165, Speed.FAST: 195}  # words a minute
 LEVELS = tuple(CHAT_LEVELS)
 VOICES = (False, True)
 REMINDERS = (30, 10, 0)  # minutes between the pet's questions; 0: never
+MOST_MINUTES = 240
 KINDS = ("llm", "asr")
 
 
@@ -100,6 +101,11 @@ class Setting:
 
     def per_day(self, answer):
         if answer.isdigit() and 1 <= int(answer) <= MOST_PER_DAY:
+            return int(answer)
+        return None
+
+    def remind_every(self, answer):
+        if answer.isdigit() and 1 <= int(answer) <= MOST_MINUTES:
             return int(answer)
         return None
 

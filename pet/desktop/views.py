@@ -192,7 +192,8 @@ def settings(v: SettingsView):
             option("correct", Settings.correct, text=Settings.timings[v.timing]),
             option("voice", Settings.voice, text=Settings.voice_states[v.silent]),
             option("memory", Settings.memory, text=Memory.row.format(n=v.remembered)),
-            option("remind", Settings.remind, text=Settings.reminds.get(v.remind_every, ""))]
+            option("remind", Settings.remind, text=Settings.reminds.get(v.remind_every)
+                   or Settings.remind_minutes.format(n=v.remind_every))]
     if v.models:
         rows += [option("llm", Settings.llm, text=model_label("llm", v.models[0])),
                  option("asr", Settings.asr, text=model_label("asr", v.models[1]))]

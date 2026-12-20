@@ -120,6 +120,9 @@ class Settings:
     voice_states = {False: "开", True: "关"}
     remind = "小猫考你"
     reminds = {30: "偶尔（约半小时一题）", 10: "常常（约 10 分钟一题）", 0: "关"}
+    remind_own = "自定义"
+    remind_minutes = "每 {n} 分钟"
+    remind_range = "隔几分钟考一题（1-{most}）"
 
 
 class Articles:
