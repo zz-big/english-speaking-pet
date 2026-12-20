@@ -37,6 +37,7 @@ def frame(back=True, remind_every=0):
     """Around every view: the bubble's bar, until the first run is over without a way back, and the pet's menu and
     reminders, every `remind_every` minutes (0: never)."""
     return {"title": Menu.title, "back": Common.back if back else None, "fold": App.fold,
+            "home": button("go", App.home, value="home") if back else None,
             "menu": [*(button("go", App.home if p == "home" else getattr(Menu, p), value=p)
                        for p in ("home", "articles", "stats", "settings")), button("quit", Menu.quit)],
             "remind": {"minutes": remind_every, "resume": App.resume}}

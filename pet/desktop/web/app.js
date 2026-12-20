@@ -55,6 +55,10 @@ const app = (() => {
     back.textContent = "\u2190";
     back.title = frame.back || "";
     back.onclick = () => send("back");
+    const home = document.getElementById("home");
+    home.textContent = "\u2302";
+    home.title = frame.home ? frame.home.label : "";
+    home.onclick = () => press(frame.home);
     const fold = document.getElementById("fold");
     fold.textContent = "\u25BE";
     fold.title = frame.fold;
@@ -71,6 +75,7 @@ const app = (() => {
 
   function showBack(view) {
     document.getElementById("back").hidden = !(framed && framed.back) || view.kind === "home" || STRIP(view);
+    document.getElementById("home").hidden = !(framed && framed.home) || !STRIP(view);
   }
 
   function draw(view) {
