@@ -1,11 +1,14 @@
 from ..core.model import Item
 from ..core.profile import Fact, Proposal
-from ..core.rules import DayStep, EntryKind, FactStatus, Grade
+from ..core.rules import DayStep, EntryKind, FactStatus, Grade, Judged, Objection
 from ..sessions.exercises.flash import Card
+from ..sessions.exercises.say import Spoken
 from ..sessions.study import Finished
+from ..sessions.translate import Verdict
 from ..sessions.settings import VOICES
 from ..sessions.views import Ahead, MenuView, SettingsView, SkillView, StatsView
-from ..texts import App, Common, Detail, Done, Drill, Errors, Exercises, Memory, Menu, Settings, Stats
+from ..texts import (App, Common, Detail, Done, Drill, Errors, Exercises, Memory, Menu, Settings, Stats,
+                     Translate)
 
 
 def button(action, label, key=None, value=None, primary=False):
@@ -259,10 +262,145 @@ def detail(item: Item, confusions, skills: list[SkillView]):
     """One word or sentence: what it is mixed up with, and for each skill its curve of forgetting and past grades."""
     lines = [f"{item.use_en}  {item.use_zh}"] if item.use_en != item.en else []
     lines += [Detail.confused.format(en=c.item.en, zh=c.item.zh, n=c.n) for c in confusions[:2]]
-    return view("detail", Detail.title, None, [button("back", Common.back, "esc", primary=True)],
+    return view("detail", Detail.title, None, [button("back", Common.back, "esc"),
+                                                button("practise", Detail.practise, "enter", primary=True)],
                 word={"en": item.en, "zh": item.zh}, lines=lines, foot=Detail.legend,
                 skills=[{"title": Detail.skill.format(name=Detail.skills[s.skill], lapses=s.lapses, due=s.due),
                          "points": [{"chance": v, "label": Detail.chance.format(days=d, chance=v)}
                                     for d, v in s.points],
                          "grades": [{"day": day, "mark": GRADE_MARKS[g][0], "tone": GRADE_MARKS[g][1]}
                                     for day, g in s.grades]} for s in skills])
+
+
+# Practice: every exercise is one view made of the parts it needs
+
+def exercise(title, progress, buttons=(), *, prompt, sub="", play=False, **parts):
+    """`prompt` is what is asked, `sub` under it; `play` puts a button by it that says the item again. The parts:
+    choices, order, gap, mic, field, feedback and answer."""
+    return view("exercise", title, progress, buttons, prompt=prompt, sub=sub, play=play,
+                **{name: parts.get(name) for name in ("choices", "order", "gap", "mic", "field", "answer")},
+                feedback=parts.get("feedback", []))
+
+
+def mic(label):
+    """The microphone button: Enter or a press starts listening; it shows `on` while it listens."""
+    return {"label": label, "on": App.listening}
+
+
+def said(text, tone=""):
+    return {"text": text, "tone": tone}
+
+
+def better(text, changed):
+    """A better way to say it, its changed words marked."""
+    return {"text": Translate.better.format(text=""), "tone": "",
+            "words": [{"text": w, "changed": n in changed} for n, w in enumerate(text.split())]}
+
+
+def correct_answer(item: Item, confusions):
+    lines = []
+    if item.kind == EntryKind.WORD and item.use_en != item.en:  # a word practised alone was shown just above
+        lines.append(Drill.meaning.format(en=item.en, zh=item.zh))
+    if item.note:
+        lines.append(item.note)
+    lines += [Drill.mix_up.format(en=c.item.en, zh=c.item.zh) for c in confusions[:2]]
+    return {"en": item.use_en, "zh": item.use_zh, "lines": lines}
+
+
+def choice(title, progress, item: Item, shown, picked=None, confusions=()):
+    """Meanings to pick from; once picked, which was right and which was picked."""
+    def mark(o):
+        return "" if picked is None else "good" if o.id == item.id else "bad" if o is picked else ""
+    if picked is None:
+        return exercise(title, progress, [button("again", App.play, "tab")], prompt=item.en, sub=item.ipa, play=True,
+                        choices=[{"label": o.zh, "mark": ""} for o in shown])
+    return exercise(title, progress, [button("next", Common.go_on, "enter", primary=True)], prompt=item.en,
+                    sub=item.ipa, play=True, choices=[{"label": o.zh, "mark": mark(o)} for o in shown],
+                    answer=correct_answer(item, confusions))
+
+
+def ordering(title, progress, prompt, task, hint=True):
+    pool = [{"text": task.parts[i], "used": i < task.done} for i in task.shuffled]
+    return exercise(title, progress, [button("hint", Exercises.hint, "enter")] if hint else [], prompt=prompt,
+                    order={"pool": pool, "built": " ".join(task.parts[:task.done]), "missed": task.misses > 0,
+                           "how": Exercises.order_how})
+
+
+def filling(title, progress, task, hint=True):
+    at = task.spots[task.done] if not task.finished else len(task.gap)
+    rest = "".join(c if i in task.given or not c.isalnum() else "_" for i, c in enumerate(task.gap) if i > at)
+    how = Exercises.type_it_given if task.given else Exercises.type_it
+    return exercise(title, progress, [button("hint", Exercises.hint_one, "enter")] if hint else [],
+                    prompt=task.prompt, gap={"before": task.before, "typed": task.gap[:at], "rest": rest,
+                                             "after": task.after, "missed": task.misses > 0, "how": how})
+
+
+def typed_result(title, progress, item: Item, prompt, answer, clean):
+    lines = [Drill.meaning.format(en=item.en, zh=item.zh)] if item.kind == EntryKind.WORD and answer != item.en \
+        else []
+    if not clean:
+        lines.append(f"{item.note}  {Drill.try_again}".strip())
+    return exercise(title, progress, [button("next", Common.next, "enter", primary=True)], prompt=prompt,
+                    feedback=[said(f"{answer} \u2713", "good"), *map(said, lines)])
+
+
+def say_prompt(title, progress, item: Item):
+    return exercise(title, progress, [button("show", Exercises.show_answer, "a")], prompt=item.use_zh,
+                    mic=mic(App.talk))
+
+
+def objections(can_object, heard):
+    buttons = [button("next", Common.next, "enter", primary=True)]
+    if can_object:
+        buttons.insert(0, button("object", Exercises.mine_ok, "w", Objection.FINE))
+        if heard:
+            buttons.insert(0, button("object", Exercises.misheard, "q", Objection.MISHEARD))
+    return buttons
+
+
+def spoken(title, progress, item: Item, answer, verdict: Spoken, confusions):
+    """What was said, and how it was judged: right, also right, or the answer to learn."""
+    lines = [said(Common.you_said.format(text=answer))] if answer else []
+    if verdict.verdict == Judged.UNJUDGED:
+        lines.append(said(Exercises.unjudged, "bad"))
+    if verdict.verdict == Judged.ALSO_RIGHT:
+        lines.append(said(Exercises.also_right.format(answer=item.use_en), "good"))
+        if verdict.better:
+            lines.append(better(verdict.better, verdict.changed))
+        return exercise(title, progress, [button("again", App.play, "tab"), *objections(False, False)],
+                        prompt=item.use_zh, feedback=lines)
+    if verdict.unheard:
+        lines.append(said(Exercises.not_heard.format(words=Exercises.word_joiner.join(verdict.unheard))))
+    return exercise(title, progress, [button("again", App.play, "tab"), *objections(bool(answer), bool(answer))],
+                    prompt=item.use_zh, feedback=lines, answer=correct_answer(item, confusions))
+
+
+def translate_prompt(source, progress, to_english, silent):
+    return exercise(Translate.title, progress, [button("show", Exercises.show_answer, "a")],
+                    prompt=source, play=not to_english, field=Translate.typing,
+                    mic=None if silent else mic(Translate.speak_en if to_english else Translate.speak_zh))
+
+
+def translated(source, progress, to_english, spoken, v: Verdict, reference, can_object):
+    """`spoken` is what was heard, when the answer was said rather than typed."""
+    lines = [said(Common.you_said.format(text=spoken))] if spoken else []
+    if v.verdict == Judged.UNJUDGED:
+        lines.append(said(Translate.unjudged, "bad"))
+    if v.verdict == Judged.RIGHT:
+        lines.append(said(Translate.meaning_right if v.better else Translate.right, "good"))
+        if v.better:
+            lines.append(better(v.better, v.changed))
+    else:
+        if v.verdict == Judged.WRONG:
+            lines.append(said(Translate.wrong, "bad"))
+        lines.append(said(Translate.reference.format(text=reference)))
+    return exercise(Translate.title, progress, [button("again", App.play, "tab"),
+                                                *objections(can_object, spoken is not None)],
+                    prompt=source, play=not to_english, feedback=lines)
+
+
+def translate_end(done, right, ahead: Ahead | None):
+    lines = [Translate.result.format(done=done, right=right) if done else Translate.nothing]
+    if ahead is None:
+        return message(Translate.title, lines, [button("back", Common.to_menu, "enter", primary=True)])
+    return day_after(Translate.title, lines, ahead)

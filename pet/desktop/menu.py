@@ -2,12 +2,13 @@ from . import stats, views
 from .drill import Drill
 from .page import Leave, Page
 from .settings import pick_deck, pick_voice, settings
+from .translate import Translation
 from ..core.ports import ModelError
 from ..core.rules import DayStep
 from ..sessions.factory import Sessions
 from ..texts import Common
 
-PAGES = ("home", DayStep.STUDY, "stats", "settings")
+PAGES = ("home", DayStep.STUDY, DayStep.TEST, DayStep.TRANSLATE, "stats", "settings")
 
 
 class Sitting:
@@ -73,5 +74,14 @@ class Sitting:
         settings(self.page, self.sessions.setting(), self.speaker, self.sessions.memories())
         self.silent = self.sessions.silent()
 
+    def test(self):
+        return self.drill().test(lambda: self.after(DayStep.TEST))
+
+    def translate(self):
+        translation = Translation(self.page, self.sessions, self.drill().practice)
+        if (to_english := translation.direction()) is None:
+            return None
+        return translation.run(to_english, lambda: self.after(DayStep.TRANSLATE))
+
     def stats(self):
-        stats.show(self.page, self.sessions)
+        stats.show(self.page, self.sessions, lambda item: self.drill().practise_one(item))

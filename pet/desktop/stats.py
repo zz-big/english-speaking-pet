@@ -5,14 +5,14 @@ from ..sessions.factory import Sessions
 from ..sessions.stats import MIN_REVIEWS, TARGET
 
 
-def show(page: Page, sessions: Sessions):
+def show(page: Page, sessions: Sessions, practise_one):
     while True:
         page.show(views.stats(sessions.summary(), MIN_REVIEWS, TARGET, HARD_AFTER))
         pick = page.wait("pick").value
         if pick == "too_easy":
             too_easy(page, sessions)
         else:
-            detail(page, sessions, pick)
+            detail(page, sessions, pick, practise_one)
 
 
 def too_easy(page: Page, sessions: Sessions):
@@ -23,6 +23,8 @@ def too_easy(page: Page, sessions: Sessions):
         sessions.bring_back(a.value)
 
 
-def detail(page: Page, sessions: Sessions, entry_id):
-    page.show(views.detail(*sessions.detail(entry_id)))
-    page.wait("back")
+def detail(page: Page, sessions: Sessions, entry_id, practise_one):
+    item, confusions, skills = sessions.detail(entry_id)
+    page.show(views.detail(item, confusions, skills))
+    if page.wait("practise", "back").name == "practise":
+        practise_one(item)

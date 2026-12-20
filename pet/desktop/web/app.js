@@ -68,7 +68,10 @@ const app = (() => {
   function take(event) {
     if (event.kind === "listening") {
       listening = event.on;
-      for (const mic of document.querySelectorAll(".mic")) mic.classList.toggle("on", listening);
+      for (const mic of document.querySelectorAll(".mic")) {
+        mic.classList.toggle("on", listening);
+        mic.textContent = listening ? mic.dataset.on : mic.dataset.label;
+      }
       return;
     }
     if (eventHandler) eventHandler(event);
@@ -114,10 +117,12 @@ const app = (() => {
   }
 
   // The microphone: hold it to talk, or press it once to start and again to stop.
-  function mic(label) {
+  function mic({ label, on }) {
     let pressedAt = 0;
     let stopOnRelease = false;
-    const button = el("button", { class: `mic${listening ? " on" : ""}`, text: label });
+    const button = el("button", { class: `mic${listening ? " on" : ""}`, text: listening ? on : label });
+    button.dataset.label = label;
+    button.dataset.on = on;
     button.addEventListener("pointerdown", () => {
       if (listening) {
         send("stop");
@@ -277,6 +282,87 @@ const app = (() => {
         el("div", { class: "word" }, el("span", { class: "en", text: v.word.en }), el("span", { text: v.word.zh })),
         v.lines.map((line) => el("p", { class: "soft", text: line })),
         skills, el("p", { class: "faint", text: v.foot }));
+    },
+
+    exercise(v) {
+      const parts = [el("div", { class: "prompt" }, v.prompt,
+        v.play ? el("button", { class: "play", text: "\u{1F50A}", onclick: () => send("again") }) : null)];
+      if (v.sub) parts.push(el("div", { class: "ipa", text: v.sub }));
+      if (v.choices) {
+        const open = v.choices.every((c) => !c.mark);
+        const items = v.choices.map((c, n) => el(open ? "button" : "div",
+          { class: `option ${c.mark}`, onclick: open ? () => send("pick", n) : null },
+          el("span", { class: "num", text: String(n + 1) }), el("span", { text: c.label }),
+          c.mark ? el("b", { class: "sign", text: c.mark === "good" ? "\u2713" : "\u2717" }) : null));
+        parts.push(el("div", { class: "options choices" }, items));
+        if (open) {
+          const arrows = lit(items, (at) => send("pick", at));
+          keyHandler = (key) => {
+            const n = Number(key) - 1;
+            if (Number.isInteger(n) && n >= 0 && n < items.length) {
+              send("pick", n);
+              return true;
+            }
+            return arrows(key);
+          };
+        }
+      }
+      if (v.order) {
+        const o = v.order;
+        const initial = (word) => (word.match(/[a-z0-9]/i) || [""])[0].toLowerCase();
+        parts.push(el("div", { class: "pool" }, o.pool.map((w) => (w.used
+          ? el("span", { class: "chip used", text: w.text })
+          : el("button", { class: "chip", onclick: () => send("letter", initial(w.text)) },
+            el("b", { text: w.text[0] }), w.text.slice(1))))),
+        el("div", { class: "typed-line" }, el("span", { class: "good", text: o.built }), " ",
+          el("span", { class: o.missed ? "cursor bad" : "cursor", text: o.missed ? "\u2717" : "_" })),
+        el("p", { class: "faint", text: o.how }));
+      }
+      if (v.gap) {
+        const g = v.gap;
+        parts.push(el("div", { class: "typed-line" }, g.before, el("span", { class: "good", text: g.typed }),
+          el("span", { class: g.missed ? "cursor bad" : "cursor", text: g.missed ? "\u2717" : "_" }), g.rest, g.after),
+        el("p", { class: "faint", text: g.how }));
+      }
+      if (v.order || v.gap) {
+        keyHandler = (key) => {
+          if (/^[a-z0-9']$/.test(key)) {
+            send("letter", key);
+            return true;
+          }
+          return false;
+        };
+      }
+      const talk = [];
+      if (v.mic) {
+        talk.push(mic(v.mic));
+        keyHandler = (key) => {
+          if (key !== "enter" || listening) return false;
+          send("talk");
+          return true;
+        };
+      }
+      if (v.field) {
+        const field = el("input", { type: "text", placeholder: v.field, autofocus: !v.mic, spellcheck: "false" });
+        field.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" && !e.isComposing && field.value.trim()) {
+            send("answer", field.value);
+            e.preventDefault();
+          }
+        });
+        talk.push(field);
+      }
+      if (talk.length) parts.push(el("div", { class: "talk" }, talk));
+      if (v.feedback.length) {
+        parts.push(el("div", { class: "feedback" }, v.feedback.map((f) => el("p", { class: f.tone }, f.text,
+          f.words ? f.words.map((w, n) => [n ? " " : "", el("span", { class: w.changed ? "changed" : "", text: w.text })])
+            : null))));
+      }
+      if (v.answer) {
+        parts.push(el("div", { class: "panel answer" }, el("div", { class: "en", text: v.answer.en }),
+          el("div", { text: v.answer.zh }), v.answer.lines.map((line) => el("div", { class: "soft", text: line }))));
+      }
+      return el("div", { class: "body exercise" }, parts);
     },
 
     message(v) {

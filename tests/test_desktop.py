@@ -4,6 +4,7 @@ Each snapshot is what the window was sent, one message a line, with the learner'
 change is meant, rewrite them and review the diff:
 UPDATE_SNAPSHOTS=1 uv run python -m unittest discover tests -k test_desktop
 """
+import contextlib
 import datetime as dt
 import functools
 import itertools
@@ -20,14 +21,15 @@ from zoneinfo import ZoneInfo
 from pet.core import profile
 from pet.core.clock import FixedClock
 from pet.core.ports import Heard
-from pet.desktop import menu
+from pet.desktop import drill, menu
 from pet.desktop.ear import Ear
 from pet.desktop.page import Closed, Page
 from pet.sessions import factory
 from pet.sessions.background import Inline
+from pet.sessions.exercises import choose
 from pet.storage.store import Database
 from pet.voice.audio import SayVoice
-from test_screens import NOW, SNAPSHOTS, library
+from test_screens import NOW, SNAPSHOTS, chat_models, library
 
 Sessions = functools.partial(factory.Sessions, background=Inline)
 
@@ -40,7 +42,8 @@ def primary(view):
 
 def by_key(key):
     def press(view):
-        b = next(b for b in view["buttons"] if b.get("key") == key)
+        b = next((b for b in view["buttons"] if b.get("key") == key), None)
+        assert b, f"no button for {key} on {view['title']}: {[b['label'] for b in view['buttons']]}"
         return b["action"], b.get("value")
     return press
 
@@ -52,13 +55,53 @@ def nth(n):
     return pick
 
 
+class Learner:
+    """Answers the practice the script leaves to it: picks and types right after one slip of each kind, and knows
+    every card. The answers come from the exercises themselves, not from the view, so they survive its changes."""
+    LETTERS = "abcdefghijklmnopqrstuvwxyz0123456789'"
+
+    def __init__(self):
+        self.answers, self.slipped = [], set()
+
+    def slip(self, kind):
+        if kind in self.slipped:
+            return False
+        self.slipped.add(kind)
+        return True
+
+    def patches(self):
+        real_options, real_type_out = choose.options, drill.type_out
+
+        def options(library, progress, item):
+            shown = real_options(library, progress, item)
+            right = next(n for n, o in enumerate(shown) if o.id == item.id)
+            self.answers = [("pick", (right + 1) % len(shown)), ("next", None)] if self.slip("choose") \
+                else [("pick", right)]
+            return shown
+
+        def type_out(p, item, task, *rest):
+            self.answers = [("letter", next(c for c in self.LETTERS if task.accept(c, i)))
+                            for i in range(len(task.units))]
+            if self.slip("type"):
+                self.answers.insert(0, ("letter", "z" if not task.accept("z", 0) else "q"))
+            return real_type_out(p, item, task, *rest)
+        return [mock.patch.object(choose, "options", options), mock.patch.object(drill, "type_out", type_out)]
+
+    def move(self, view):
+        if self.answers:
+            return self.answers.pop(0)
+        if view and view["kind"] == "card":
+            return ("turn", None) if view["back"] is None else ("rate", "knew")
+        return None
+
+
 class Played(Page):
     """A page whose learner is a script: each move is (action, value), or a function of the view shown that gives
-    one. Once the moves run out the window closes. Rests end at once."""
+    one; a Learner, if given, answers practice first. Once the moves run out the window closes. Rests end at once."""
 
-    def __init__(self, moves):
+    def __init__(self, moves, learner=None):
         super().__init__(self.sent)
-        self.moves, self.lines = iter(moves), []
+        self.moves, self.lines, self.learner = iter(moves), [], learner
 
     def sent(self, message):
         self.lines.append(json.dumps(message, ensure_ascii=False, sort_keys=True))
@@ -68,7 +111,7 @@ class Played(Page):
             return None
         while True:
             if self._inputs.empty():
-                move = next(self.moves, None)
+                move = (self.learner and self.learner.move(self.shown)) or next(self.moves, None)
                 if move is None:
                     raise Closed
                 name, value = move(self.shown) if callable(move) else move
@@ -94,14 +137,26 @@ class Desktop(unittest.TestCase):
     def records(self):
         db = Database(self.dir / "user.db", self.dir / "content.db", FixedClock(NOW, ZoneInfo("Asia/Shanghai")))
         db.conn.create_function("random", 0, lambda: random.randint(-2**62, 2**62))
+        self.conn = db.conn  # for setting up a scene
         return db.records()
 
-    def play(self, name, records, moves, models=None, heard=()):
-        page = Played(moves)
+    def play(self, name, records, moves, models=None, heard=(), learner=None):
+        page = Played(moves, learner)
         said = iter(heard)
-        ear = types.SimpleNamespace(listen=lambda wait, chinese=False: (wait(), Heard(next(said), asr_ms=5))[1])
-        with self.assertRaises(Closed):
-            menu.Sitting(page, Sessions(records, models), Ear(ear, page), SayVoice(mute=True)).run()
+
+        def listen(wait, chinese=False):
+            wait()
+            text = next(said, None)
+            assert text is not None, "the learner has nothing more to say"
+            return Heard(text, asr_ms=5)
+        ear = types.SimpleNamespace(listen=listen)
+        with self.assertRaises(Closed), contextlib.ExitStack() as patches:
+            for patch in learner.patches() if learner else ():
+                patches.enter_context(patch)
+            try:
+                menu.Sitting(page, Sessions(records, models), Ear(ear, page), SayVoice(mute=True)).run()
+            except AssertionError as e:  # the script and the pages went different ways: show where
+                raise AssertionError("\n".join([str(e), *(line[:160] for line in page.lines[-12:])])) from None
         text = "\n".join(page.lines) + "\n"
         path = SNAPSHOTS / f"desktop-{name}.txt"
         if os.environ.get("UPDATE_SNAPSHOTS") or not path.exists():
@@ -150,3 +205,45 @@ class Desktop(unittest.TestCase):
         s = records.settings.load()
         self.assertEqual((s.deck, s.new_per_day, s.chat_level, s.silent), ("all", 25, "advanced", True))
         self.assertEqual(records.progress.known(), [])
+
+    def test_testing(self):
+        """Picking, ordering and filling in, the learner slipping once at each; then the day's next step. Saying is
+        left to test_speaking."""
+        records = self.records()
+        records.settings.save(deck="daily", silent=True)
+        records.progress.set_step("w:a1word0", "fill")  # studied, not tested
+        records.progress.set_step("s:i agree with you.", "choose")
+        for entry in ("w:a1word3", "w:a1word4", "s:could you say that again?"):  # due reviews
+            records.progress.set_step(entry, "done")
+            records.progress.log(entry, "fill", skill="recall_en")
+        self.conn.execute("UPDATE skill SET due = '2000-01-01T00:00:00+00:00'")
+        self.conn.execute("UPDATE skill SET lapses = 3 WHERE entry_id != 'w:a1word4'")  # weak spots
+        moves = [("go", "test"), by_key("enter")]  # tested: on to the day's next step
+        self.play("testing", records, moves, learner=Learner())
+
+    def test_speaking(self):
+        records = self.records()
+        records.settings.save(deck="daily", silent=False)
+        for entry in ("s:i agree with you.", "s:could you say that again?"):  # studied and written: left to say
+            records.progress.set_step(entry, "say")
+        moves = [("go", "test"),
+                 ("talk", None), ("stop", None),  # said right
+                 ("talk", None), ("stop", None), ("again", None), ("object", "misheard"),  # wrong, but heard wrong
+                 ("talk", None), ("stop", None),  # it comes again: said with a slip, right in meaning
+                 by_key("esc")]  # back to the menu
+        self.play("speaking", records, moves, chat_models(),
+                  heard=["I agree with you.", "Could you say it again?", "I am agree you."])
+
+    def test_translating(self):
+        records = self.records()
+        records.settings.save(deck="daily", silent=False)
+        moves = [("go", "translate"), ("pick", "en"),  # Chinese to English
+                 ("talk", None), ("stop", None), ("next", None),  # said with a slip: the meaning is right
+                 ("talk", None), ("stop", None), ("object", "fine"),  # said wrong, but the learner says it is fine
+                 ("again", None), ("answer", "We need it today."), ("next", None),  # typed, right as typed
+                 ("back", None),  # done: back to the menu
+                 ("go", "translate"), ("pick", "zh"), ("again", None), ("talk", None), ("stop", None),
+                 ("next", None), ("go", "home")]  # left after one
+        with mock.patch("pet.sessions.translate.ROUND", 3):
+            self.play("translating", records, moves, chat_models(),
+                      heard=["We goes there today.", "A cat.", "我们今天需要它。"])

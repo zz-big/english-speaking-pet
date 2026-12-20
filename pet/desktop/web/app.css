@@ -295,6 +295,40 @@ input[type="text"]:focus { border-color: var(--accent); box-shadow: 0 0 0 3px va
 .grade.good b { color: var(--good); }
 .grade.bad b { color: var(--bad); }
 
+/* Exercises */
+
+.exercise { align-items: center; text-align: center; gap: 18px; padding-top: 30px; }
+.exercise .prompt { font-size: 28px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.exercise .ipa { color: var(--soft); margin-top: -12px; }
+.exercise .choices { width: min(460px, 100%); text-align: left; }
+.option .num { color: var(--faint); font-variant-numeric: tabular-nums; }
+.option.good { border-color: var(--good); background: var(--good-soft); }
+.option.bad { border-color: var(--bad); background: var(--bad-soft); }
+.option .sign { margin-left: auto; }
+.pool { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; max-width: 620px; }
+.chip {
+  padding: 6px 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  font: inherit;
+  font-size: 17px;
+  color: inherit;
+}
+
+button.chip { cursor: pointer; }
+button.chip:hover { border-color: var(--accent); }
+.chip b { color: var(--accent); }
+.chip.used { color: var(--faint); box-shadow: none; background: none; }
+.typed-line { font-size: 22px; letter-spacing: .02em; white-space: pre-wrap; }
+.cursor { color: var(--accent); }
+.talk { display: flex; flex-direction: column; align-items: center; gap: 14px; width: min(520px, 100%); }
+.talk input { width: 100%; }
+.feedback p { margin: 4px 0; }
+.answer { width: min(520px, 100%); display: flex; flex-direction: column; gap: 4px; }
+.answer .en { font-size: 20px; font-weight: 600; }
+
 /* Notes */
 
 #notes {

@@ -1,3 +1,4 @@
+import time
 from dataclasses import dataclass
 
 from . import views
@@ -5,13 +6,18 @@ from .ear import Ear
 from .page import Page
 from ..core.model import Item
 from ..core.ports import Voice
-from ..core.rules import EntryKind, Rating, Step
+from ..core.rules import EntryKind, Judged, Objection, Rating, Step
 from ..sessions.factory import Sessions
 from ..sessions.rounds import Round, RoundKind
 from ..texts import Drill as T
 from ..texts import Exercises
 
-TITLES = {Step.FLASH: (Exercises.study, Exercises.study_review)}
+PAUSE = 0.35
+PAUSE_NOTE = 2.5
+HINT_GRACE = 1.0
+TITLES = {Step.FLASH: (Exercises.study, Exercises.study_review), Step.CHOOSE: (Exercises.choose, ""),
+          Step.ORDER: (Exercises.order, ""), Step.FILL: (Exercises.fill, Exercises.fill_review),
+          Step.SAY: (Exercises.say_learn, Exercises.say)}
 
 
 @dataclass
@@ -36,6 +42,10 @@ class Practice:
                 self.play(item, asked=True, phrase=phrase)
         return a
 
+    def rest(self, seconds):
+        """A moment to see the result; Enter goes on at once."""
+        self.page.wait("next", timeout=seconds)
+
 
 def card(p: Practice, item):
     p.page.show(views.card(p.title, p.progress, item, None))
@@ -50,7 +60,83 @@ def card(p: Practice, item):
     return p.round.grade(item, rating)
 
 
-VIEWS = {Step.FLASH: card}
+def pick_meaning(p: Practice, item):
+    shown = p.round.present(item)
+    p.page.show(views.choice(p.title, p.progress, item, shown))
+    p.play(item)
+    picked = shown[p.wait("pick", item=item).value]
+    outcome = p.round.grade(item, picked)
+    if not outcome.clean:
+        p.page.show(views.choice(p.title, p.progress, item, shown, picked, p.round.confusions(item)))
+        p.play(item, phrase=True)
+        p.wait("next", item=item, phrase=True)
+    return outcome
+
+
+def type_out(p: Practice, item, task, prompt, answer, draw):
+    """Letters typed one by one; Enter gives one away, though not straight after the question shows, when it is
+    most likely meant to go on from the last one."""
+    shown = time.monotonic()
+    while not task.finished:
+        p.page.show(draw())
+        a = p.wait("letter", "hint", item=item, phrase=True)
+        if a.name == "hint":
+            if time.monotonic() - shown >= HINT_GRACE:
+                task.hint()
+        elif len(a.value or "") == 1:
+            task.type(a.value.lower())
+    result = task.result()
+    p.page.show(views.typed_result(p.title, p.progress, item, prompt, answer, result.clean))
+    p.play(item, phrase=True)
+    p.rest(PAUSE if result.clean else PAUSE_NOTE)
+    return p.round.grade(item, result)
+
+
+def order(p: Practice, item, task=None):
+    task = task or p.round.present(item)
+    return type_out(p, item, task, item.zh, item.en, lambda: views.ordering(p.title, p.progress, item.zh, task))
+
+
+def fill(p: Practice, item):
+    fill_in = p.round.present(item)
+    if fill_in.rebuild is not None:
+        rebuilt = order(p, item, fill_in.rebuild)
+        if not fill_in.goes_on(rebuilt):
+            return rebuilt
+    task = fill_in.filling
+    return type_out(p, item, task, task.prompt, task.text, lambda: views.filling(p.title, p.progress, task))
+
+
+def heard(p: Practice, log, chinese=False):
+    """What the learner said, logged; None when nothing was heard."""
+    p.speaker.stop()
+    h = p.ear.listen(chinese)
+    if h.text:
+        log(h.text, h.asr_ms)
+    return h.text
+
+
+def speak(p: Practice, item):
+    p.page.show(views.say_prompt(p.title, p.progress, item))
+    answer = None
+    while not answer:
+        if p.page.wait("talk", "show").name == "show":
+            break
+        answer = heard(p, p.round.heard)
+    p.page.busy()
+    said = p.round.judge(item, answer)
+    if said.verdict == Judged.RIGHT:
+        p.page.note(Exercises.right, "good")
+        p.rest(PAUSE)
+        return p.round.grade(item, said)
+    p.page.show(views.spoken(p.title, p.progress, item, answer, said, p.round.confusions(item)))
+    if said.verdict != Judged.ALSO_RIGHT:
+        p.play(item, phrase=True)
+    a = p.wait("next", "object", item=item, phrase=True)
+    return p.round.grade(item, said, Objection(a.value) if a.name == "object" else None)
+
+
+VIEWS = {Step.FLASH: card, Step.CHOOSE: pick_meaning, Step.ORDER: order, Step.FILL: fill, Step.SAY: speak}
 
 
 class Drill:
@@ -72,6 +158,28 @@ class Drill:
                     return then.step
                 if a.name == "back" or not done.more:
                     return None
+        finally:
+            self.practice.speaker.stop()
+
+    def test(self, ahead):
+        """Returns the day's next step when the learner goes on to it."""
+        testing = self.sessions.testing(self.practice.silent)
+        if not testing.anything():
+            self.page.show(views.nothing_to_test())
+            self.page.wait("back")
+            return None
+        try:
+            for r in testing.rounds():
+                self.run(r)
+        finally:
+            self.practice.speaker.stop()
+        then = ahead()
+        self.page.show(views.day_after(T.test, [T.tested], then))
+        return then.step if self.page.wait("next", "back").name == "next" else None
+
+    def practise_one(self, item):
+        try:
+            self.run(self.sessions.testing(self.practice.silent).one(item))
         finally:
             self.practice.speaker.stop()
 

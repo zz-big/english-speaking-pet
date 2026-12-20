@@ -1,0 +1,51 @@
+{"frame": {"nav": [], "title": "小精灵"}}
+{"frame": {"nav": [{"label": "今日", "page": "home"}, {"label": "学习", "page": "study"}, {"label": "巩固", "page": "test"}, {"label": "翻译", "page": "translate"}, {"label": "统计", "page": "stats"}, {"label": "设置", "page": "settings"}], "title": "小精灵"}}
+{"at": "home"}
+{"view": {"article": null, "aside": "", "buttons": [], "day_done": "", "deck": {"learned": 0, "line": "已学 0 / 38 · 约 2 天学完", "title": "日常核心词", "total": 38}, "kind": "home", "memory": {"label": "记忆", "parts": ["牢固 0", "在学 0", "快忘 0", "难点 0"]}, "progress": null, "steps": [{"button": {"action": "go", "label": "开始", "primary": true, "value": "study"}, "label": "学习", "next": true, "note": "新词 30", "step": "study"}, {"button": {"action": "go", "label": "开始", "value": "test"}, "label": "巩固", "next": false, "note": "", "step": "test"}, {"button": {"action": "go", "label": "开始", "value": "translate"}, "label": "翻译", "next": false, "note": "", "step": "translate"}, {"button": {"action": "go", "label": "开始", "value": "chat"}, "label": "聊天", "next": false, "note": "", "step": "chat"}], "title": "12月18日", "voice": {"button": {"action": "voice", "label": "切换"}, "label": "出声练习"}}}
+> go "translate"
+{"at": "translate"}
+{"view": {"aside": "", "buttons": [{"action": "back", "key": "esc", "label": "取消"}], "current": null, "current_label": "当前", "facts": [], "foot": "", "groups": [{"heading": "", "options": [{"detail": "", "label": "中译英", "off": false, "text": "", "value": "en"}, {"detail": "", "label": "英译中", "off": false, "text": "", "value": "zh"}]}], "kind": "pick", "note": "", "progress": null, "title": "翻译方向"}}
+> pick "en"
+{"view": {"answer": null, "buttons": [{"action": "show", "key": "a", "label": "看答案"}], "choices": null, "feedback": [], "field": "你的翻译（回车提交）：", "gap": null, "kind": "exercise", "mic": {"label": "说英文", "on": "正在听，松开或再点一下结束"}, "order": null, "play": false, "progress": [0, 3], "prompt": "我们今天需要c2word2。", "sub": "", "title": "翻译"}}
+> talk
+{"event": {"kind": "listening", "on": true}}
+> stop
+{"event": {"kind": "listening", "on": false}}
+{"busy": true}
+{"view": {"answer": null, "buttons": [{"action": "again", "key": "tab", "label": "朗读"}, {"action": "next", "key": "enter", "label": "下一条", "primary": true}], "choices": null, "feedback": [{"text": "你说：We goes there today.", "tone": ""}, {"text": "意思对", "tone": "good"}, {"text": "更好：", "tone": "", "words": [{"changed": false, "text": "We"}, {"changed": true, "text": "go"}, {"changed": false, "text": "there"}, {"changed": false, "text": "today."}]}], "field": null, "gap": null, "kind": "exercise", "mic": null, "order": null, "play": false, "progress": [0, 3], "prompt": "我们今天需要c2word2。", "sub": "", "title": "翻译"}}
+> next
+{"view": {"answer": null, "buttons": [{"action": "show", "key": "a", "label": "看答案"}], "choices": null, "feedback": [], "field": "你的翻译（回车提交）：", "gap": null, "kind": "exercise", "mic": {"label": "说英文", "on": "正在听，松开或再点一下结束"}, "order": null, "play": false, "progress": [1, 3], "prompt": "我同意你的看法。", "sub": "", "title": "翻译"}}
+> talk
+{"event": {"kind": "listening", "on": true}}
+> stop
+{"event": {"kind": "listening", "on": false}}
+{"busy": true}
+{"view": {"answer": null, "buttons": [{"action": "again", "key": "tab", "label": "朗读"}, {"action": "object", "key": "q", "label": "听错了", "value": "misheard"}, {"action": "object", "key": "w", "label": "我这样说也行", "value": "fine"}, {"action": "next", "key": "enter", "label": "下一条", "primary": true}], "choices": null, "feedback": [{"text": "你说：A cat.", "tone": ""}, {"text": "意思不对", "tone": "bad"}, {"text": "参考：I agree with you.", "tone": ""}], "field": null, "gap": null, "kind": "exercise", "mic": null, "order": null, "play": false, "progress": [1, 3], "prompt": "我同意你的看法。", "sub": "", "title": "翻译"}}
+> object "fine"
+{"view": {"answer": null, "buttons": [{"action": "show", "key": "a", "label": "看答案"}], "choices": null, "feedback": [], "field": "你的翻译（回车提交）：", "gap": null, "kind": "exercise", "mic": {"label": "说英文", "on": "正在听，松开或再点一下结束"}, "order": null, "play": false, "progress": [2, 3], "prompt": "我们今天需要b1word2。", "sub": "", "title": "翻译"}}
+> again
+> answer "We need it today."
+{"busy": true}
+{"view": {"answer": null, "buttons": [{"action": "again", "key": "tab", "label": "朗读"}, {"action": "next", "key": "enter", "label": "下一条", "primary": true}], "choices": null, "feedback": [{"text": "对了", "tone": "good"}], "field": null, "gap": null, "kind": "exercise", "mic": null, "order": null, "play": false, "progress": [2, 3], "prompt": "我们今天需要b1word2。", "sub": "", "title": "翻译"}}
+> next
+{"view": {"buttons": [{"action": "back", "key": "esc", "label": "回到菜单"}, {"action": "next", "key": "enter", "label": "下一步：学习（新词 30）", "primary": true}], "kind": "message", "lines": ["翻译了 3 句，意思对 3 句。"], "progress": null, "title": "翻译"}}
+> back
+{"at": "home"}
+{"view": {"article": null, "aside": "连续 1 天", "buttons": [], "day_done": "", "deck": {"learned": 0, "line": "已学 0 / 38 · 约 2 天学完", "title": "日常核心词", "total": 38}, "kind": "home", "memory": {"label": "记忆", "parts": ["牢固 0", "在学 0", "快忘 0", "难点 0"]}, "progress": null, "steps": [{"button": {"action": "go", "label": "开始", "primary": true, "value": "study"}, "label": "学习", "next": true, "note": "新词 30", "step": "study"}, {"button": {"action": "go", "label": "开始", "value": "test"}, "label": "巩固", "next": false, "note": "", "step": "test"}, {"button": {"action": "go", "label": "开始", "value": "translate"}, "label": "翻译", "next": false, "note": "今天练了 3 句", "step": "translate"}, {"button": {"action": "go", "label": "开始", "value": "chat"}, "label": "聊天", "next": false, "note": "", "step": "chat"}], "title": "12月18日", "voice": {"button": {"action": "voice", "label": "切换"}, "label": "出声练习"}}}
+> go "translate"
+{"at": "translate"}
+{"view": {"aside": "", "buttons": [{"action": "back", "key": "esc", "label": "取消"}], "current": null, "current_label": "当前", "facts": [], "foot": "", "groups": [{"heading": "", "options": [{"detail": "", "label": "中译英", "off": false, "text": "", "value": "en"}, {"detail": "", "label": "英译中", "off": false, "text": "", "value": "zh"}]}], "kind": "pick", "note": "", "progress": null, "title": "翻译方向"}}
+> pick "zh"
+{"view": {"answer": null, "buttons": [{"action": "show", "key": "a", "label": "看答案"}], "choices": null, "feedback": [], "field": "你的翻译（回车提交）：", "gap": null, "kind": "exercise", "mic": {"label": "说中文", "on": "正在听，松开或再点一下结束"}, "order": null, "play": true, "progress": [0, 3], "prompt": "We need a2word5 today.", "sub": "", "title": "翻译"}}
+> again
+> talk
+{"event": {"kind": "listening", "on": true}}
+> stop
+{"event": {"kind": "listening", "on": false}}
+{"busy": true}
+{"view": {"answer": null, "buttons": [{"action": "again", "key": "tab", "label": "朗读"}, {"action": "next", "key": "enter", "label": "下一条", "primary": true}], "choices": null, "feedback": [{"text": "你说：我们今天需要它。", "tone": ""}, {"text": "对了", "tone": "good"}], "field": null, "gap": null, "kind": "exercise", "mic": null, "order": null, "play": true, "progress": [0, 3], "prompt": "We need a2word5 today.", "sub": "", "title": "翻译"}}
+> next
+{"view": {"answer": null, "buttons": [{"action": "show", "key": "a", "label": "看答案"}], "choices": null, "feedback": [], "field": "你的翻译（回车提交）：", "gap": null, "kind": "exercise", "mic": {"label": "说中文", "on": "正在听，松开或再点一下结束"}, "order": null, "play": true, "progress": [1, 3], "prompt": "We need c2word1 today.", "sub": "", "title": "翻译"}}
+> go "home"
+{"at": "home"}
+{"view": {"article": null, "aside": "连续 1 天", "buttons": [], "day_done": "", "deck": {"learned": 0, "line": "已学 0 / 38 · 约 2 天学完", "title": "日常核心词", "total": 38}, "kind": "home", "memory": {"label": "记忆", "parts": ["牢固 0", "在学 0", "快忘 0", "难点 0"]}, "progress": null, "steps": [{"button": {"action": "go", "label": "开始", "primary": true, "value": "study"}, "label": "学习", "next": true, "note": "新词 30", "step": "study"}, {"button": {"action": "go", "label": "开始", "value": "test"}, "label": "巩固", "next": false, "note": "", "step": "test"}, {"button": {"action": "go", "label": "开始", "value": "translate"}, "label": "翻译", "next": false, "note": "今天练了 4 句", "step": "translate"}, {"button": {"action": "go", "label": "开始", "value": "chat"}, "label": "聊天", "next": false, "note": "", "step": "chat"}], "title": "12月18日", "voice": {"button": {"action": "voice", "label": "切换"}, "label": "出声练习"}}}
