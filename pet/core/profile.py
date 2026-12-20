@@ -63,6 +63,10 @@ def same_thing(a, b):
                                    for w in long) for s in short)
 
 
+def answer(proposal: Proposal, yes: bool) -> Decision:
+    return Decision("yes" if yes else "no", proposal.observation.id)
+
+
 def merge(observations, decisions):
     """The facts as they stand and the changes waiting for the learner: rebuilt from the logs each time.
     Learning something new needs no question; ending or replacing what is known does."""

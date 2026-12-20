@@ -3,7 +3,9 @@ from ..core.agenda import Agenda
 from ..core.ports import Profile
 
 
-class Remembering:
+class Memories:
+    """The settings page of what the app remembers about the learner."""
+
     def __init__(self, learner: Profile, agenda: Agenda):
         self.learner, self.agenda = learner, agenda
 
@@ -14,7 +16,7 @@ class Remembering:
         return profile.merge(self.learner.observations(), self.learner.decisions())[1]
 
     def confirm(self, proposal: profile.Proposal, yes):
-        self.learner.decide(profile.Decision("yes" if yes else "no", proposal.observation.id))
+        self.learner.decide(profile.answer(proposal, yes))
 
     def forget(self, fact: profile.Fact):
         """For good: the same thing said again is not taken up."""

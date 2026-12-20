@@ -6,7 +6,7 @@ from .articles import Reading
 from .background import Background
 from .chat import Chatting
 from .desk import Desk
-from .memory import Remembering
+from .memory import Memories
 from .settings import Setting
 from .stats import Stats
 from .study import Studying
@@ -42,8 +42,8 @@ class Sessions:
     def reading(self):
         return Reading(self._records.articles, self._models, self._model(), self._background())
 
-    def remembering(self):
-        return Remembering(self._records.profile, self._agenda)
+    def memories(self):
+        return Memories(self._records.profile, self._agenda)
 
     def setting(self):
         return Setting(self._records.settings, self._records.library, self._records.profile, self._chosen)

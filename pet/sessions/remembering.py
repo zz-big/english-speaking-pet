@@ -45,4 +45,4 @@ class Remembering:
             return None
 
     def confirm(self, proposal: profile.Proposal, yes):
-        self.learner.decide(profile.Decision("yes" if yes else "no", proposal.observation.id))
+        self.learner.decide(profile.answer(proposal, yes))

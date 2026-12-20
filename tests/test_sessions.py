@@ -14,7 +14,7 @@ from pet.core.agenda import Agenda
 from pet.core.model import Item, Memory, Term
 from pet.core.ports import MalformedAnswer, ModelError, Truncated
 from pet.core.clock import FixedClock
-from pet.core.rules import HARD_AFTER, Judged, Objection
+from pet.core.rules import DONE, HARD_AFTER, Judged, Objection, Step
 
 from pet.core.text import language, split_article
 from pet.sessions.exercises import EXERCISES, KNOWN, base
@@ -26,7 +26,7 @@ from pet.sessions.background import Inline
 from pet.sessions.conversation import Conversation
 from pet.sessions.stats import Stats
 from pet.sessions.desk import Desk
-from pet.sessions.rounds import Round
+from pet.sessions.rounds import Cards, Round, RoundKind
 from pet.sessions.translate import Verdict
 from test_core import Book
 
@@ -240,7 +240,7 @@ class Chatting(SessionCase):
         _, r = self.talk(["Fine."], sent=sent)
         self.assertIn("works as: product manager", sent[0])
         self.assertIn("likes: cooking", sent[0])
-        page = Sessions(self.records).remembering()
+        page = Sessions(self.records).memories()
         self.assertEqual([f.value for f in page.facts()], ["product manager", "cooking"])
         page.forget(page.facts()[1])
         self.talk(["I like cooking."], facts=[("hobby", "cooking", "now", "I like cooking")])
@@ -256,7 +256,7 @@ class Chatting(SessionCase):
         s, _ = self.talk(["I goes home.", "He goes out.", "She goes away."])
         for c, vote in zip(s.review().corrections, ("useful", "misheard", "unneeded"), strict=True):
             s.vote(c, vote)
-        self.assertEqual(Sessions(self.records).remembering().mistakes(), [("agreement", 1)])
+        self.assertEqual(Sessions(self.records).memories().mistakes(), [("agreement", 1)])
 
     def test_review_without_explanations_or_corrections(self):
         self.records.settings.save(correct="end")
@@ -425,6 +425,72 @@ class Objections(SessionCase):
         r.heard("I like it", 5)
         self.assertIs(r.grade(None, Spoken(Judged.NONE), Objection.MISHEARD), base.MISSED)  # nothing to dispute
         self.assertEqual(self.q("SELECT misheard FROM turn ORDER BY id"), [(0,), (0,), (1,)])
+
+
+    def test_what_a_translation_comes_to(self):
+        table = [  # (verdict, said, objection): (right, logged mistakes, logged outcome)
+            ((Judged.RIGHT, "A cat.", None), (True, 0, "answered")),
+            ((Judged.WRONG, "A cat.", None), (False, 2, "answered")),
+            ((Judged.WRONG, "A cat.", Objection.FINE), (True, 0, "answered")),  # the learner has the last word
+            ((Judged.WRONG, "A cat.", Objection.MISHEARD), (True, 0, "answered")),  # judged on words never said
+            ((Judged.WRONG, "", Objection.FINE), (False, 2, "answered")),  # nothing said, nothing to dispute
+            ((Judged.UNJUDGED, "A cat.", None), (False, 0, "unjudged")),
+            ((Judged.UNJUDGED, "A cat.", Objection.FINE), (True, 0, "answered")),
+        ]
+        t = Sessions(self.records, models()).translating(to_english=True)
+        for (verdict, said, objection), expected in table:
+            right = t.record(t.questions[0], Verdict(verdict), said, objection, 1.0)
+            logged = self.q("SELECT mistakes, outcome FROM review ORDER BY id DESC LIMIT 1")[0]
+            self.assertEqual((right, *logged), expected, (verdict, said, objection))
+
+
+class Practice(SessionCase):
+    """Rounds, exercises and the order of a test, driven as an interface would."""
+
+    def items(self, n):
+        return [self.records.library.item(f"w:aterm{i}") for i in range(n)]
+
+    def ids(self, r):
+        return [i.id for i in r.queue]
+
+    def test_a_missed_answer_comes_back_two_later(self):
+        r = Round(Desk.of(self.records), EXERCISES[Step.FILL], self.items(4), RoundKind.REVIEW)
+        first = r.next()
+        r.record(first, base.MISSED, 1.0)
+        self.assertEqual(self.ids(r), ["w:aterm1", "w:aterm2", "w:aterm0", "w:aterm3"])
+        r.record(r.next(), base.RIGHT, 1.0)
+        self.assertEqual(self.ids(r), ["w:aterm2", "w:aterm0", "w:aterm3"])
+
+    def test_a_card_not_known_comes_back_three_later_once(self):
+        cards = Cards(Desk.of(self.records), Agenda.of(self.records), self.items(5), RoundKind.STUDY)
+        first = cards.next()
+        cards.record(first, base.Score(1), 1.0)
+        self.assertEqual(self.ids(cards), ["w:aterm1", "w:aterm2", "w:aterm3", "w:aterm0", "w:aterm4"])
+        cards.record(first, base.MISSED, 1.0)  # seen again and still not known: not a third time
+        self.assertEqual(self.ids(cards).count("w:aterm0"), 1)
+
+    def test_typing_by_letters_and_hints(self):
+        table = [  # what the learner gives (None: a hint): (done, mistakes, hints)
+            (("a", "b"), (2, 0, 0)),
+            (("x", "a", "b"), (2, 1, 0)),
+            (("x", "y", "b"), (2, 2, 0)),  # a second wrong letter in a row gives the first unit away
+            ((None, "b"), (2, 0, 1)),
+        ]
+        for given, expected in table:
+            typing = base.Typing("ab", lambda letter, i: letter == "ab"[i])
+            for g in given:
+                typing.hint() if g is None else typing.type(g)
+            self.assertEqual((typing.done, typing.mistakes, typing.hints), expected, given)
+            self.assertTrue(typing.finished)
+
+    def test_saying_aloud_is_left_out_while_silent(self):
+        self.records.progress.set_step("s:this is sentence0", Step.SAY)
+
+        def steps(silent):
+            return [r.view().step for r in Sessions(self.records, models()).testing(silent).rounds() if r.total]
+        self.assertIn(Step.SAY, steps(False))
+        self.assertNotIn(Step.SAY, steps(True))
+        self.assertEqual(self.records.library.item("s:this is sentence0").step, DONE)  # waits among the items to say
 
 
 class Articles(SessionCase):

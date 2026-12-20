@@ -5,7 +5,7 @@ from .chat import Chat, confirm
 from .drill import Drill
 from ..core.ports import ModelError
 from ..sessions.factory import Sessions
-from ..sessions.memory import Remembering
+from ..sessions.memory import Memories
 from ..sessions.settings import LEVELS, MOST_PER_DAY, PER_DAY, SPEEDS, TIMINGS, VOICES, Setting
 from ..texts import Common, Memory, Menu, Settings, Translate
 from .translate import Translation
@@ -75,7 +75,7 @@ def pick_model(setting: Setting, kind):
         ui.press({"enter": Common.go_on}, gap=True)
 
 
-def settings(setting: Setting, speaker, remembering: Remembering):
+def settings(setting: Setting, speaker, memories: Memories):
     at = 0
     while True:
         view, s = setting.view(), setting.load()
@@ -102,24 +102,24 @@ def settings(setting: Setting, speaker, remembering: Remembering):
         elif pick == "voice":
             pick_voice(setting)
         elif pick == "memory":
-            memory(remembering)
+            memory(memories)
         else:
             pick_model(setting, pick)
         apply_speed(setting, speaker)
 
 
-def memory(remembering: Remembering):
+def memory(memories: Memories):
     at = 0
     while True:
-        facts, waiting, mistakes = remembering.facts(), remembering.waiting(), remembering.mistakes()
+        facts, waiting, mistakes = memories.facts(), memories.waiting(), memories.mistakes()
         at = min(at, max(0, len(facts) - 1))
         k, at = ui.pick(partial(screens.memory_page, facts, waiting, mistakes), len(facts) + bool(waiting), at)
         if k == "enter" and at < len(facts):
             if ui.press({"esc": Common.cancel, "forget": Memory.forget}, screens.forget_ask(facts[at]) + "  ") \
                     == "forget":
-                remembering.forget(facts[at])
+                memories.forget(facts[at])
         elif k == "enter" and waiting:
-            confirm(remembering.confirm, waiting)
+            confirm(memories.confirm, waiting)
         elif k == "esc":
             return
 
@@ -161,7 +161,7 @@ class Sitting:
         return False
 
     def settings(self):
-        settings(self.sessions.setting(), self.speaker, self.sessions.remembering())
+        settings(self.sessions.setting(), self.speaker, self.sessions.memories())
         self.silent = self.sessions.silent()
         return False
 

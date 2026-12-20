@@ -152,7 +152,7 @@
 | `storage` | 表 `observation`、`memory_decision`、`correction_tag`、`chat_topic`、`article_term`、`model_call` 和对应的查询；`Records.profile`、`Records.calls` |
 | `llm` | 按任务给的 schema 检查回答（必填字段、类型、枚举），不合格抛 `MalformedAnswer`：不是每个服务都强制 schema，不合格的回答不能进学习记录 |
 | `agent` | `runtime.py`（执行器）；`chat.py`（人设按「规则 → 学习者卡 → 练习重点 → 目标」拼，`open`、`reply`、`easier`）、`assist.py`（`hint`、`translate_line`、`summarize`）、`memory.py`（`extract`）、`correct.py`（`check`、`explain`）、`judge.py`、`render.py`（`render`、`terms`）；任务名是 `core/rules.py` 的 `Task` |
-| `sessions` | `chat.py` 的 `Chatting`（目标、练习重点、开场话题、压缩、聊完提取和确认）、`memory.py` 的 `Remembering`（「它记得关于你的事」）、`translate.py`、`articles.py`、`today.py` |
+| `sessions` | `chat.py` 的 `Chatting`（目标、练习重点、开场话题、压缩、聊完提取和确认）、`memory.py` 的 `Memories`（「它记得关于你的事」）、`translate.py`、`articles.py`、`today.py` |
 | `cli` | 首页的 →、聊天开头的目标 / 话题 / 练习重点、总结页的确认、设置里的「它记得的事」 |
 
 依赖方向不变：`agent` 只依赖 `core`，所需的记忆以值的形式由会话层传入；`sessions` 只依赖 `core` 和 `agent`。不加依赖，不用向量库：记忆只有几十条，整份放得进上下文。

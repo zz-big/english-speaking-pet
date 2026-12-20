@@ -97,15 +97,17 @@ class Typing:
     def finished(self):
         return self.done >= len(self.units)
 
-    def press(self, key):
-        if key == "enter":
-            self.hints, self.done, self.misses = self.hints + 1, self.done + 1, 0
-        elif self.accept(key, self.done):
+    def hint(self):
+        self.hints, self.done, self.misses = self.hints + 1, self.done + 1, 0
+
+    def type(self, letter):
+        """A wrong letter is a mistake; two in a row give this unit away."""
+        if self.accept(letter, self.done):
             self.done, self.misses = self.done + 1, 0
-        elif len(key) == 1:
-            self.mistakes, self.misses = self.mistakes + 1, self.misses + 1
-            if self.misses == 2:
-                self.done, self.misses = self.done + 1, 0
+            return
+        self.mistakes, self.misses = self.mistakes + 1, self.misses + 1
+        if self.misses == 2:
+            self.done, self.misses = self.done + 1, 0
 
     def result(self) -> Score:
         return Score(self.mistakes, self.hints, slips_for(len(self.units)))
