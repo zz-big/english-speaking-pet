@@ -148,7 +148,7 @@ class Judging(unittest.TestCase):
         t = Translating(None, desk, types.SimpleNamespace(translations=lambda n: []), to_english=True)
         q = types.SimpleNamespace(entry_id="s:x")
         for (verdict, said, objection), ok in table.items():
-            self.assertIs(t.record(q, Verdict(Judged(verdict)), "x" if said else None, objection, 1.0), ok,
+            self.assertIs(t.record(q, Verdict(Judged(verdict)), "x" if said else None, objection), ok,
                           (verdict, said, objection))
 
 

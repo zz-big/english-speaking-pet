@@ -1,5 +1,3 @@
-import time
-
 from . import screens, ui
 from .answer import Quit
 from .exercises import TITLES, VIEWS
@@ -27,11 +25,11 @@ class Drill:
             while True:
                 for r in studying.rounds():
                     self.run(r)
-                more, then = studying.more(), ahead()
-                k = self.finish(studying, more, then)
+                done, then = studying.finish(), ahead()
+                k = self.finish(done, then)
                 if then.step and k == "enter":
                     return then.step
-                if k not in ("enter", "more") or not more:
+                if k not in ("enter", "more") or not done.more:
                     return None
         except Quit:  # progress is saved after every answer
             return None
@@ -61,9 +59,9 @@ class Drill:
         finally:
             self.practice.speaker.stop()
 
-    def finish(self, studying, more, ahead):
-        ui.draw(screens.finish(studying.learned_today(), deck_done=not more))
-        options = screens.finish_keys(more, ahead)
+    def finish(self, done, ahead):
+        ui.draw(screens.finish(done.learned, done.deck_done))
+        options = screens.finish_keys(done.more, ahead)
         while (k := self.practice.key(options, back=False)) not in options:
             pass
         return k
@@ -75,6 +73,4 @@ class Drill:
         view, self.practice.round = VIEWS[v.step], r
         while (item := r.next()) is not None:
             self.practice.progress = r.view().progress
-            started = time.perf_counter()
-            outcome = view(self.practice, item)
-            r.record(item, outcome, time.perf_counter() - started)
+            r.record(item, view(self.practice, item))

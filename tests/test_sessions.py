@@ -4,6 +4,7 @@ import datetime as dt
 import tempfile
 import types
 import unittest
+from unittest import mock
 from zoneinfo import ZoneInfo
 from pathlib import Path
 
@@ -379,7 +380,7 @@ class TooEasy(SessionCase):
         first = cards.next()
         self.assertEqual(cards.total, 2)
         self.records.progress.log(first.id, "flash", skill="recall_zh")  # a memory that would come due
-        cards.record(first, KNOWN, 1.0)
+        cards.record(first, KNOWN)
         self.assertEqual(cards.total, 3)  # another unseen one takes its place
         self.assertEqual(len(cards.queue), 2)
         self.assertNotIn(first.id, {i.id for i in cards.queue})
@@ -431,15 +432,15 @@ class Objections(SessionCase):
         q = t.questions[0]
         t.heard("This is sentence nought", 5)
         v = t.judge(q, "This is sentence nought")
-        self.assertTrue(t.record(q, v, "This is sentence nought", Objection.MISHEARD, 1.0))
-        self.assertFalse(t.record(q, v, "A cat.", None, 1.0))
+        self.assertTrue(t.record(q, v, "This is sentence nought", Objection.MISHEARD))
+        self.assertFalse(t.record(q, v, "A cat.", None))
         self.assertEqual((t.done, t.right), (2, 1))
         self.assertEqual(self.q("SELECT misheard FROM turn"), [(1,)])
 
     def test_an_unjudged_translation_is_not_missed(self):
         t = Sessions(self.records, models()).translating(to_english=True)
         q = t.questions[0]
-        self.assertFalse(t.record(q, Verdict(Judged.UNJUDGED), "A cat.", None, 1.0))
+        self.assertFalse(t.record(q, Verdict(Judged.UNJUDGED), "A cat.", None))
         self.assertEqual((t.done, t.right), (1, 0))
         self.assertEqual(self.q("SELECT mistakes, answer, outcome FROM review"), [(0, "A cat.", "unjudged")])
         self.assertEqual(self.records.progress.missed_translations(5, self.clock.bounds()[1]), [])
@@ -460,10 +461,10 @@ class Objections(SessionCase):
         r = Round(Desk.of(self.records), EXERCISES["say"], [], "review", models=Runner(models()))
         item = self.records.library.item("s:this is sentence0")
         for verdict, objection in ((Judged.WRONG, Objection.FINE), (Judged.WRONG, None), (Judged.RIGHT, None)):
-            r.record(item, r.grade(item, Spoken(verdict), objection), 1.0)
+            r.record(item, r.grade(item, Spoken(verdict), objection))
         t = Sessions(self.records, models()).translating(to_english=True)
-        t.record(t.questions[0], Verdict(Judged.WRONG), "A cat.", Objection.MISHEARD, 1.0)
-        t.record(t.questions[0], Verdict(Judged.WRONG), "", Objection.FINE, 1.0)  # nothing said: nothing overruled
+        t.record(t.questions[0], Verdict(Judged.WRONG), "A cat.", Objection.MISHEARD)
+        t.record(t.questions[0], Verdict(Judged.WRONG), "", Objection.FINE)  # nothing said: nothing overruled
         self.assertEqual(self.q("SELECT exercise, mistakes, objection FROM review ORDER BY id"),
                          [("say", 0, "fine"), ("say", 2, None), ("say", 0, None),
                           ("translate", 0, "misheard"), ("translate", 2, None)])
@@ -481,7 +482,7 @@ class Objections(SessionCase):
         ]
         t = Sessions(self.records, models()).translating(to_english=True)
         for (verdict, said, objection), expected in table:
-            right = t.record(t.questions[0], Verdict(verdict), said, objection, 1.0)
+            right = t.record(t.questions[0], Verdict(verdict), said, objection)
             logged = self.q("SELECT mistakes, outcome FROM review ORDER BY id DESC LIMIT 1")[0]
             self.assertEqual((right, *logged), expected, (verdict, said, objection))
 
@@ -498,17 +499,43 @@ class Practice(SessionCase):
     def test_a_missed_answer_comes_back_two_later(self):
         r = Round(Desk.of(self.records), EXERCISES[Step.FILL], self.items(4), RoundKind.REVIEW)
         first = r.next()
-        r.record(first, base.MISSED, 1.0)
+        r.record(first, base.MISSED)
         self.assertEqual(self.ids(r), ["w:aterm1", "w:aterm2", "w:aterm0", "w:aterm3"])
-        r.record(r.next(), base.RIGHT, 1.0)
+        r.record(r.next(), base.RIGHT)
         self.assertEqual(self.ids(r), ["w:aterm2", "w:aterm0", "w:aterm3"])
+
+    def test_an_answer_is_timed_from_when_its_item_is_shown(self):
+        r = Round(Desk.of(self.records), EXERCISES[Step.FILL], self.items(1), RoundKind.REVIEW)
+        with mock.patch("time.perf_counter", iter([10.0, 12.5]).__next__):
+            r.record(r.next(), base.RIGHT)
+        self.assertEqual(self.q("SELECT ms FROM review"), [(2500,)])
+
+    def test_a_translation_round_in_order_and_timed(self):
+        t = Sessions(self.records, models()).translating(to_english=True)
+        with mock.patch("time.perf_counter", iter([3.0, 4.0]).__next__):
+            q = t.next()
+            self.assertEqual(t.progress, (0, 10))
+            t.record(q, Verdict(Judged.RIGHT), "A cat.", None)
+        self.assertEqual(self.q("SELECT entry_id, ms FROM review"), [(q.entry_id, 1000)])
+        asked = [q] + [t.next() for _ in range(9)]
+        self.assertEqual((asked, t.progress, t.next()), (t.questions, (9, 10), None))
+
+    def test_studying_finished(self):
+        self.records.settings.save(new_per_day=2)
+        studying = Sessions(self.records, models()).studying()
+        for r in studying.rounds():
+            while (item := r.next()) is not None:
+                r.record(item, base.RIGHT)
+        done = studying.finish()
+        self.assertEqual((done.learned, done.more, done.deck_done), (2, 5, False))
+        self.assertEqual(len(next(r for r in studying.rounds() if r.kind == RoundKind.STUDY).queue), 5)
 
     def test_a_card_not_known_comes_back_three_later_once(self):
         cards = Cards(Desk.of(self.records), Agenda.of(self.records), self.items(5), RoundKind.STUDY)
         first = cards.next()
-        cards.record(first, base.Score(1), 1.0)
+        cards.record(first, base.Score(1))
         self.assertEqual(self.ids(cards), ["w:aterm1", "w:aterm2", "w:aterm3", "w:aterm0", "w:aterm4"])
-        cards.record(first, base.MISSED, 1.0)  # seen again and still not known: not a third time
+        cards.record(first, base.MISSED)  # seen again and still not known: not a third time
         self.assertEqual(self.ids(cards).count("w:aterm0"), 1)
 
     def test_typing_by_letters_and_hints(self):

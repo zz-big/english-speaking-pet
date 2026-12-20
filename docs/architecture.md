@@ -111,11 +111,11 @@
 
 | 模块 | 提供 |
 |---|---|
-| `study.py` | `Studying`：`rounds()` 给出这一批的到期卡片和新卡片两轮，`more()` 排下一批，`learned_today()` |
+| `study.py` | `Studying`：`rounds()` 给出这一批的到期卡片和新卡片两轮，`finish()` 在两轮做完后给出 `Finished`（今天学了几个、能接着学几个、词书是否学完）并排好下一批 |
 | `test.py` | `Testing`：`anything()`、`rounds()` 按顺序给出各学习步骤和到期复习的轮次（到了才计算，前一轮会推进内容）、`one(item)` 单独练一个 |
-| `rounds.py` | `Round` / `Cards`：一轮里的排队，界面只通过它的方法接触练习（`test_layers` 检查）：`view()` 给出 `RoundView`（哪种练习、哪种轮次、进度），`next()` 给下一个内容，`present(item)` 给作答前要显示的东西，`judge()` 先判口述，`grade(item, given, objection)` 把学习者给的答案（和对判分的异议：听错了 / 我这样说也行）变成结果并标记听错，`record(item, outcome, seconds)` 记录作答、决定是否重出、推进步骤；`confusions()` 给出混淆词，`heard()` 记录口头回答 |
+| `rounds.py` | `Round` / `Cards`：一轮里的排队，界面只通过它的方法接触练习（`test_layers` 检查）：`view()` 给出 `RoundView`（哪种练习、哪种轮次、进度），`next()` 给下一个内容（作答用时从这里算起），`present(item)` 给作答前要显示的东西，`judge()` 先判口述，`grade(item, given, objection)` 把学习者给的答案（和对判分的异议：听错了 / 我这样说也行）变成结果并标记听错，`record(item, outcome)` 记录作答和用时、决定是否重出、推进步骤；`confusions()` 给出混淆词，`heard()` 记录口头回答 |
 | `exercises/` | 每种练习一个模块，`@register` 注册，只有逻辑；每轮用 `bind()` 拿到学习记录和模型。每种练习都有两个方法：`present(item)` 给出作答前要显示的东西，`grade(item, given, objection)` 给出结果（`Score`，或 `UNJUDGED` / `KNOWN` / `REPORTED`，合称 `Settled`）：`flash` 显示释义和例句（`Card`），按学习者的 `Rating` 评分；`choose` 给出选项并记下选错的混淆；`order` / `fill` 给出逐字母的输入状态（`Typing`：界面把按键翻译成 `type(letter)` 或 `hint()`，会话不认按键），`fill` 对常忘的句子先拼句子（`FillIn.rebuild`，拼不出就不再填空：`FillIn.goes_on()`）；`say` 多一个 `judge()` 判分（`Spoken`），再按异议定结果 |
-| `translate.py` | `Translating`：本轮题目、`judge(question, said)`、`heard()`、`record(question, verdict, said, objection, seconds)`（异议和听错标记在这里处理），统计做了几句、对了几句 |
+| `translate.py` | `Translating`：本轮题目，`next()` 按顺序给下一题（用时从这里算起）和 `progress`，`judge(question, said)`、`heard()`、`record(question, verdict, said, objection)`（异议和听错标记在这里处理），统计做了几句、对了几句 |
 | `conversation.py` | `Conversation`：模型看到的对话，一个不可变值（各行、前情提要和它盖住了前几行、说过的目标词）。说一句、回一句、写好提要、撤回一轮都返回新值：撤回就是回到这一轮之前的值，只保留没盖住撤回内容的提要；提要只落在它写的那几行上，这几行变了就丢弃 |
 | `chat.py` | `Chatting`：聊天的流程，把下面三件事和 `Conversation` 串起来。`view()` 给界面一个 `ChatView`（目标词、练习重点、开场话题、用上几个、说了几轮、对方最后一句），界面不读会话内部；`open()` 开场、`turn(text, voice)` 一轮对话，都按显示顺序交出事件，每种一个类型（`Event` = `Chinese` | `Used` | `Reply` | `Sentence` | `Done` | `Failed` | `Better`），界面用 `match` 逐种显示（`test_specs` 检查一种不漏）；把旧句子压成前情提要、说出目标词后记一次口述、`hint()`、`undo()`；`review()`、`vote()`、`remembered()`、`confirm()` 交给下面的模块 |
 | `last_line.py` | `LastLine`：对方最后一句的中文。初级当场给，中级起在学习者想的时候后台做好、答完再给；只给一次，撤回时作废 |

@@ -107,10 +107,10 @@ class Keys:
                 self.answers.insert(0, wrong)
             return real_type_out(practice, item, task, prompt, answer, render, hint)
 
-        def finish(drill_, studying, more, ahead=None):
+        def finish(drill_, done, ahead):
             self.finished = True
             self.answers = ["esc"]
-            return real_finish(drill_, studying, more, ahead)
+            return real_finish(drill_, done, ahead)
         self.patches = [mock.patch.object(choose, "options", options),
                         mock.patch.object(exercises, "type_out", type_out),
                         mock.patch.object(drill.Drill, "finish", finish),

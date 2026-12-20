@@ -1,8 +1,20 @@
+from dataclasses import dataclass
+
 from ..core.agenda import Agenda
 from .desk import Desk
 from .rounds import Cards, RoundKind
 
 BATCH = 5
+
+
+@dataclass(frozen=True)
+class Finished:
+    learned: int  # new ones today
+    more: int  # new ones to study straight on; 0: the deck has none left
+
+    @property
+    def deck_done(self):
+        return not self.more
 
 
 class Studying:
@@ -21,5 +33,6 @@ class Studying:
         self.due, self.new = [], self.agenda.more(BATCH)
         return len(self.new)
 
-    def learned_today(self):
-        return self.agenda.learned_today()
+    def finish(self) -> Finished:
+        """Once the rounds are done: what was learned, and the next batch made ready in case the learner wants it."""
+        return Finished(self.agenda.learned_today(), self.more())

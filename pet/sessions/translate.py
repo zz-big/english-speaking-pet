@@ -1,5 +1,6 @@
 """Answers are logged, but no memory is graded: a misjudged answer must not move a review."""
 import functools
+import time
 from dataclasses import dataclass
 
 from ..core import coach
@@ -35,6 +36,19 @@ class Translating:
                           for r in agenda.translations(ROUND)]
         self.done = self.right = 0
         self.turn = None
+        self.at, self.started = 0, time.perf_counter()
+
+    def next(self) -> Question | None:
+        """The question to show now; the time to answer it runs from here."""
+        if self.at == len(self.questions):
+            return None
+        self.at, self.started = self.at + 1, time.perf_counter()
+        return self.questions[self.at - 1]
+
+    @property
+    def progress(self):
+        """Questions answered, questions in the round."""
+        return self.at - 1, len(self.questions)
 
     def judge(self, q: Question, said) -> Verdict:
         if not said:
@@ -55,7 +69,8 @@ class Translating:
         """Only to a verdict on words said: the learner may say they were misheard or are right after all."""
         return bool(said) and v.verdict != Judged.RIGHT
 
-    def record(self, q: Question, v: Verdict, said, objection, seconds):
+    def record(self, q: Question, v: Verdict, said, objection):
+        seconds = time.perf_counter() - self.started
         if objection == Objection.MISHEARD and self.turn is not None:
             self.desk.talk.mark_misheard(self.turn)
         self.turn = None

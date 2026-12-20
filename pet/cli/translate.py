@@ -1,5 +1,3 @@
-import time
-
 from . import answer, screens, ui
 from .answer import Quit
 from ..core.rules import Judged
@@ -23,8 +21,8 @@ class Translation:
             ui.draw(screens.translate_end(0, 0))
             return True
         try:
-            for n, q in enumerate(session.questions):
-                self.one(session, q, (n, len(session.questions)))
+            while (q := session.next()) is not None:
+                self.one(session, q, session.progress)
         except Quit:
             if not session.done:
                 return False
@@ -39,7 +37,7 @@ class Translation:
         ui.draw(screens.translate_prompt(q.source, progress))
         if not to_english and not self.silent:
             self.speaker.say(q.english)
-        started, turn = time.perf_counter(), None
+        turn = None
         while True:
             k = answer.key(screens.translate_keys(to_english, self.silent), before)
             if k == "a":
@@ -66,4 +64,4 @@ class Translation:
             ui.show(screens.reference_line(q.reference))
         labels = screens.translated_keys(can_overrule=session.can_object(v, said), heard=turn is not None)
         k = answer.key(labels, self.reader(q.english))
-        session.record(q, v, said, answer.OBJECTIONS.get(k), time.perf_counter() - started)
+        session.record(q, v, said, answer.OBJECTIONS.get(k))
