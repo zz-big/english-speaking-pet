@@ -453,7 +453,7 @@ class KeyRow(unittest.TestCase):
 
 class AnswerShape(unittest.TestCase):
     def test_answers_that_break_the_schema(self):
-        from pet.agent.memory import SCHEMA
+        from pet.agent.memory import EXTRACT_SCHEMA as SCHEMA
         fact = {"slot": "job", "value": "nurse", "status": "now", "date": "", "quote": "I am a nurse"}
         table = [  # answer: what breaks the schema
             ({"facts": [fact]}, None),
@@ -797,7 +797,7 @@ class StoreCase(unittest.TestCase):
         c = Chat(Sessions(self.records, models), None, SayVoice(mute=True))
         notes = []
         with mock.patch.object(ui, "fill", lambda spot, text: notes.append(text)), mock.patch("builtins.print"):
-            c.show(c.session.reply([{"role": "user", "content": "(Start)"}]))
+            c.show(c.session.open())
             self.assertEqual(notes, [])  # not while the learner is still working it out
             c.turn("It was fine", voice=False)
             c.undo()  # the reply to taken-back words is never shown, and the question was shown already

@@ -1,11 +1,11 @@
 import datetime as dt
 import json
 
-from ..core.rules import ENDED, NOW, SLOTS
+from ..core.rules import ENDED, NOW, SLOTS, Task
 from ..core.text import words
 from .runtime import Runner
 
-EXTRACT = """You note facts an adult learner of English says about their own life in a chat, so that a friend
+EXTRACT_PROMPT = """You note facts an adult learner of English says about their own life in a chat, so that a friend
 can remember them. You get today's date, what is remembered already and the learner's lines.
 Each fact has a slot:
 - job: their work or job title. city: where they live now. family: a family member they have, such as "sister".
@@ -19,7 +19,7 @@ quote: the exact words of the line that say it.
 Only the learner's own job, city, hobby, goal and events count: a line about a friend or a family member ("my son
 plays football", "he likes cooking") gives at most a family fact. Leave out: wishes, maybes and "if" sentences,
 health, money, politics, religion and relationships. Lines with nothing about the learner give no facts."""
-SCHEMA = {"type": "object", "additionalProperties": False, "required": ["facts"], "properties": {"facts": {
+EXTRACT_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["facts"], "properties": {"facts": {
     "type": "array", "maxItems": 8, "items": {
         "type": "object", "additionalProperties": False, "required": ["slot", "value", "status", "date", "quote"],
         "properties": {"slot": {"enum": list(SLOTS)}, "value": {"type": "string"}, "status": {"enum": [NOW, ENDED]},
@@ -33,7 +33,7 @@ def extract(run: Runner, today, remembered, lines):
     user = json.dumps({"today": f"{day:%A} {today}", "remembered": [{"slot": s, "value": v} for s, v in remembered],
                        "lines": lines}, ensure_ascii=False)
     found = []
-    for f in run.ask("extract", EXTRACT, user, SCHEMA, max_tokens=700)["facts"]:
+    for f in run.ask(Task.EXTRACT, EXTRACT_PROMPT, user, EXTRACT_SCHEMA, max_tokens=700)["facts"]:
         quote = " ".join(words(f["quote"]))
         line = next((i for i, text in said.items() if quote and quote in text), None)
         if line is not None and f["value"].strip():

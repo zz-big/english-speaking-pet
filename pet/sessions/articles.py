@@ -69,7 +69,7 @@ class Reading:
             glossary = context.glossary_for(p.source, self.articles.terms(article_id))
             pieces = []
             try:
-                for piece in render.stream(self.models, article.lang, p.source, pair, glossary):
+                for piece in render.render(self.models, article.lang, p.source, pair, glossary):
                     pieces.append(piece)
                     yield Rendered(RenderKind.PIECE, p.n, piece)
             except ModelError:

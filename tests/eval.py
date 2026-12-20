@@ -10,6 +10,7 @@ import types
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from pet.agent import assist  # noqa: E402
 from pet.agent import chat as talk  # noqa: E402
 from pet.agent import memory, render  # noqa: E402
 from pet.agent.correct import check, explain  # noqa: E402
@@ -19,7 +20,7 @@ from pet.config import Config  # noqa: E402
 from pet.core.model import Term  # noqa: E402
 from pet.core.profile import Fact, same_thing  # noqa: E402
 from pet.core.ports import ModelError  # noqa: E402
-from pet.core.rules import SINGLE_SLOTS  # noqa: E402
+from pet.core.rules import SINGLE_SLOTS, Task  # noqa: E402
 from pet.llm.models import ServerModels  # noqa: E402
 
 CASES = Path(__file__).parent / "evals"
@@ -53,13 +54,13 @@ def explained(run, case):
 
 
 def line_in_chinese(run, case):
-    zh = talk.chinese(run, case["en"])
+    zh = assist.translate_line(run, case["en"])
     ok = bool(CHINESE.search(zh)) and not re.search(r"[A-Za-z]{3,}", zh) and all(m in zh for m in case["must"])
     return ok, f"{case['en']!r} -> {zh}"
 
 
 def hinted(run, case):
-    zh, en = talk.hint(run, case["friend"])
+    zh, en = assist.hint(run, case["friend"])
     first = re.split(r"[\s,']", en.strip(), maxsplit=1)[0]
     ok = (first in ("I", "We", "My", "Yes", "No")
           and en.strip().lower() != case["friend"].lower() and bool(CHINESE.search(zh)))
@@ -84,7 +85,7 @@ def replied(run, case):
         messages.append({"role": "assistant" if i % 2 == 0 else "user", "content": line})
     known = [Fact(slot, value, "", "", 1, date) for slot, value, date in case.get("known", [])]
     system = talk.persona(case["level"], [], known)
-    text = " ".join(talk.reply(run, "reply", system, messages))
+    text = " ".join(talk.reply(run, system, messages))
     problems = spoken(text, 40) + [f for f in case.get("forbid", []) if re.search(f, text.lower())]
     return not problems, f"{case['said'][-1]!r} -> {text} {problems or ''}"
 
@@ -92,7 +93,7 @@ def replied(run, case):
 def practised(run, case):
     messages = [{"role": "assistant" if i % 2 == 0 else "user", "content": line} for i, line in enumerate(case["said"])]
     system = talk.persona(case["level"], [], (), case["practise"])
-    texts = [" ".join(talk.reply(run, "reply", system, messages)) for _ in range(2)]  # the focus holds for a whole chat
+    texts = [" ".join(talk.reply(run, system, messages)) for _ in range(2)]  # the focus holds for a whole chat
     problems = [p for t in texts for p in spoken(t, 40)]
     if not any(re.search(case["expect"], t.lower()) for t in texts):
         problems.append("does not lead to it")
@@ -107,7 +108,7 @@ def opened(run, case):
     topic = Fact(case["topic"][0], case["topic"][1], "", "", 1, case["topic"][2]) if "topic" in case else None
     card = [topic, *(f for f in CARD if f.slot != topic.slot)] if topic else []  # as a chat gets it: the whole card
     system = talk.persona(case["level"], ["afford", "recommend", "deadline"] if topic else [], card)
-    text = " ".join(talk.reply(run, "open", system, talk.opening(topic, "2026-12-19")))
+    text = " ".join(talk.open(run, system, topic, "2026-12-19"))
     problems = spoken(text, 30) + ([] if "?" in text else ["no question"])
     if topic:
         problems += ([] if re.search(case["expect"], text.lower()) else ["not about it"]) + (
@@ -117,7 +118,7 @@ def opened(run, case):
 
 def made_easier(run, case):
     system = talk.persona("beginner", [])
-    text = " ".join(talk.reply(run, "easier", system, talk.easier(case["line"])))
+    text = " ".join(talk.easier(run, system, case["line"]))
     longest = max((word_count(s) for s in sentences_of(text)), default=0)
     problems = spoken(text, 30) + ([f"a sentence of {longest} words"] if longest > 8 else [])
     return not problems, f"-> {text} {problems or ''}"
@@ -126,7 +127,7 @@ def made_easier(run, case):
 def rendered(run, case):
     before = tuple(case["before"]) if "before" in case else None
     glossary = [Term(*t) for t in case.get("glossary", ())]
-    text = "".join(render.stream(run, case["lang"], case["source"], before, glossary))
+    text = "".join(render.render(run, case["lang"], case["source"], before, glossary))
     target_chinese = case["lang"] == "en"
     ok = bool(text.strip()) and bool(CHINESE.search(text)) == target_chinese and all(m in text for m in case["must"])
     return ok, f"-> {text.strip()}"
@@ -134,7 +135,7 @@ def rendered(run, case):
 
 def summarized(run, case):
     lines = [{"role": "assistant" if who == "friend" else "user", "content": text} for who, text in case["lines"]]
-    notes = talk.notes(run, "", lines)
+    notes = assist.summarize(run, "", lines)
     low = notes.lower()
     problems = [f"missing {m}" for m in case["must"] if m.lower() not in low]
     problems += [f"made up {m}" for m in case["must_not"] if m.lower() in low]
@@ -167,20 +168,20 @@ def extracted(run, case):
 
 # task: (how a case is run, share of cases that must pass)
 TASKS = {
-    "judge_to_en": (lambda run, c: judged(run, c, True), 0.85),
-    "judge_to_zh": (lambda run, c: judged(run, c, False), 0.85),
-    "check": (checked, 0.85),
-    "explain": (explained, 0.8),
-    "translate_line": (line_in_chinese, 0.8),
-    "hint": (hinted, 0.8),
-    "open": (opened, 0.8),
-    "reply": (replied, 0.8),
+    Task.JUDGE_TO_EN: (lambda run, c: judged(run, c, True), 0.85),
+    Task.JUDGE_TO_ZH: (lambda run, c: judged(run, c, False), 0.85),
+    Task.CHECK: (checked, 0.85),
+    Task.EXPLAIN: (explained, 0.8),
+    Task.TRANSLATE_LINE: (line_in_chinese, 0.8),
+    Task.HINT: (hinted, 0.8),
+    Task.OPEN: (opened, 0.8),
+    Task.REPLY: (replied, 0.8),
     "practise": (practised, 0.7),  # two replies each
-    "easier": (made_easier, 0.6),
-    "summarize": (summarized, 0.8),
-    "render": (rendered, 0.8),
-    "terms": (terms_found, 0.8),
-    "extract": (extracted, 0.85),
+    Task.EASIER: (made_easier, 0.6),
+    Task.SUMMARIZE: (summarized, 0.8),
+    Task.RENDER: (rendered, 0.8),
+    Task.TERMS: (terms_found, 0.8),
+    Task.EXTRACT: (extracted, 0.85),
 }
 
 

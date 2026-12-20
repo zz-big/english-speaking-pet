@@ -1,0 +1,38 @@
+import json
+
+from ..core.rules import Task
+from .runtime import Runner
+
+HINT_PROMPT = """You help an adult Chinese learner who does not know what to say next.
+You get what their friend just said. Invent a simple, believable reply from the learner's side.
+reply_en: that reply, one short sentence starting with "I", "We", "My", "Yes" or "No". Never repeat the friend's words as the reply.
+reply_zh: the same reply in natural Simplified Chinese."""
+HINT_INPUT = "Friend: {friend}"
+HINT_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["reply_en", "reply_zh"],
+               "properties": {"reply_en": {"type": "string"}, "reply_zh": {"type": "string"}}}
+TRANSLATE_LINE_PROMPT = "Translate into natural Simplified Chinese."
+TRANSLATE_LINE_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["zh"],
+                         "properties": {"zh": {"type": "string"}}}
+SUMMARIZE_PROMPT = """You keep short notes on a voice chat between a friend (assistant) and an adult learner of English (user),
+so the chat can go on once its old lines are dropped. You get the notes so far and the next lines.
+notes: the updated notes, at most 60 words, plain English, about the learner in the third person: what was talked about,
+what the learner said about their life, and the questions the friend already asked. Only what the lines say; add nothing."""
+SUMMARIZE_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["notes"],
+                    "properties": {"notes": {"type": "string"}}}
+SUMMARIZE_MOST_WORDS = 90
+
+
+def hint(run: Runner, friend):
+    a = run.ask(Task.HINT, HINT_PROMPT, HINT_INPUT.format(friend=friend), HINT_SCHEMA)
+    return a["reply_zh"], a["reply_en"]
+
+
+def translate_line(run: Runner, text):
+    return run.ask(Task.TRANSLATE_LINE, TRANSLATE_LINE_PROMPT, text, TRANSLATE_LINE_SCHEMA)["zh"]
+
+
+def summarize(run: Runner, before, lines):
+    said = [{"who": "friend" if m["role"] == "assistant" else "learner", "text": m["content"]} for m in lines]
+    a = run.ask(Task.SUMMARIZE, SUMMARIZE_PROMPT, json.dumps({"notes": before, "lines": said}, ensure_ascii=False),
+                SUMMARIZE_SCHEMA, max_tokens=160, valid=lambda a: 0 < len(a["notes"].split()) <= SUMMARIZE_MOST_WORDS)
+    return a["notes"].strip()

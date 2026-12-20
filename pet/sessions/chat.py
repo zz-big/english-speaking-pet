@@ -8,6 +8,7 @@ from ..core.model import Phrase
 from ..core.ports import ModelError, Profile, SettingsStore
 from ..core.rules import Skill
 from ..core.text import contains, words
+from ..agent import assist
 from ..agent import chat as talk
 from .background import Background
 from .checking import Checker, Correction, LearnerLine, Review
@@ -103,7 +104,7 @@ class Chatting:
     def open(self):
         self.models.ensure()
         failed = False
-        for e in self.reply(talk.opening(self.topic, self.desk.clock.day().isoformat()), task="open"):
+        for e in self.reply(talk.open(self.models, self.persona(), self.topic, self.desk.clock.day().isoformat())):
             failed = failed or isinstance(e, Failed)
             yield e
         if not failed:  # a topic is used up only by an opening that was heard
@@ -119,9 +120,9 @@ class Chatting:
         for t in used:
             yield Used(t.en)
         before = self.talk
-        messages, at_once = self.answer(text, used)
+        spoken, at_once = self.answer(text, used)
         first = None
-        for e in self.reply(messages, at_once, "easier" if at_once else "reply"):
+        for e in self.reply(spoken, at_once):
             if isinstance(e, Failed):
                 self.talk = self.talk.taken_back(before)
                 yield e
@@ -136,11 +137,14 @@ class Chatting:
         if better := self.checker.now(self.said[-1]):
             yield Better(better)
 
-    def reply(self, messages, translate=False, task="reply"):
+    def persona(self):
+        return talk.with_notes(self.system, self.talk.notes)
+
+    def reply(self, spoken, translate=False):
         yield Reply()
         parts = []
         try:
-            for s in talk.reply(self.models, task, talk.with_notes(self.system, self.talk.notes), messages):
+            for s in spoken:
                 parts.append(s)
                 yield Sentence(s)
         except ModelError:
@@ -181,9 +185,9 @@ class Chatting:
         last = self.last
         self.talk = self.talk.said(text, (t.id for t in used))
         if LOST.search(text):
-            return talk.easier(last), True
+            return talk.easier(self.models, self.persona(), last), True
         self.fold()
-        return self.talk.window(), False
+        return talk.reply(self.models, self.persona(), self.talk.window()), False
 
     def fold(self):
         if self.folding and self.folding.done():
@@ -195,10 +199,11 @@ class Chatting:
         if self.folding is None and (oldest := self.talk.to_fold()):
             lines, end = oldest
             notes, basis = self.talk.notes, self.talk.lines[:end]
-            self.folding = self.background.submit(lambda: (talk.notes(self.models, notes, list(lines)), end, basis))
+            self.folding = self.background.submit(
+                lambda: (assist.summarize(self.models, notes, list(lines)), end, basis))
 
     def hint(self):
-        return talk.hint(self.models, self.last)
+        return assist.hint(self.models, self.last)
 
     def undo(self):
         if not self.said:

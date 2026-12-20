@@ -16,7 +16,7 @@ from pet.core import coach, context, profile, rules
 from pet.core.clock import FixedClock
 from pet.core.model import CallOutcome
 from pet.core.ports import Problem
-from pet.core.rules import Grade, Judged, Objection, Rating, Result, Skill, Step, Vote, steps_in_order
+from pet.core.rules import Grade, Judged, Objection, Rating, Result, Skill, Step, Task, Vote, steps_in_order
 from pet.core.model import ARTICLE_VIEWS, Article, Sentence, Settings, Term, Today
 from pet.core.text import language
 from pet.sessions import settings
@@ -492,20 +492,13 @@ class Stored(unittest.TestCase):
         self.assertEqual(set(cli_chat.VOTES.values()), set(Vote))
 
     def test_model_call_task(self):
-        def tasks(node):
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-                args = [*node.args[:1]] if node.func.attr in ("ask", "chat") else []
-                args += [k.value for k in node.keywords if k.arg == "task"]
-                args += node.args[2:3] if node.func.attr == "reply" else []
-                for a in args:
-                    yield from (a.body, a.orelse) if isinstance(a, ast.IfExp) else (a,)
-
-        found = set()
-        for p in [*(PET / "agent").glob("*.py"), *(PET / "sessions").rglob("*.py")]:
-            for node in ast.walk(ast.parse(p.read_text())):
-                found |= {c.value for c in tasks(node) if isinstance(c, ast.Constant) and isinstance(c.value, str)}
-        self.assertEqual(found, {"judge_to_en", "judge_to_zh", "check", "explain", "translate_line", "hint", "open",
-                                 "reply", "easier", "summarize", "render", "terms", "extract"})
+        table = ("judge_to_en", "judge_to_zh", "open", "reply", "easier", "hint", "translate_line", "check", "explain",
+                 "render", "extract", "summarize", "terms")
+        self.assertEqual(tuple(Task), table)
+        used = set().union(*(members(p.relative_to(PET), Task) for p in (PET / "agent").glob("*.py")))
+        self.assertEqual(used, set(table))
+        for p in (PET / "sessions").rglob("*.py"):  # a session asks for a task by its function, never by its name
+            self.assertEqual(members(p.relative_to(PET), Task), set(), p)
 
     def test_model_call_outcome(self):
         table = {"ok", "malformed", "invalid", "failed", "stopped", "truncated"}

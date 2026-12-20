@@ -2,11 +2,11 @@
 only its corrected sentence."""
 import difflib
 
-from ..core.rules import Judged
+from ..core.rules import Judged, Task
 from ..core.text import same, words
 from .runtime import Runner
 
-TO_ENGLISH = """You check an adult learner's English translation of a Chinese sentence.
+JUDGE_TO_EN_PROMPT = """You check an adult learner's English translation of a Chinese sentence.
 You get the Chinese, a reference translation and the learner's answer. The reference is one good answer
 among many: other wording, word order, contractions and synonyms are fine.
 - problem_zh: in at most 20 Chinese characters, what is wrong with the answer; empty if nothing.
@@ -15,26 +15,27 @@ among many: other wording, word order, contractions and synonyms are fine.
   preposition, verb form);
   "wrong" if the meaning differs from the Chinese: something changed, missing or added.
 - better: the learner's answer with only its mistakes fixed; for "right" repeat it, for "wrong" give the reference."""
-TO_CHINESE = """You check an adult learner's Chinese translation of an English sentence.
+JUDGE_TO_ZH_PROMPT = """You check an adult learner's Chinese translation of an English sentence.
 You get the English, a reference translation and the learner's answer, which may come from speech recognition.
 The reference is one good answer among many: other wording and word order are fine.
 - problem_zh: in at most 20 Chinese characters, what is wrong with the answer; empty if nothing.
 - verdict: "right" if it says what the English says; "minor" if the meaning is right but the Chinese is
   awkward; "wrong" if the meaning differs: something changed, missing or added.
 - better: the learner's answer with only its mistakes fixed; for "right" repeat it, for "wrong" give the reference."""
-INPUT = "{source_language}: {source}\nReference: {reference}\nLearner: {answer}"
-SCHEMA = {"type": "object", "required": ["problem_zh", "verdict", "better"],
-          "properties": {"problem_zh": {"type": "string"},
-                         "verdict": {"type": "string", "enum": ["right", "minor", "wrong"]},
-                         "better": {"type": "string"}}}
+JUDGE_INPUT = "{source_language}: {source}\nReference: {reference}\nLearner: {answer}"
+JUDGE_SCHEMA = {"type": "object", "required": ["problem_zh", "verdict", "better"],
+                "properties": {"problem_zh": {"type": "string"},
+                               "verdict": {"type": "string", "enum": ["right", "minor", "wrong"]},
+                               "better": {"type": "string"}}}
 
 
 def judge(run: Runner, to_english, source, reference, answer):
     if to_english and same(reference, answer) or not to_english and plain(reference) == plain(answer):
         return Judged.RIGHT, None
-    a = run.ask("judge_to_en" if to_english else "judge_to_zh", TO_ENGLISH if to_english else TO_CHINESE,
-                   INPUT.format(source_language="Chinese" if to_english else "English", source=source,
-                                reference=reference, answer=answer), SCHEMA)
+    a = run.ask(Task.JUDGE_TO_EN if to_english else Task.JUDGE_TO_ZH,
+                JUDGE_TO_EN_PROMPT if to_english else JUDGE_TO_ZH_PROMPT,
+                JUDGE_INPUT.format(source_language="Chinese" if to_english else "English", source=source,
+                                   reference=reference, answer=answer), JUDGE_SCHEMA)
     if a["verdict"] == "wrong":
         return Judged.WRONG, None
     better = a["better"].strip()

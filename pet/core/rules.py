@@ -75,6 +75,23 @@ class Vote(StrEnum):
     MISHEARD = "misheard"
 
 
+class Task(StrEnum):
+    """What a model call was for, as logged in `model_call.task`."""
+    JUDGE_TO_EN = "judge_to_en"
+    JUDGE_TO_ZH = "judge_to_zh"
+    OPEN = "open"
+    REPLY = "reply"
+    EASIER = "easier"
+    HINT = "hint"
+    TRANSLATE_LINE = "translate_line"
+    CHECK = "check"
+    EXPLAIN = "explain"
+    RENDER = "render"
+    EXTRACT = "extract"
+    SUMMARIZE = "summarize"
+    TERMS = "terms"
+
+
 NEW, DONE, STUDY, KNOWN = Step.NEW, Step.DONE, Step.FLASH, Step.KNOWN
 # A word's only test is writing it: choosing its meaning would only repeat what studying rated.
 PATHS = {"word": (Step.FLASH, Step.FILL), "sentence": (Step.FLASH, Step.CHOOSE, Step.ORDER, Step.FILL, Step.SAY)}

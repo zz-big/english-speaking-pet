@@ -151,7 +151,7 @@
 | `core` | `coach.py`（规划规则）、`profile.py`（`Observation`、`Decision`、`Fact`、`Proposal`，`merge` 和 `current`）、`context.py`（预算、压缩、学习者卡、术语表的取舍）、`agenda.py`（从学习记录给规划取材料）；`rules.py` 的 `SLOTS`、`SINGLE_SLOTS`、`ERROR_KINDS` |
 | `storage` | 表 `observation`、`memory_decision`、`correction_tag`、`chat_topic`、`article_term`、`model_call` 和对应的查询；`Records.profile`、`Records.calls` |
 | `llm` | 按任务给的 schema 检查回答（必填字段、类型、枚举），不合格抛 `MalformedAnswer`：不是每个服务都强制 schema，不合格的回答不能进学习记录 |
-| `agent` | `runtime.py`（执行器）；`chat.py`（人设按「规则 → 学习者卡 → 练习重点 → 目标」拼，开场、提要等）、`memory.py`（`extract`）、`correct.py`（`check`、`explain`）、`judge.py`、`render.py`（`render`、`terms`） |
+| `agent` | `runtime.py`（执行器）；`chat.py`（人设按「规则 → 学习者卡 → 练习重点 → 目标」拼，`open`、`reply`、`easier`）、`assist.py`（`hint`、`translate_line`、`summarize`）、`memory.py`（`extract`）、`correct.py`（`check`、`explain`）、`judge.py`、`render.py`（`render`、`terms`）；任务名是 `core/rules.py` 的 `Task` |
 | `sessions` | `chat.py` 的 `Chatting`（目标、练习重点、开场话题、压缩、聊完提取和确认）、`memory.py` 的 `Remembering`（「它记得关于你的事」）、`translate.py`、`articles.py`、`today.py` |
 | `cli` | 首页的 →、聊天开头的目标 / 话题 / 练习重点、总结页的确认、设置里的「它记得的事」 |
 
