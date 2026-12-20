@@ -22,15 +22,15 @@
 
 小精灵：Hi! How was your day? 
         你今天过得怎么样？
-[回车] 说话  [a] 看中文  [r] 提示  [e] 打字  [Tab] 重听  [q] 听错了  [Esc] 结束<enter>
+[回车] 说话  [a] 中文  [r] 提示  [e] 打字  [Tab] 再听  [q] 听错了  [Esc] 结束<enter>
 你：    I work in sales.
 小精灵：Hi! How was your day? 
         你今天过得怎么样？
-[回车] 说话  [a] 看中文  [r] 提示  [e] 打字  [Tab] 重听  [q] 听错了  [Esc] 结束<enter>
+[回车] 说话  [a] 中文  [r] 提示  [e] 打字  [Tab] 再听  [q] 听错了  [Esc] 结束<enter>
 你：    I like cooking.
 小精灵：Hi! How was your day? 
         你今天过得怎么样？
-[回车] 说话  [a] 看中文  [r] 提示  [e] 打字  [Tab] 重听  [q] 听错了  [Esc] 结束<esc>
+[回车] 说话  [a] 中文  [r] 提示  [e] 打字  [Tab] 再听  [q] 听错了  [Esc] 结束<esc>
 
   我记住了：工作：sales；喜欢：cooking
 
@@ -60,15 +60,15 @@
 
 小精灵：Hi! How was your day? 
         你今天过得怎么样？
-[回车] 说话  [a] 看中文  [r] 提示  [e] 打字  [Tab] 重听  [q] 听错了  [Esc] 结束<enter>
+[回车] 说话  [a] 中文  [r] 提示  [e] 打字  [Tab] 再听  [q] 听错了  [Esc] 结束<enter>
 你：    I am a nurse now.
 小精灵：Hi! How was your day? 
         你今天过得怎么样？
-[回车] 说话  [a] 看中文  [r] 提示  [e] 打字  [Tab] 重听  [q] 听错了  [Esc] 结束<enter>
+[回车] 说话  [a] 中文  [r] 提示  [e] 打字  [Tab] 再听  [q] 听错了  [Esc] 结束<enter>
 你：    My exam is next week.
 小精灵：Hi! How was your day? 
         你今天过得怎么样？
-[回车] 说话  [a] 看中文  [r] 提示  [e] 打字  [Tab] 重听  [q] 听错了  [Esc] 结束<esc>
+[回车] 说话  [a] 中文  [r] 提示  [e] 打字  [Tab] 再听  [q] 听错了  [Esc] 结束<esc>
 
   我记住了：事件：English exam（2026-12-26）
   工作现在是「nurse」，不再是「sales」了吗？  是  不是  [Esc] 以后再说 <enter>

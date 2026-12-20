@@ -21,9 +21,9 @@
   a1word3
   /a1word3/
 
-  [回车] 看释义  太简单  [Tab] 再听  [Esc] 返回 <right>
+  [回车] 翻面  太简单  [Tab] 再听  [Esc] 返回 <right>
 
-  [回车] 看释义  太简单  [Tab] 再听  [Esc] 返回 <enter>
+  [回车] 翻面  太简单  [Tab] 再听  [Esc] 返回 <enter>
   ✓ 跳过，以后不再出现
 
   复习  ━━  1/2
@@ -31,7 +31,7 @@
   a1word4
   /a1word4/
 
-  [回车] 看释义  太简单  [Tab] 再听  [Esc] 返回 <enter>
+  [回车] 翻面  太简单  [Tab] 再听  [Esc] 返回 <enter>
 
   复习  ━━  1/2
 
@@ -50,7 +50,7 @@
 
   I agree with you.
 
-  [回车] 看释义  太简单  [Tab] 再听  [Esc] 返回 <enter>
+  [回车] 翻面  太简单  [Tab] 再听  [Esc] 返回 <enter>
 
   学习  ━━  0/2
 
@@ -65,7 +65,7 @@
 
   Could you say that again?
 
-  [回车] 看释义  太简单  [Tab] 再听  [Esc] 返回 <enter>
+  [回车] 翻面  太简单  [Tab] 再听  [Esc] 返回 <enter>
 
   学习  ━━  1/2
 

@@ -35,7 +35,7 @@
   你能再说一遍吗？
   没听到：that
 
-  [回车] 下一条  [w] 我这样说也行  [q] 听错了  [Tab] 再听  [Esc] 返回 <enter>
+  [回车] 继续  [w] 这样也对  [q] 听错了  [Tab] 再听  [Esc] 返回 <enter>
 
   说出来  ━━  1/2
 
@@ -46,7 +46,7 @@
   ✓ 也可以。参考说法：Could you say that again?
   更好：I agree with you.
 
-  [回车] 下一条  [Tab] 再听  [Esc] 返回 <enter>
+  [回车] 继续  [Tab] 再听  [Esc] 返回 <enter>
 
   巩固
 

@@ -5,7 +5,7 @@
 > go "articles"
 {"view": {"aside": "", "buttons": [], "current": null, "current_label": "当前", "facts": [], "foot": "", "groups": [{"heading": "", "options": [{"detail": "", "label": "粘贴新文章", "off": false, "text": "", "value": "paste"}]}], "kind": "pick", "note": "还没有文章。粘贴一篇中文或英文文章，会逐段翻译成另一种语言，对照着读。", "progress": null, "title": "文章"}}
 > pick "paste"
-{"view": {"buttons": [{"action": "back", "key": "esc", "label": "不粘了"}, {"action": "answer", "field": true, "label": "保存", "primary": true}], "how": "把文章粘贴到这里，中文或英文都行。", "kind": "paste", "progress": null, "title": "粘贴新文章"}}
+{"view": {"buttons": [{"action": "back", "key": "esc", "label": "取消"}, {"action": "answer", "field": true, "label": "保存", "primary": true}], "how": "把文章粘贴到这里，中文或英文都行。", "kind": "paste", "progress": null, "title": "粘贴新文章"}}
 > preview "Why"
 {"event": {"kind": "preview", "text": "《Why》 · 英文 · 1 段 · 1 词"}}
 > preview "Why We Sleep\n\nResearchers have found that people who sleep less perform worse.\n\nA storm of studies followed.\n\nThe last paragraph waits."
@@ -53,7 +53,7 @@
 {"note": {"text": "已删除。", "tone": ""}}
 {"view": {"aside": "", "buttons": [], "current": null, "current_label": "当前", "facts": [], "foot": "", "groups": [{"heading": "", "options": [{"detail": "", "label": "粘贴新文章", "off": false, "text": "", "value": "paste"}]}], "kind": "pick", "note": "还没有文章。粘贴一篇中文或英文文章，会逐段翻译成另一种语言，对照着读。", "progress": null, "title": "文章"}}
 > pick "paste"
-{"view": {"buttons": [{"action": "back", "key": "esc", "label": "不粘了"}, {"action": "answer", "field": true, "label": "保存", "primary": true}], "how": "把文章粘贴到这里，中文或英文都行。", "kind": "paste", "progress": null, "title": "粘贴新文章"}}
+{"view": {"buttons": [{"action": "back", "key": "esc", "label": "取消"}, {"action": "answer", "field": true, "label": "保存", "primary": true}], "how": "把文章粘贴到这里，中文或英文都行。", "kind": "paste", "progress": null, "title": "粘贴新文章"}}
 > answer "  "
 {"note": {"text": "没有读到文字。", "tone": "bad"}}
 {"view": {"aside": "", "buttons": [], "current": null, "current_label": "当前", "facts": [], "foot": "", "groups": [{"heading": "", "options": [{"detail": "", "label": "粘贴新文章", "off": false, "text": "", "value": "paste"}]}], "kind": "pick", "note": "还没有文章。粘贴一篇中文或英文文章，会逐段翻译成另一种语言，对照着读。", "progress": null, "title": "文章"}}

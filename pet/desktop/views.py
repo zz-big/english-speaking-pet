@@ -137,7 +137,7 @@ def onward(title, lines, ahead: Ahead, more, seconds):
     """The end of a step of the day: the next step starts by itself after `seconds`, unless the learner goes home or
     asks for `more`; with no next step, the page waits."""
     lines = [*lines, *([Menu.day_done] if ahead.day_done else [])]
-    home = button("back", Common.to_menu, "esc", minor=True)
+    home = button("back", App.to_today, "esc", minor=True)
     if not ahead.step:
         return message(title, lines, [button("more", more, "enter", primary=True), home])
     more = [button("more", more, minor=True)] if more else []
@@ -281,7 +281,7 @@ def exercise(title, progress, buttons=(), *, prompt, sub="", play=False, **parts
 
 def mic(label):
     """The microphone button: Enter or a press starts listening; it shows `on` while it listens."""
-    return {"label": label, "on": App.listening}
+    return {"label": label, "on": App.listening, "hint": App.hold, "typing": App.to_typing, "voice": App.to_voice}
 
 
 def said(text, tone=""):
@@ -380,7 +380,7 @@ def translate_prompt(source, progress, to_english, silent):
     return exercise(Translate.title, progress, [button("show", Exercises.show_answer, "a"),
                                                 button("switch", switch, minor=True)],
                     prompt=source, play=not to_english,
-                    field=Translate.typing if silent else Translate.typing_or_talk,
+                    field=Translate.typing if silent else App.type_here,
                     mic=None if silent else mic(Translate.speak_en if to_english else Translate.speak_zh))
 
 
@@ -425,7 +425,7 @@ def chat(v: ChatView, lines, used, silent):
     return view("chat", Chat.title, None, buttons, about=chat_about(v), lines=list(lines),
                 targets={"heading": Chat.targets, "words": [{"text": en, "used": en in used} for en in v.targets]}
                 if v.targets else None, mic=None if silent else mic(Chat.talk),
-                field=Chat.typing_or_talk if not silent else Chat.typing.strip())
+                field=App.type_here)
 
 
 def hint(zh, en):

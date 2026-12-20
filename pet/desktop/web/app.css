@@ -444,8 +444,6 @@ button.chip:hover { border-color: var(--accent); }
 .aside-line.bad { color: var(--bad); }
 .chat .talk { flex: none; flex-direction: row; gap: 6px; }
 .chat .talk input { flex: 1; padding: 5px 8px; font-size: 12px; border-radius: 8px; }
-.chat .mic { flex: none; width: 28px; height: 28px; padding: 0; border-radius: 50%; font-size: 0; justify-content: center; }
-.chat .mic::before { width: 8px; height: 8px; }
 #view:has(.chat) .buttons { padding-top: 4px; }
 #view:has(.talk input) .buttons kbd { display: none; } /* the field holds the letter keys; Down reaches these */
 
@@ -612,3 +610,42 @@ body.strip #notes .note { padding: 4px 9px; font-size: 12px; }
 /* The button the arrow keys have reached */
 
 button.ring { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Icons, and key hints only for a learner using the keyboard */
+
+svg.glyph { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round;
+  stroke-linejoin: round; vertical-align: middle; }
+button.play svg.glyph { width: 16px; height: 16px; }
+body:not(.keys) kbd { display: none; }
+
+/* Answering by voice or by typing: a switch, then a wide bar to hold or a field */
+
+.talk:has(.switch) { flex-direction: row; gap: 6px; align-items: stretch; }
+button.switch {
+  flex: none; width: 30px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel);
+  color: var(--soft); cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0;
+}
+button.switch:hover { color: var(--ink); }
+.talk:has(.switch) .mic { flex: 1; justify-content: center; padding: 6px 10px; border-radius: 8px; gap: 6px; font-size: 13px; }
+.talk:has(.switch) input { flex: 1; }
+.mic .hint { font-weight: 400; font-size: 11px; opacity: .7; }
+.mic.on .hint { display: none; }
+
+/* Lists in the panel: one box, a row an item, so a page fits without scrolling */
+
+.group h3 { margin: 8px 0 4px; font-size: 11px; }
+.group .options { gap: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); overflow: hidden; }
+.group .option {
+  border: 0; border-bottom: 1px solid var(--line); border-radius: 0; box-shadow: none;
+  padding: 6px 10px; gap: 8px; font-size: 13px; background: none;
+}
+.group .option:last-child { border-bottom: 0; }
+.group .option:hover, .group .option.lit { background: var(--accent-soft); }
+.group .option .detail { font-size: 11px; }
+.group .option .text { font-size: 12px; }
+
+/* The summary at the top of the statistics */
+
+.facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 10px; padding: 8px 10px; font-size: 12px; }
+.facts .label { color: var(--soft); }
+.facts span:not(.label) { white-space: pre-wrap; }

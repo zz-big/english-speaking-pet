@@ -33,7 +33,7 @@
   ✓ 意思对
   更好：We go there today.
 
-  [回车] 下一条  [Tab] 再听  [Esc] 返回 <enter>
+  [回车] 继续  [Tab] 再听  [Esc] 返回 <enter>
 
   翻译  ━━━  1/3
 
@@ -44,7 +44,7 @@
   ✗ 意思不对
   参考：I agree with you.
 
-  [回车] 下一条  [w] 我这样说也行  [q] 听错了  [Tab] 再听  [Esc] 返回 <w>
+  [回车] 继续  [w] 这样也对  [q] 听错了  [Tab] 再听  [Esc] 返回 <w>
 
   翻译  ━━━  2/3
 
@@ -55,7 +55,7 @@
 <We need it today.>
   ✓ 对了
 
-  [回车] 下一条  [Tab] 再听  [Esc] 返回 <enter>
+  [回车] 继续  [Tab] 再听  [Esc] 返回 <enter>
 
   翻译
 
@@ -67,7 +67,7 @@
 
   I agree with you.
 
-  [回车] 看释义  太简单  [Tab] 再听  [Esc] 返回 <esc>
+  [回车] 翻面  太简单  [Tab] 再听  [Esc] 返回 <esc>
 
   小精灵
 
@@ -102,7 +102,7 @@
   你说：我们今天需要它。
   ✓ 对了
 
-  [回车] 下一条  [Tab] 再听  [Esc] 返回 <enter>
+  [回车] 继续  [Tab] 再听  [Esc] 返回 <enter>
 
   翻译  ━━━  1/3
 

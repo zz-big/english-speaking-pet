@@ -18,6 +18,30 @@ const app = (() => {
     ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right",
   };
 
+  // Line icons, drawn in the text's colour.
+  const ICONS = {
+    back: ["M19 12H5", "M11 6l-6 6 6 6"],
+    home: ["M4 11l8-7 8 7", "M6 9.5V20h12V9.5"],
+    fold: ["M6 9l6 6 6-6"],
+    speaker: ["M4 9h4l5-4v14l-5-4H4z", "M16.5 9a4 4 0 0 1 0 6", "M19 6.5a8 8 0 0 1 0 11"],
+    mic: ["M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z", "M5 11a7 7 0 0 0 14 0", "M12 18v3"],
+    keyboard: ["M3 6.5h18v11H3z", "M7 10.5h.01", "M11 10.5h.01", "M15 10.5h.01", "M8 14h8"],
+  };
+
+  function icon(name) {
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("class", "glyph");
+    svg.setAttribute("aria-hidden", "true");
+    for (const d of ICONS[name]) {
+      const path = document.createElementNS(ns, "path");
+      path.setAttribute("d", d);
+      svg.append(path);
+    }
+    return svg;
+  }
+
   function el(tag, props = {}, ...children) {
     const node = document.createElement(tag);
     for (const [name, value] of Object.entries(props)) {
@@ -52,15 +76,15 @@ const app = (() => {
     framed = frame;
     document.title = frame.title;
     const back = document.getElementById("back");
-    back.textContent = "\u2190";
+    back.replaceChildren(icon("back"));
     back.title = frame.back || "";
     back.onclick = () => send("back");
     const home = document.getElementById("home");
-    home.textContent = "\u2302";
+    home.replaceChildren(icon("home"));
     home.title = frame.home ? frame.home.label : "";
     home.onclick = () => press(frame.home);
     const fold = document.getElementById("fold");
-    fold.textContent = "\u25BE";
+    fold.replaceChildren(icon("fold"));
     fold.title = frame.fold;
     fold.onclick = foldUp;
     document.getElementById("menu").replaceChildren(...frame.menu.map((b) => el("button", { text: b.label,
@@ -102,7 +126,7 @@ const app = (() => {
       mood();
       for (const mic of document.querySelectorAll(".mic")) {
         mic.classList.toggle("on", listening);
-        mic.textContent = listening ? mic.dataset.on : mic.dataset.label;
+        mic.querySelector(".say").textContent = listening ? mic.dataset.on : mic.dataset.label;
       }
       return;
     }
@@ -209,10 +233,11 @@ const app = (() => {
   }
 
   // The microphone: hold it to talk, or press it once to start and again to stop.
-  function mic({ label, on }) {
+  function mic({ label, on, hint }) {
     let pressedAt = 0;
     let stopOnRelease = false;
-    const button = el("button", { class: `mic${listening ? " on" : ""}`, text: listening ? on : label });
+    const button = el("button", { class: `mic${listening ? " on" : ""}` },
+      el("span", { class: "say", text: listening ? on : label }), hint ? el("span", { class: "hint", text: hint }) : null);
     button.dataset.label = label;
     button.dataset.on = on;
     button.addEventListener("pointerdown", () => {
@@ -232,15 +257,35 @@ const app = (() => {
     return button;
   }
 
-  // A field that keeps the keys, beside the microphone when there is one: Enter sends what was typed or, empty, starts
-  // and stops talking; Tab hears it again; Down goes to the buttons, Up comes back.
+  // Where the learner answers in their own words: by voice first, the way a messaging app does it, with a switch to a
+  // field. Talking, Enter starts and stops and T switches; typing, the field keeps the keys: Enter sends, Up on an
+  // empty field switches back. Tab hears it again; Down goes to the buttons. The choice is kept for next time.
   function talkRow(v) {
-    const field = el("input", { type: "text", placeholder: v.field, spellcheck: "false", autofocus: true });
+    const field = el("input", { type: "text", placeholder: v.field, spellcheck: "false", autofocus: !v.mic });
+    const row = el("div", { class: "talk" });
+    let typing = !v.mic || localStorage.getItem("typing") === "1";
+    const toggle = v.mic ? el("button", { class: "switch" }) : null;
+    const mode = (toTyping) => {
+      typing = toTyping;
+      localStorage.setItem("typing", typing ? "1" : "0");
+      toggle.replaceChildren(icon(typing ? "mic" : "keyboard"));
+      toggle.title = typing ? v.mic.voice : v.mic.typing;
+      row.replaceChildren(toggle, typing ? field : mic(v.mic));
+      ringAt = -1;
+      ringMoved = false;
+      if (typing) field.focus();
+      else if (document.activeElement) document.activeElement.blur();
+    };
+    if (v.mic) {
+      toggle.onclick = () => mode(!typing);
+      mode(typing);
+    } else {
+      row.append(field);
+    }
     field.addEventListener("keydown", (e) => {
       if (e.isComposing) return;
       if (e.key === "Enter") {
         if (field.value.trim()) send("answer", field.value);
-        else if (v.mic) send(listening ? "stop" : "talk");
         e.preventDefault();
       } else if (e.key === "Tab") {
         const again = v.buttons.find((b) => b.key === "tab");
@@ -248,19 +293,32 @@ const app = (() => {
         e.preventDefault();
       } else if (e.key === "ArrowDown") {
         field.blur();
-        moveRing(0, (b) => !b.classList.contains("mic"));
+        moveRing(0, (b) => !b.matches(".mic, .switch"));
+        e.preventDefault();
+      } else if (e.key === "ArrowUp" && v.mic && !field.value) {
+        mode(false);
         e.preventDefault();
       }
     });
-    const before = keyHandler;
     keyHandler = (key) => {
-      if (key !== "up") return before ? before(key) : false;
-      ringMoved = false;
-      lightRing();
-      field.focus();
-      return true;
+      if (typing) {
+        if (key !== "up") return false;
+        ringMoved = false;
+        lightRing();
+        field.focus();
+        return true;
+      }
+      if (key === "enter" && !ringMoved) {
+        send(listening ? "stop" : "talk");
+        return true;
+      }
+      if (key === "t") {
+        mode(true);
+        return true;
+      }
+      return false;
     };
-    return el("div", { class: "talk" }, v.mic ? mic(v.mic) : null, field);
+    return row;
   }
 
   // The cat: click it to go straight on with the day, click again to fold it away; drag it anywhere. What it opens
@@ -446,6 +504,12 @@ const app = (() => {
 
   // Keys: a view's own first, then its buttons; Esc goes up a level, the strip's to the home page, and from there folds.
 
+  // Key hints show once the learner uses the keyboard, and hide again at a click.
+  document.addEventListener("keydown", (e) => {
+    if (!["Shift", "Meta", "Control", "Alt"].includes(e.key)) document.body.classList.add("keys");
+  }, true);
+  document.addEventListener("mousedown", () => document.body.classList.remove("keys"), true);
+
   document.addEventListener("keydown", (e) => {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "q") {
       const quit = framed && framed.menu.find((b) => b.action === "quit");
@@ -580,7 +644,7 @@ const app = (() => {
 
     card(v) {
       const front = [el("div", { class: "en" }, v.front.en, " ",
-        el("button", { class: "play", text: "\u{1F50A}", onclick: () => send("again") })),
+        el("button", { class: "play", onclick: () => send("again") }, icon("speaker"))),
       v.front.ipa ? el("div", { class: "ipa", text: v.front.ipa }) : null];
       let back = [];
       if (v.back) {
@@ -619,7 +683,7 @@ const app = (() => {
 
     exercise(v) {
       const parts = [el("div", { class: "prompt" }, v.prompt,
-        v.play ? el("button", { class: "play", text: "\u{1F50A}", onclick: () => send("again") }) : null)];
+        v.play ? el("button", { class: "play", onclick: () => send("again") }, icon("speaker")) : null)];
       if (v.sub) parts.push(el("div", { class: "ipa", text: v.sub }));
       if (v.choices) {
         const open = v.choices.every((c) => !c.mark);
@@ -732,7 +796,7 @@ const app = (() => {
 
     article(v) {
       const paragraphs = v.paragraphs.map((p) => el("div", { class: "paragraph" },
-        p.english ? el("button", { class: "play", text: "\u{1F50A}", onclick: () => send("read", p.n) }) : null,
+        p.english ? el("button", { class: "play", onclick: () => send("read", p.n) }, icon("speaker")) : null,
         el("div", {}, p.parts.map((part, n) => el("p", {
           class: `${part.missing ? "faint" : ""}${n ? " second" : ""}`, text: part.text })))));
       return el("div", { class: "body reading" }, el("p", { class: "faint", text: v.under }), paragraphs);

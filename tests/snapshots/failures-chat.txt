@@ -3,12 +3,12 @@
 
 
 小精灵：Hi! How was your day? 
-[回车] 说话  [a] 看中文  [r] 提示  [e] 打字  [Tab] 重听  [q] 听错了  [Esc] 结束<enter>
+[回车] 说话  [a] 中文  [r] 提示  [e] 打字  [Tab] 再听  [q] 听错了  [Esc] 结束<enter>
 你：    I goes home.
 小精灵：Hi! How was your day? 
-[回车] 说话  [a] 看中文  [r] 提示  [e] 打字  [Tab] 重听  [q] 听错了  [Esc] 结束<a>
+[回车] 说话  [a] 中文  [r] 提示  [e] 打字  [Tab] 再听  [q] 听错了  [Esc] 结束<a>
   ✗ 模型没有响应，再试一次。
-[回车] 说话  [a] 看中文  [r] 提示  [e] 打字  [Tab] 重听  [q] 听错了  [Esc] 结束<esc>
+[回车] 说话  [a] 中文  [r] 提示  [e] 打字  [Tab] 再听  [q] 听错了  [Esc] 结束<esc>
 
 总结  你说了 1 次。
 
