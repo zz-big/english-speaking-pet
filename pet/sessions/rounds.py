@@ -5,7 +5,7 @@ from ..core.memory import due_today
 from ..core.model import Item
 from ..core.rules import KNOWN, STUDY, Grade, Objection, Result, Skill, next_step
 from .desk import Desk
-from .exercises import EXERCISES, Graded, Known, Reported, Unjudged
+from .exercises import EXERCISES, Score, Known, Reported, Unjudged
 
 
 class RoundKind(StrEnum):
@@ -36,7 +36,7 @@ class Round:
         if isinstance(outcome, Unjudged):  # nothing is known about memory, and asking again would fail again
             progress.log(item.id, exercise.name, seconds=seconds, outcome=Result.UNJUDGED)
             return
-        assert isinstance(outcome, Graded), outcome
+        assert isinstance(outcome, Score), outcome
         moves_on = self.kind == RoundKind.LEARN and outcome.grade != Grade.AGAIN
         grade = progress.log(item.id, exercise.name, outcome.mistakes, outcome.hints, seconds, exercise.skill,
                              slips=outcome.slips, step=self.step_after(item) if moves_on else None)

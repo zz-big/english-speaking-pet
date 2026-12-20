@@ -15,7 +15,7 @@ def unheard(reference, heard):
 
 
 @dataclass(frozen=True)
-class Said:
+class Spoken:
     verdict: Judged
     better: str | None = None
     changed: frozenset = frozenset()
@@ -30,21 +30,21 @@ class Say(Exercise):
     skill = Skill.SAY
     needs_voice = True
 
-    def judge(self, item, answer) -> Said:
+    def judge(self, item, answer) -> Spoken:
         if not answer:
-            return Said(Judged.NONE)
+            return Spoken(Judged.NONE)
         try:
             verdict, better = judge(self.models, True, item.use_zh, item.use_en, answer)
         except ModelError:
-            return Said(Judged.UNJUDGED, unheard=tuple(unheard(item.use_en, answer)))
+            return Spoken(Judged.UNJUDGED, unheard=tuple(unheard(item.use_en, answer)))
         if verdict == Judged.RIGHT and same(item.use_en, answer):
-            return Said(Judged.RIGHT)
+            return Spoken(Judged.RIGHT)
         if verdict == Judged.RIGHT:
-            return Said(Judged.ALSO_RIGHT, better, frozenset(changed_words(answer, better)) if better else frozenset())
-        return Said(Judged.WRONG, unheard=tuple(unheard(item.use_en, answer)))
+            return Spoken(Judged.ALSO_RIGHT, better, frozenset(changed_words(answer, better) if better else ()))
+        return Spoken(Judged.WRONG, unheard=tuple(unheard(item.use_en, answer)))
 
     @staticmethod
-    def outcome(said: Said, objection=None):
+    def outcome(said: Spoken, objection=None):
         """A model that did not answer must not move a review."""
         if said.verdict in (Judged.RIGHT, Judged.ALSO_RIGHT) or objection and said.verdict != Judged.NONE:
             return RIGHT

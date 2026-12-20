@@ -66,8 +66,8 @@ class ModelChoice:
 
 
 class Setting:
-    def __init__(self, settings: SettingsStore, library: Library, log: Profile, chosen=None):
-        self.settings, self.library, self.log, self.chosen = settings, library, log, chosen
+    def __init__(self, settings: SettingsStore, library: Library, learner: Profile, chosen=None):
+        self.settings, self.library, self.learner, self.chosen = settings, library, learner, chosen
 
     def load(self):
         return self.settings.load()
@@ -79,7 +79,7 @@ class Setting:
         s = self.load()
         deck = self.deck(s.deck)
         models = (self.chosen.label("llm"), self.chosen.label("asr")) if self.chosen else None
-        remembered = len(profile.merge(self.log.observations(), self.log.decisions())[0])
+        remembered = len(profile.merge(self.learner.observations(), self.learner.decisions())[0])
         return SettingsView(deck.title, deck.note, s.new_per_day, s.chat_level, s.speed, s.correct, s.silent,
                             remembered, models)
 

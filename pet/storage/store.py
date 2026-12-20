@@ -9,7 +9,7 @@ from pathlib import Path
 
 from ..core import memory as rules_of_memory
 from ..core.model import (Article, CallStat, CardState, Confusion, Deck, DeckProgress, Example, ExerciseStat, Forgotten,
-                          Graded, Item, Memory, Outcome, Paragraph, Phrase, Sense, Sentence, Settings, Tech, Term)
+                          Graded, Item, Memory, CallOutcome, Paragraph, Phrase, Sense, Sentence, Settings, Tech, Term)
 from ..core.ports import Records
 from ..core.profile import Decision, Observation
 from ..core.clock import Clock
@@ -143,9 +143,6 @@ class SqlLibrary:
                                                                                     json.dumps(entry_ids)))}
         return [found[i] for i in entry_ids if i in found]
 
-    def add_item(self, en, zh, origin, gap="", note=""):
-        return self.db.run(sql.ADD_ITEM, en, zh, gap, note, origin, self.db.now()).rowcount == 1
-
 
 class SqlProgress:
     def __init__(self, db: Database, scheduler):
@@ -259,11 +256,14 @@ class SqlTalkLog:
     def done_since(self, since):
         return {r["kind"]: r["n"] for r in self.db.all(sql.DONE_SINCE, since=stamp(since))}
 
-    def log_correction(self, heard, corrected, vote, kind=""):
+    def log_correction(self, heard, corrected, vote, kind="", keep=None):
         with self.db.transaction():
-            correction_id = self.db.run(sql.ADD_CORRECTION, self.db.now(), heard, corrected, vote).lastrowid
+            at = self.db.now()
+            correction_id = self.db.run(sql.ADD_CORRECTION, at, heard, corrected, vote).lastrowid
             if kind:
                 self.db.run(sql.ADD_CORRECTION_TAG, correction_id, kind)
+            return bool(keep) and self.db.run(sql.ADD_ITEM, keep.en, keep.zh, keep.gap, keep.note, keep.origin,
+                                              at).rowcount == 1
 
 
 class SqlStatistics:
@@ -301,7 +301,7 @@ class SqlStatistics:
         by_task = {}
         for r in self.db.all(sql.MODEL_CALLS):
             by_task.setdefault(r["task"], []).append(r)
-        return tuple(CallStat(task, len(rows), sum(r["outcome"] != Outcome.OK for r in rows),
+        return tuple(CallStat(task, len(rows), sum(r["outcome"] != CallOutcome.OK for r in rows),
                               statistics.median_low([r["ms"] for r in rows])) for task, rows in by_task.items())
 
 

@@ -1,7 +1,7 @@
 import random
 
 from ...core.rules import DONE, Grade, Skill, Step
-from .base import EXERCISES, Exercise, Graded, Typing, gap_of, register
+from .base import EXERCISES, Exercise, Score, Typing, gap_of, register
 
 
 def first_letters(gap):
@@ -36,7 +36,7 @@ class Fill(Exercise):
         return None
 
     @staticmethod
-    def goes_on(rebuilt: Graded) -> bool:
+    def goes_on(rebuilt: Score) -> bool:
         """Not put back together: filling in is skipped and the rebuilding is the grade."""
         return rebuilt.grade != Grade.AGAIN
 

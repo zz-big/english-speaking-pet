@@ -11,7 +11,7 @@ LETTERS_PER_SLIP = 5
 
 
 @dataclass(frozen=True)
-class Graded:
+class Score:
     mistakes: int
     hints: int = 0
     slips: int = SLIPS
@@ -25,8 +25,8 @@ class Graded:
         return self.mistakes + self.hints <= self.slips
 
 
-RIGHT = Graded(0)
-MISSED = Graded(SLIPS + 1)
+RIGHT = Score(0)
+MISSED = Score(SLIPS + 1)
 
 
 class Unjudged:
@@ -42,7 +42,7 @@ class Known:
 
 
 UNJUDGED, REPORTED, KNOWN = Unjudged(), Reported(), Known()
-Outcome = Graded | Unjudged | Reported | Known
+Settled = Score | Unjudged | Reported | Known
 
 
 class Exercise:
@@ -99,5 +99,5 @@ class Typing:
             if self.misses == 2:
                 self.done, self.misses = self.done + 1, 0
 
-    def result(self) -> Graded:
-        return Graded(self.mistakes, self.hints, slips_for(len(self.units)))
+    def result(self) -> Score:
+        return Score(self.mistakes, self.hints, slips_for(len(self.units)))

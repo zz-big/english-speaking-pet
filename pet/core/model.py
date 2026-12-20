@@ -79,6 +79,16 @@ class Phrase:
 
 
 @dataclass(frozen=True)
+class OwnEntry:
+    """A sentence of the learner's own, kept for learning."""
+    en: str
+    zh: str
+    origin: str
+    gap: str = ""
+    note: str = ""
+
+
+@dataclass(frozen=True)
 class Sentence:
     entry_id: str
     en: str
@@ -186,7 +196,7 @@ class Term:
     target: str
 
 
-class Outcome(StrEnum):
+class CallOutcome(StrEnum):
     OK = "ok"
     MALFORMED = "malformed"  # asked twice, never in the shape asked for
     INVALID = "invalid"  # in shape, but failed the task's own check twice
@@ -199,7 +209,7 @@ class Outcome(StrEnum):
 class ModelCall:
     task: str
     model: str
-    outcome: Outcome
+    outcome: CallOutcome
     ms: int
     attempts: int = 1
     first_ms: int | None = None

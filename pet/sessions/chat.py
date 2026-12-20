@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from ..core import coach, context, profile
+from ..core.model import OwnEntry
 from ..core.agenda import Agenda
 from ..core.ports import ModelError, Profile, SettingsStore
 from ..core.rules import Skill, Vote
@@ -77,7 +78,7 @@ class ChatView:
 
 
 @dataclass
-class Said:
+class LearnerLine:
     turn_id: int
     text: str
     check: Future | None = None
@@ -87,24 +88,24 @@ class Said:
 
 
 class Chatting:
-    def __init__(self, models, desk: Desk, agenda: Agenda, settings: SettingsStore, log: Profile,
+    def __init__(self, models, desk: Desk, agenda: Agenda, settings: SettingsStore, learner: Profile,
                  background: Background):
-        self.models, self.desk, self.profile = models, desk, log
+        self.models, self.desk, self.learner = models, desk, learner
         chosen = settings.load()
         self.timing, self.level = chosen.correct, chosen.chat_level
         self.targets = agenda.chat_targets()
         self.practise = agenda.chat_focus()
-        facts, _ = profile.merge(log.observations(), log.decisions())
+        facts, _ = profile.merge(learner.observations(), learner.decisions())
         in_use = profile.current(facts, desk.clock)
         known = context.card(in_use)
-        self.topic = coach.topic(in_use, log.topics(coach.TOPIC_GAP))
+        self.topic = coach.topic(in_use, learner.topics(coach.TOPIC_GAP))
         self.system = talk.persona(self.level, [t.en for t in self.targets], known, self.practise)
         self.remembering = None
         self.talk = Conversation()
         self.before: list[Conversation] = []  # the talk before each of the learner's turns, for taking one back
         self.folding = None  # notes being written in the background
-        self.said: list[Said] = []
-        self.pool = background
+        self.said: list[LearnerLine] = []
+        self.background = background
         # The Chinese of the friend's last line. From intermediate level on, it is made while the learner thinks and
         # shown once they have answered: first try to understand, then see whether you did.
         self.pending = None
@@ -126,7 +127,7 @@ class Chatting:
             failed = failed or e.kind == EventKind.FAILED
             yield e
         if not failed:  # a topic is used up only by an opening that was heard
-            self.profile.opened_with(self.topic)
+            self.learner.opened_with(self.topic)
 
     def turn(self, text, voice, asr_ms=None, started=None):
         started = time.perf_counter() if started is None else started
@@ -178,7 +179,7 @@ class Chatting:
         self.shown = False
         at_once = translate or self.level == "beginner"
         if not at_once:
-            self.pending = self.pool.submit(self.chinese, self.last)
+            self.pending = self.background.submit(self.chinese, self.last)
         return fallback, at_once
 
     def chinese(self, text):
@@ -244,11 +245,11 @@ class Chatting:
         if self.folding is None and (oldest := self.talk.to_fold()):
             lines, end = oldest
             notes, basis = self.talk.notes, self.talk.lines[:end]
-            self.folding = self.pool.submit(lambda: (talk.notes(self.models, notes, list(lines)), end, basis))
+            self.folding = self.background.submit(lambda: (talk.notes(self.models, notes, list(lines)), end, basis))
 
     def log(self, text, voice, asr_ms, first_ms, used=()):
         turn_id = self.desk.talk.log_turn("chat", text, voice, asr_ms, self.last, first_ms)
-        self.said.append(Said(turn_id, text, used=used, voice=voice))
+        self.said.append(LearnerLine(turn_id, text, used=used, voice=voice))
         if self.timing == "now":
             self.start_check()
             return self.better(self.said[-1])
@@ -276,7 +277,7 @@ class Chatting:
     def start_check(self):
         """In the background: the model is idle while the learner talks."""
         if self.timing != "off" and self.said and self.said[-1].check is None:
-            self.said[-1].check = self.pool.submit(check, self.models, self.said[-1].text)
+            self.said[-1].check = self.background.submit(check, self.models, self.said[-1].text)
 
     def end(self):
         if self.pending:
@@ -284,20 +285,20 @@ class Chatting:
         self.start_check()
         self.settle()
         if self.said and self.remembering is None:
-            self.remembering = self.pool.submit(self.remember, [(t.text, t.turn_id) for t in self.said])
+            self.remembering = self.background.submit(self.remember, [(t.text, t.turn_id) for t in self.said])
 
     def remember(self, said):
         """What the learner said about themselves goes into the log; what it changes waits for their answer."""
-        log = self.profile
-        before = log.observations()
-        facts, _ = profile.merge(before, log.decisions())
+        learner = self.learner
+        before = learner.observations()
+        facts, _ = profile.merge(before, learner.decisions())
         found = memory.extract(self.models, self.desk.clock.day().isoformat(), [(f.slot, f.value) for f in facts],
                                [text for text, _ in said])
         at = self.desk.clock.now()
-        log.observe([profile.Observation(0, at, slot, value, status, date, said[line][0], said[line][1])
-                     for slot, value, status, date, line in found])
+        learner.observe([profile.Observation(0, at, slot, value, status, date, said[line][0], said[line][1])
+                         for slot, value, status, date, line in found])
         seen = max((o.id for o in before), default=0)
-        facts, waiting = profile.merge(log.observations(), log.decisions())
+        facts, waiting = profile.merge(learner.observations(), learner.decisions())
         return Remembered([f for f in facts if f.observation_id > seen], waiting)
 
     def remembered(self) -> "Remembered | None":
@@ -308,7 +309,7 @@ class Chatting:
             return None
 
     def confirm(self, proposal: profile.Proposal, yes):
-        self.profile.decide(profile.Decision("yes" if yes else "no", proposal.observation.id))
+        self.learner.decide(profile.Decision("yes" if yes else "no", proposal.observation.id))
 
     def corrections(self):
         if self.timing == "off":
@@ -333,13 +334,12 @@ class Chatting:
             yield Correction(heard, better, reason, zh, kind)
 
     def vote(self, c: Correction, vote):
-        self.desk.talk.log_correction(c.heard, c.better, vote, c.kind)
-        if vote == Vote.USEFUL:
-            return self.desk.library.add_item(c.better, c.zh, "chat", changed(c.heard, c.better), c.reason or "")
-        return None
+        keep = OwnEntry(c.better, c.zh, "chat", changed(c.heard, c.better), c.reason or "") \
+            if vote == Vote.USEFUL else None
+        return self.desk.talk.log_correction(c.heard, c.better, vote, c.kind, keep)
 
     def close(self):
-        self.pool.close()
+        self.background.close()
 
 
 def changed(before, after):

@@ -34,7 +34,8 @@ def chinese(article: Article, p: Paragraph):
 class Reading:
     def __init__(self, articles: Articles, models=None, translator="", background: Background | None = None):
         self.articles, self.models, self.translator = articles, models, translator
-        self.pool = background or Background()  # terms are found on the other model slot while the next one renders
+        # Terms are found on the other model slot while the next paragraph renders.
+        self.background = background or Background()
         self.finding = []
 
     def all(self) -> list[Article]:
@@ -79,7 +80,7 @@ class Reading:
                 return
             self.articles.translated(article_id, p.n, target, self.translator)
             paragraphs[i] = Paragraph(p.n, p.source, target, self.translator)
-            finding.append(self.pool.submit(self.find_terms, article_id, article.lang, p.n, p.source, target))
+            finding.append(self.background.submit(self.find_terms, article_id, article.lang, p.n, p.source, target))
             yield Rendered(RenderKind.DONE, p.n, target)
         for f in finding:
             f.result()
@@ -114,4 +115,4 @@ class Reading:
         self.articles.delete(article_id)
 
     def close(self):
-        self.pool.close(wait=False)
+        self.background.close(wait=False)

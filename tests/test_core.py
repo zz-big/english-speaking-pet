@@ -37,13 +37,13 @@ from pet.config import Config, ConfigError, Model
 from pet.storage.store import Database, stamp
 from pet.cli.chat import Chat
 from pet.agent.chat import sentences
-from pet.sessions.chat import Said, changed
+from pet.sessions.chat import LearnerLine, changed
 from pet.storage.sql import CONTENT_SCHEMA
 from pet.core.ports import MicrophoneError, ModelError, Truncated
 from pet.core import rules
 from pet.core.agenda import Agenda
 from pet.core import memory as core_memory
-from pet.core.model import Item, Memory, Settings
+from pet.core.model import Item, Memory, OwnEntry, Settings
 from pet.core.clock import FixedClock
 from pet.core.rules import DONE
 from pet.core.text import contains, printable, same
@@ -751,8 +751,10 @@ class StoreCase(unittest.TestCase):
         self.assertEqual(rules.next_step("sentence", "choose"), "order")
 
     def test_own_sentences_come_first(self):
-        self.assertTrue(self.records.library.add_item("Mine", "我的", "chat"))
-        self.assertFalse(self.records.library.add_item("Mine", "我自己的", "mine"))  # there already: said so
+        keep = self.records.talk.log_correction
+        self.assertTrue(keep("Mine.", "Mine", "useful", keep=OwnEntry("Mine", "我的", "chat")))
+        self.assertFalse(keep("Mine.", "Mine", "useful", keep=OwnEntry("Mine", "我自己的", "chat")))  # there already
+        self.assertFalse(keep("Mine.", "Mine", "unneeded"))
         self.assertEqual(Agenda.of(self.records).today().new[0].en, "Mine")
 
     def test_memory_and_log_are_written_together(self):
@@ -776,7 +778,7 @@ class StoreCase(unittest.TestCase):
 
     def test_failed_check_finds_nothing(self):
         c = Chat(Sessions(self.records, self.failing_models()), None, SayVoice(mute=True))
-        c.session.said = [Said(1, "I goes home")]
+        c.session.said = [LearnerLine(1, "I goes home")]
         c.session.start_check()
         self.assertIsNone(c.session.better(c.session.said[0]))
         c.session.close()
@@ -883,6 +885,22 @@ class StoreCase(unittest.TestCase):
         self.assertFalse(real.in_transaction)
         self.records.progress.log("w:aterm0", "translate")  # the next write goes through
         self.assertEqual(self.q("SELECT mistakes FROM review"), [(0,)])
+
+    def test_a_useful_correction_and_the_entry_it_keeps_are_one_write(self):
+        real = self.db.conn
+
+        class Busy:
+            def execute(self, query, *args):
+                if query == "COMMIT":
+                    raise sqlite3.OperationalError("database is locked")
+                return real.execute(query, *args)
+        self.db.conn = Busy()
+        with self.assertRaises(sqlite3.OperationalError):
+            self.records.talk.log_correction("I goes.", "I go.", "useful", "agreement",
+                                             OwnEntry("I go.", "我走。", "chat"))
+        self.db.conn = real
+        self.assertEqual([self.q(f"SELECT COUNT(*) FROM {t}") for t in ("correction", "correction_tag", "my_entry")],
+                         [[(0,)]] * 3)
 
     def test_an_answer_and_the_step_it_takes_are_one_write(self):
         real = self.db.conn

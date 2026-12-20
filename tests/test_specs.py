@@ -13,7 +13,7 @@ from pet.cli import screens
 from pet.texts import Articles, Chat, Exercises, Summary, Translate
 from pet.core import coach, context, profile, rules
 from pet.core.clock import FixedClock
-from pet.core.model import Outcome
+from pet.core.model import CallOutcome
 from pet.core.ports import Problem
 from pet.core.rules import Grade, Judged, Objection, Result, Skill, Step, Vote
 from pet.core.model import ARTICLE_VIEWS, Article, Sentence, Settings, Term, Today
@@ -25,7 +25,7 @@ from pet.sessions.conversation import Conversation
 from pet.sessions.exercises import EXERCISES, MISSED, RIGHT, UNJUDGED
 from pet.sessions.exercises.base import slips_for
 from pet.sessions.exercises.flash import Flash
-from pet.sessions.exercises.say import Said, Say
+from pet.sessions.exercises.say import Spoken, Say
 from pet.sessions.rounds import RoundKind
 from pet.sessions.translate import Translating, Verdict
 
@@ -148,7 +148,7 @@ class Judging(unittest.TestCase):
         }
         self.assertEqual(set(Judged), {v for v, _ in table})
         for (verdict, objection), outcome in table.items():
-            self.assertIs(Say.outcome(Said(Judged(verdict)), objection), outcome, (verdict, objection))
+            self.assertIs(Say.outcome(Spoken(Judged(verdict)), objection), outcome, (verdict, objection))
 
     def test_translation_counts_right(self):
         table = {  # (verdict, something said, objection): counts as right
@@ -503,11 +503,11 @@ class Stored(unittest.TestCase):
 
     def test_model_call_outcome(self):
         table = {"ok", "malformed", "invalid", "failed", "stopped", "truncated"}
-        self.assertEqual(set(Outcome), table)
-        self.assertEqual(members("agent/runtime.py", Outcome), table)
+        self.assertEqual(set(CallOutcome), table)
+        self.assertEqual(members("agent/runtime.py", CallOutcome), table)
 
     def test_own_entry_origin(self):
-        origins = set().union(*(literals(p.relative_to(PET), call_arg("add_item", 2))
+        origins = set().union(*(literals(p.relative_to(PET), call_arg("OwnEntry", 2))
                                 for p in (PET / "sessions").rglob("*.py")))
         self.assertEqual(origins, {"chat"})  # "mine": older entries, still learned
 

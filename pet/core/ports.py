@@ -7,7 +7,7 @@ from .clock import Clock
 from .rules import Result
 from .profile import Decision, Fact, Observation
 from .model import (Article, CardState, Confusion, Deck, DeckProgress, Example, ExerciseStat, Forgotten, Graded,
-                    Item, Memory, ModelCall, Paragraph, Term, Phrase, Sense, Sentence, Settings, Tech)
+                    Item, Memory, ModelCall, OwnEntry, Paragraph, Term, Phrase, Sense, Sentence, Settings, Tech)
 
 
 class ModelError(RuntimeError): ...
@@ -111,8 +111,6 @@ class Library(Protocol):
     def translations_of(self, entry_ids: list[str]) -> list[Sentence]:
         """One sentence of each entry that has one, in the order asked."""
 
-    def add_item(self, en: str, zh: str, origin: str, gap: str = "", note: str = "") -> bool: ...
-
 
 class Progress(Protocol):
     """Grading a skill and logging the answer happen together, so the log can always rebuild the memory."""
@@ -172,7 +170,9 @@ class TalkLog(Protocol):
     def done_since(self, since: dt.datetime) -> dict[str, int]:
         """Sentences translated and chat turns since then."""
 
-    def log_correction(self, heard: str, corrected: str, vote: str, kind: str = "") -> None: ...
+    def log_correction(self, heard: str, corrected: str, vote: str, kind: str = "", keep: OwnEntry | None = None
+                       ) -> bool:
+        """With `keep`, the entry is added in the same write: whether it was new."""
 
 
 class Statistics(Protocol):

@@ -109,7 +109,7 @@
 | `study.py` | `Studying`：`rounds()` 给出这一批的到期卡片和新卡片两轮，`more()` 排下一批，`learned_today()` |
 | `test.py` | `Testing`：`anything()`、`rounds()` 按顺序给出各学习步骤和到期复习的轮次（到了才计算，前一轮会推进内容）、`one(item)` 单独练一个 |
 | `rounds.py` | `Round` / `Cards`：一轮里的排队，`next()` 给下一个内容和进度，`record(item, outcome, seconds)` 记录作答、决定是否重出、推进步骤；`confusions()` 给出混淆词，`heard()` 记录口头回答，`settle(judged, objection)` 在学习者提出异议（听错了 / 我这样说也行）后给出结果并标记听错 |
-| `exercises/` | 每种练习一个模块，`@register` 注册，只有逻辑；每轮用 `bind()` 拿到学习记录和模型：`flash` 的评分、`choose` 的选项和混淆记录、`order` / `fill` 的逐键输入状态（`Typing`）、`fill` 对常忘的句子先拼句子（`rebuild()`，拼不出就不再填空：`goes_on()`）、`say` 的判分结果（`Said`）和争议处理 |
+| `exercises/` | 每种练习一个模块，`@register` 注册，只有逻辑；每轮用 `bind()` 拿到学习记录和模型：`flash` 的评分、`choose` 的选项和混淆记录、`order` / `fill` 的逐键输入状态（`Typing`）、`fill` 对常忘的句子先拼句子（`rebuild()`，拼不出就不再填空：`goes_on()`）、`say` 的判分结果（`Spoken`）和争议处理 |
 | `translate.py` | `Translating`：本轮题目、`judge(question, said)`、`heard()`、`record(question, verdict, said, objection, seconds)`（异议和听错标记在这里处理），统计做了几句、对了几句 |
 | `conversation.py` | `Conversation`：模型看到的对话，一个不可变值（各行、前情提要和它盖住了前几行、说过的目标词）。说一句、回一句、写好提要、撤回一轮都返回新值：撤回就是回到这一轮之前的值，只保留没盖住撤回内容的提要；提要只落在它写的那几行上，这几行变了就丢弃 |
 | `chat.py` | `Chatting`：`view()` 给界面一个 `ChatView`（目标词、练习重点、开场话题、用上几个、说了几轮、对方最后一句），界面不读会话内部；`open()` 开场、`turn(text, voice)` 一轮对话，都以事件（`Event`：中文、用上目标词、开始回复、一句回复、回复完、失败、当场纠错）按显示顺序交给界面；后台中文翻译、语法检查和把旧句子压成前情提要、`hint()`、`undo()`；`review()` 结束对话并逐条给出解释好的纠错（`Correction`，带错误类型），`vote(correction, vote)` 记下评价；结束时在后台提取关于学习者的事，`remembered()` 给出新记住的和要确认的改动，`confirm(proposal, yes)` 记下回答 |
@@ -194,7 +194,7 @@ memory_decision(id, at, kind, observation_id, slot, value)       -- append only;
 
 文章的原文永远保留，重译只覆盖 `target`，并清掉来自旧译文的 `article_term`。软件只在聊天纠错时新建 `my_entry`（`origin = 'chat'`）；已有的 `origin = 'mine'` 条目照常学习和复习。
 
-`Progress.log` 在一个事务里写下一次作答带来的全部改动：追加 `review`，评了分就更新 `skill`，推进了步骤就改 `progress`，报错就加 `report`。所以随时可以从作答记录重建记忆状态，也不会出现“步骤变了、作答却没记下”的半截状态。读 `review` 的查询按 `outcome` 判断一行能不能当作答结果用（翻错再出、一次答对率），不再从 `mistakes` 和 `answer` 去猜。
+`Progress.log` 在一个事务里写下一次作答带来的全部改动：追加 `review`，评了分就更新 `skill`，推进了步骤就改 `progress`，报错就加 `report`。所以随时可以从作答记录重建记忆状态，也不会出现“步骤变了、作答却没记下”的半截状态。读 `review` 的查询按 `outcome` 判断一行能不能当作答结果用（翻错再出、一次答对率），不再从 `mistakes` 和 `answer` 去猜。纠错投票也一样：`TalkLog.log_correction` 在同一个事务里记下投票、错误类型，以及投“有用”时留下的 `my_entry`（`OwnEntry`），不会出现投了票却没加进复习的情况。
 
 标成太简单的词 `step = 'known'`：不进待巩固、到期复习、记忆分布、最容易忘和聊天的近期词，不计入当天学了几个；词书进度把它算作已学。找回就是删掉它的 `progress` 行，它重新成为没见过的词；`skill` 和 `review` 留着，再学时接着用。
 

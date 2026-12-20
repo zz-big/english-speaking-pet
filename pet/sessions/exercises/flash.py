@@ -1,5 +1,5 @@
 from ...core.rules import Skill, Step
-from .base import Exercise, Graded, register
+from .base import Exercise, Score, register
 
 # knew it, unsure, forgot: as mistakes, so that one slip is hard and two are again.
 RATINGS = {"knew": 0, "unsure": 1, "forgot": 2}
@@ -16,5 +16,5 @@ class Flash(Exercise):
         return self.library.senses(item.id), self.library.sentences(item.id)
 
     @staticmethod
-    def rate(rating) -> Graded:
-        return Graded(RATINGS[rating])
+    def rate(rating) -> Score:
+        return Score(RATINGS[rating])

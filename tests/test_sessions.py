@@ -18,7 +18,7 @@ from pet.core.rules import HARD_AFTER, Judged, Objection
 
 from pet.core.text import language, split_article
 from pet.sessions.exercises import EXERCISES, KNOWN, base
-from pet.sessions.exercises.say import Said
+from pet.sessions.exercises.say import Spoken
 from pet.sessions.articles import Reading
 from pet.sessions import factory
 from pet.sessions.background import Inline
@@ -364,7 +364,7 @@ class Rebuilding(unittest.TestCase):
         self.assertIsNotNone(fill.rebuild(item("sentence", HARD_AFTER)))
         self.assertIsNone(fill.rebuild(item("sentence", HARD_AFTER - 1)))
         self.assertIsNone(fill.rebuild(item("word", HARD_AFTER)))  # a word gets another sentence instead
-        self.assertTrue(fill.goes_on(base.Graded(1)))
+        self.assertTrue(fill.goes_on(base.Score(1)))
         self.assertFalse(fill.goes_on(base.MISSED))  # not put back together: no filling in
 
 
@@ -406,13 +406,13 @@ class Objections(SessionCase):
     def test_spoken_answer_settled(self):
         r = Round(Desk.of(self.records), EXERCISES["say"], [], "review", models=Runner(models()))
         r.heard("I like it", 5)
-        self.assertIs(r.settle(Said(Judged.WRONG), Objection.FINE), base.RIGHT)
+        self.assertIs(r.settle(Spoken(Judged.WRONG), Objection.FINE), base.RIGHT)
         self.assertEqual(self.q("SELECT misheard FROM turn"), [(0,)])
         r.heard("I like it", 5)
-        self.assertIs(r.settle(Said(Judged.WRONG)), base.MISSED)
-        self.assertIs(r.settle(Said(Judged.UNJUDGED)), base.UNJUDGED)
+        self.assertIs(r.settle(Spoken(Judged.WRONG)), base.MISSED)
+        self.assertIs(r.settle(Spoken(Judged.UNJUDGED)), base.UNJUDGED)
         r.heard("I like it", 5)
-        self.assertIs(r.settle(Said(Judged.NONE), Objection.MISHEARD), base.MISSED)  # nothing said: nothing to dispute
+        self.assertIs(r.settle(Spoken(Judged.NONE), Objection.MISHEARD), base.MISSED)  # nothing to dispute
         self.assertEqual(self.q("SELECT misheard FROM turn ORDER BY id"), [(0,), (0,), (1,)])
 
 

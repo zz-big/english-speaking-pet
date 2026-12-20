@@ -2,7 +2,7 @@ import json
 import time
 from collections.abc import Callable, Iterator
 
-from ..core.model import ModelCall, Outcome
+from ..core.model import ModelCall, CallOutcome
 from ..core.ports import CallLog, MalformedAnswer, ModelError, Models, Truncated
 
 ATTEMPTS = 2  # a malformed or invalid answer is asked once more; an unreachable model is not
@@ -24,37 +24,37 @@ class Runner:
             except MalformedAnswer:
                 if attempt < ATTEMPTS:
                     continue
-                self._log(task, Outcome.MALFORMED, start, attempt, sent=sent)
+                self._log(task, CallOutcome.MALFORMED, start, attempt, sent=sent)
                 raise
             except Truncated:
-                self._log(task, Outcome.TRUNCATED, start, attempt, sent=sent)
+                self._log(task, CallOutcome.TRUNCATED, start, attempt, sent=sent)
                 raise
             except ModelError:
-                self._log(task, Outcome.FAILED, start, attempt, sent=sent)
+                self._log(task, CallOutcome.FAILED, start, attempt, sent=sent)
                 raise
             received = len(json.dumps(answer, ensure_ascii=False))
             if valid is None or valid(answer):
-                self._log(task, Outcome.OK, start, attempt, sent=sent, received=received)
+                self._log(task, CallOutcome.OK, start, attempt, sent=sent, received=received)
                 return answer
             if attempt == ATTEMPTS:
-                self._log(task, Outcome.INVALID, start, attempt, sent=sent, received=received)
+                self._log(task, CallOutcome.INVALID, start, attempt, sent=sent, received=received)
                 raise MalformedAnswer(f"{task}: the answer failed its check")
 
     def chat(self, task, messages, max_tokens=90) -> Iterator[str]:
         start, sent = self.clock(), sum(len(m["content"]) for m in messages)
         first, received = None, 0
-        outcome = Outcome.STOPPED
+        outcome = CallOutcome.STOPPED
         try:
             for piece in self.models.chat(messages, max_tokens):
                 first = first if first is not None else self.clock()
                 received += len(piece)
                 yield piece
-            outcome = Outcome.OK
+            outcome = CallOutcome.OK
         except Truncated:
-            outcome = Outcome.TRUNCATED
+            outcome = CallOutcome.TRUNCATED
             raise
         except ModelError:
-            outcome = Outcome.FAILED
+            outcome = CallOutcome.FAILED
             raise
         finally:
             self._log(task, outcome, start, 1, first, sent, received)
