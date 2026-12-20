@@ -94,7 +94,7 @@ class Chatting(SessionCase):
         self.assertEqual(s.last, "Hi! How was")
 
     def kinds(self, events):
-        return [(e.kind, e.text) for e in events]
+        return [(type(e).__name__.lower(), next(iter(vars(e).values()), "")) for e in events]
 
     def test_a_beginner_turn_in_order(self):
         self.records.settings.save(chat_level="beginner", correct="now")
@@ -127,7 +127,7 @@ class Chatting(SessionCase):
     def test_the_last_chinese_comes_once_answered(self):
         self.records.settings.save(chat_level="intermediate")
         s = self.chat()
-        self.assertNotIn("chinese", [e.kind for e in s.open()])  # made in the background meanwhile
+        self.assertNotIn("chinese", [k for k, _ in self.kinds(s.open())])  # made in the background meanwhile
         self.assertEqual(self.kinds(s.turn("Fine.", voice=False))[0], ("chinese", "<Hi! How was your day?>"))
 
     def test_an_empty_answer_is_replaced(self):

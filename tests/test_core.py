@@ -37,7 +37,8 @@ from pet.config import Config, ConfigError, Model
 from pet.storage.store import Database, stamp
 from pet.cli.chat import Chat
 from pet.agent.chat import sentences
-from pet.sessions.chat import LearnerLine, changed
+from pet.sessions.checking import Checker, LearnerLine, changed
+from pet.sessions.last_line import LastLine
 from pet.storage.sql import CONTENT_SCHEMA
 from pet.core.ports import MicrophoneError, ModelError, Truncated
 from pet.core import rules
@@ -154,6 +155,37 @@ class Pieces(unittest.TestCase):
             self.assertEqual(local_bounds, [start, end], (name, local))
             stored = dt.datetime.fromisoformat(stamp(at))  # UTC text in user.db
             self.assertEqual(clock.day(stored).isoformat(), day, (name, local))
+
+    def test_the_last_line_in_chinese_is_shown_once(self):
+        asked = []
+
+        def ask(system, text, schema, max_tokens=200):
+            asked.append(text)
+            return {"zh": f"<{text}>"}
+        line = LastLine(Runner(types.SimpleNamespace(ask=ask)), Inline())
+        line.replied("Hi!", at_once=False)  # made while the learner thinks
+        self.assertEqual((line.answered(), line.now("Hi!")), ("<Hi!>", None))
+        line.replied("How?", at_once=True)
+        self.assertIsNone(line.answered())  # shown with the line itself, when asked for
+        self.assertEqual((line.now("How?"), line.now("How?")), ("<How?>", None))
+        line.replied("Why?", at_once=False)
+        line.taken_back()
+        self.assertEqual((line.answered(), asked), (None, ["Hi!", "How?", "Why?"]))
+
+    def test_checks_by_setting(self):
+        def ask(system, text, schema, max_tokens=200):
+            if "has_error" in schema["required"]:
+                return {"has_error": True, "corrected": "I go home."}
+            return {"reason_zh": "", "translation_zh": "", "kind": ""}
+        lines = [LearnerLine(1, "I goes home."), LearnerLine(2, "I goes home.")]
+        for timing, now, found in (("now", "I go home.", 2), ("end", None, 2), ("off", None, None)):
+            checker = Checker(Runner(types.SimpleNamespace(ask=ask)), None, Inline(), timing)
+            fresh = [LearnerLine(t.turn_id, t.text) for t in lines]
+            self.assertEqual(checker.now(fresh[0]), now, timing)
+            for t in fresh:
+                checker.start(t)
+            review = checker.review(fresh)
+            self.assertEqual(review and review.found, found, timing)
 
     def test_inline_background_keeps_a_failure_for_its_result(self):
         job = Inline().submit(lambda: (_ for _ in ()).throw(ModelError("busy")))
@@ -777,11 +809,8 @@ class StoreCase(unittest.TestCase):
         self.assertEqual(c.session.said, [])
 
     def test_failed_check_finds_nothing(self):
-        c = Chat(Sessions(self.records, self.failing_models()), None, SayVoice(mute=True))
-        c.session.said = [LearnerLine(1, "I goes home")]
-        c.session.start_check()
-        self.assertIsNone(c.session.better(c.session.said[0]))
-        c.session.close()
+        checker = Checker(Runner(self.failing_models()), self.records.talk, Inline(), "now")
+        self.assertIsNone(checker.now(LearnerLine(1, "I goes home")))
 
     def test_unjudged_answer_can_be_accepted_by_the_learner(self):
         ear = types.SimpleNamespace(listen=lambda: "I like it", asr_ms=1)

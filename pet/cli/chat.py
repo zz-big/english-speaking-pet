@@ -1,7 +1,7 @@
 from . import screens, ui
 from ..core.ports import ModelError
 from ..core.rules import Vote
-from ..sessions.chat import EventKind
+from ..sessions.chat import Better, Chinese, Done, Failed, Reply, Sentence, Used
 from ..sessions.factory import Sessions
 from ..texts import Chat as T
 from ..texts import Common, Memory, Summary
@@ -84,29 +84,30 @@ class Chat:
 
     def show(self, events):
         for e in events:
-            if e.kind == EventKind.CHINESE:
-                self.put_chinese(e.text)
-            elif e.kind == EventKind.USED:
-                ui.show(screens.target_used(e.text))
-            elif e.kind == EventKind.REPLY:
-                self.speaker.stop()
-                ui.transcript(screens.pet(), end="")
-            elif e.kind == EventKind.SENTENCE:
-                ui.transcript(e.text, end=" ")
-                self.speaker.say(e.text)
-            elif e.kind == EventKind.DONE:
-                ui.transcript()
-                if e.text:
-                    ui.show(e.text)
-                    self.speaker.say(e.text)
-                self.slot = ui.reserve()
-            elif e.kind == EventKind.FAILED:
-                ui.transcript()
-                self.speaker.stop()
-                ui.bad(Common.no_model)
-                return False
-            elif e.kind == EventKind.BETTER:
-                ui.show(screens.better_now(e.text))
+            match e:
+                case Chinese(zh):
+                    self.put_chinese(zh)
+                case Used(target):
+                    ui.show(screens.target_used(target))
+                case Reply():
+                    self.speaker.stop()
+                    ui.transcript(screens.pet(), end="")
+                case Sentence(text):
+                    ui.transcript(text, end=" ")
+                    self.speaker.say(text)
+                case Done(instead):
+                    ui.transcript()
+                    if instead:
+                        ui.show(instead)
+                        self.speaker.say(instead)
+                    self.slot = ui.reserve()
+                case Failed():
+                    ui.transcript()
+                    self.speaker.stop()
+                    ui.bad(Common.no_model)
+                    return False
+                case Better(text):
+                    ui.show(screens.better_now(text))
         return True
 
     def undo(self):

@@ -2,6 +2,7 @@
 import ast
 import datetime as dt
 import types
+import typing
 import unittest
 from pathlib import Path
 
@@ -20,7 +21,7 @@ from pet.core.model import ARTICLE_VIEWS, Article, Sentence, Settings, Term, Tod
 from pet.core.text import language
 from pet.sessions import settings
 from pet.sessions.articles import Reading, RenderKind
-from pet.sessions.chat import EventKind
+from pet.sessions import chat
 from pet.sessions.conversation import Conversation
 from pet.sessions.exercises import EXERCISES, KNOWN, MISSED, REPORTED, RIGHT, UNJUDGED
 from pet.sessions.exercises.base import slips_for
@@ -203,10 +204,11 @@ class Settled(unittest.TestCase):
 
 class Events(unittest.TestCase):
     def test_chat_events_are_all_shown(self):
-        table = ("chinese", "used", "reply", "sentence", "done", "failed", "better")
-        self.assertEqual(tuple(EventKind), table)
-        self.assertEqual(members("sessions/chat.py", EventKind), set(table))
-        self.assertEqual(members("cli/chat.py", EventKind), set(table))
+        table = ("Chinese", "Used", "Reply", "Sentence", "Done", "Failed", "Better")  # in the order shown
+        self.assertEqual(tuple(e.__name__ for e in typing.get_args(chat.Event)), table)
+        tree = ast.parse((PET / "cli/chat.py").read_text())
+        shown = {n.cls.id for n in ast.walk(tree) if isinstance(n, ast.MatchClass)}
+        self.assertEqual(shown, set(table))
 
     def test_listening_problems_are_all_shown(self):
         table = {"no_model", "no_microphone", "not_heard"}
