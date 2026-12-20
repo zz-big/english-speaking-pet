@@ -1,5 +1,5 @@
 from . import screens, ui
-from ..core.ports import ModelError
+from ..core.ports import Heard, ModelError
 from ..core.rules import Vote
 from ..sessions.chat import Better, Chinese, Done, Failed, Reply, Sentence, Used
 from ..sessions.factory import Sessions
@@ -51,15 +51,15 @@ class Chat:
         s = self.session
         if k == "enter":
             s.start_check()
-            if text := self.ear.listen():
+            if text := (heard := self.ear.listen()).text:
                 ui.transcript(screens.you(text))
                 if s.is_stop(text) and ui.press(screens.KEYS["stop"], T.stop + "  ") == "enter":
                     return True
-                self.turn(text, voice=True)
+                self.turn(text, heard)
         elif k == "e":
             s.start_check()
             if text := ui.line(T.typing, margin=False):
-                self.turn(text, voice=False)
+                self.turn(text)
         elif k == "tab":
             self.speaker.say(s.view().last)
         elif k == "r":
@@ -78,9 +78,11 @@ class Chat:
         ui.fill(self.slot, screens.pet_chinese(zh))
         self.slot = None
 
-    def turn(self, text, voice):
-        started = self.ear.released_at if voice else None
-        return self.show(self.session.turn(text, voice, self.ear.asr_ms if voice else None, started))
+    def turn(self, text, heard: Heard | None = None):
+        """`heard` when it was said, not typed."""
+        if heard is None:
+            return self.show(self.session.turn(text, voice=False))
+        return self.show(self.session.turn(text, True, heard.asr_ms, heard.released_at))
 
     def show(self, events):
         for e in events:

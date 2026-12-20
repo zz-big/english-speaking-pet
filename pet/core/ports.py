@@ -30,6 +30,16 @@ class Problem(StrEnum):
     NOT_HEARD = "not_heard"
 
 
+@dataclass(frozen=True)
+class Heard:
+    text: str | None = None
+    problem: Problem | None = None
+    detail: str = ""
+    noisy: bool = False
+    asr_ms: int | None = None  # how long recognition took
+    released_at: float | None = None  # perf_counter when the learner stopped talking
+
+
 SAMPLE_RATE = 16000  # speech is mono int16 samples at this rate, from the microphone to the recogniser
 
 

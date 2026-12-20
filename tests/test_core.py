@@ -44,7 +44,7 @@ from pet.sessions.checking import Checker, LearnerLine, changed
 from pet.sessions.last_line import LastLine
 from pet.storage import sql
 from pet.storage.sql import CONTENT_SCHEMA
-from pet.core.ports import MicrophoneError, ModelError, Problem, Truncated
+from pet.core.ports import Heard, MicrophoneError, ModelError, Problem, Truncated
 from pet.core import rules
 from pet.core.agenda import Agenda
 from pet.core import memory as core_memory
@@ -110,6 +110,10 @@ class Extracting(unittest.TestCase):
             self.assertEqual(found(quote), expected, quote)
 
 
+def spoken(text):
+    return Heard(text, asr_ms=1, released_at=0.0)
+
+
 class Speech(unittest.TestCase):
     """The microphone, the recogniser and the voice each may fail; a failure costs one answer or one line, no more."""
 
@@ -144,15 +148,27 @@ class Speech(unittest.TestCase):
         ]
         for how, expected in table:
             ear, asked = self.ear(**how)
-            recording = ear.begin()
-            heard = recording if isinstance(recording, voice_ear.Heard) else ear.end(recording)
+            heard = ear.listen(lambda: None)
             self.assertEqual((heard.text, heard.problem, heard.detail, heard.noisy, asked), expected, how)
 
     def test_noise_is_told_once_and_chinese_is_asked_for(self):
         ear, asked = self.ear(snr=10)
-        self.assertEqual([ear.end(ear.begin(), chinese=True).noisy for _ in range(2)], [True, False])
+        heard = [ear.listen(lambda: None, chinese=True) for _ in range(2)]
+        self.assertEqual([h.noisy for h in heard], [True, False])
         self.assertEqual(asked, ["Chinese", "Chinese"])
-        self.assertIsInstance(ear.asr_ms, int)
+        self.assertIsInstance(heard[0].asr_ms, int)
+        self.assertIsInstance(heard[0].released_at, float)
+
+    def test_a_recording_given_up_is_dropped(self):
+        ear, asked = self.ear()
+        cancelled = []
+        ear.mic.start = lambda: types.SimpleNamespace(cancel=lambda: cancelled.append(True))
+
+        def interrupted():
+            raise KeyboardInterrupt
+        with self.assertRaises(KeyboardInterrupt):
+            ear.listen(interrupted)
+        self.assertEqual((cancelled, asked), ([True], []))
 
     def speaker(self, fail_first=False):
         spoken, started = [], threading.Semaphore(0)
@@ -768,7 +784,7 @@ class StoreCase(unittest.TestCase):
 
     def practise(self, player, voice=None, item=None, silent=None):
         """Run a drill where `player` answers each screen; it may override any step."""
-        ear = types.SimpleNamespace(listen=lambda: voice(), asr_ms=1)
+        ear = types.SimpleNamespace(listen=lambda: Heard(voice(), asr_ms=1))
         models = types.SimpleNamespace(ask=lambda *a, **k: {"problem_zh": "", "verdict": "wrong", "better": ""})
         d = drill.Drill(Sessions(self.records, models), ear, SayVoice(mute=True), silent)
         with mock.patch.object(ui, "key", player.key), mock.patch.object(ui, "frame", player.see), \
@@ -922,13 +938,13 @@ class StoreCase(unittest.TestCase):
         self.records.progress.set_step("s:this is sentence0", "fill")
         models = types.SimpleNamespace(chat=lambda m, max_tokens=90: iter(["Nice."]), ask=lambda *a, **k: {"zh": "好"},
                                        ensure=lambda: None)
-        ear = types.SimpleNamespace(released_at=0.0, asr_ms=1)
+        ear = None
         c = Chat(Sessions(self.records, models), ear, SayVoice(mute=True))
         c.session.talk = Conversation().replied("What is this?")
         self.assertEqual([t.en for t in c.session.targets], ["This is sentence0"])
         with mock.patch("builtins.print"):
-            c.turn("Well, this is sentence 0 I think", voice=True)
-            c.turn("This is sentence0", voice=True)
+            c.turn("Well, this is sentence 0 I think", spoken("Well, this is sentence 0 I think"))
+            c.turn("This is sentence0", spoken("This is sentence0"))
         c.session.end()
         c.session.close()
         self.assertEqual(c.session.talk.used, {"s:this is sentence0"})
@@ -940,12 +956,12 @@ class StoreCase(unittest.TestCase):
             library.execute("UPDATE entry SET forms = 'aterms|atermed' WHERE id = 'w:aterm0'")
         models = types.SimpleNamespace(chat=lambda m, max_tokens=90: iter(["Nice."]), ask=lambda *a, **k: {"zh": "好"},
                                        ensure=lambda: None)
-        ear = types.SimpleNamespace(released_at=0.0, asr_ms=1)
+        ear = None
         c = Chat(Sessions(self.records, models), ear, SayVoice(mute=True))
         c.session.talk = Conversation().replied("What is this?")
         self.assertEqual([(t.en, t.forms) for t in c.session.targets], [("aterm0", ("aterms", "atermed"))])
         with mock.patch("builtins.print"):
-            c.turn("Yesterday I atermed it twice", voice=True)
+            c.turn("Yesterday I atermed it twice", spoken("Yesterday I atermed it twice"))
         c.session.close()
         self.assertEqual(c.session.talk.used, {"w:aterm0"})
 
@@ -959,9 +975,9 @@ class StoreCase(unittest.TestCase):
         with mock.patch.object(ui, "fill", lambda spot, text: notes.append(text)), mock.patch("builtins.print"):
             c.show(c.session.open())
             self.assertEqual(notes, [])  # not while the learner is still working it out
-            c.turn("It was fine", voice=False)
+            c.turn("It was fine")
             c.undo()  # the reply to taken-back words is never shown, and the question was shown already
-            c.turn("It was great", voice=False)
+            c.turn("It was great")
         c.session.close()
         self.assertEqual(notes, ["        <How was your day?>"])
 
@@ -1011,7 +1027,7 @@ class StoreCase(unittest.TestCase):
         c = Chat(Sessions(self.records, self.failing_models()), None, SayVoice(mute=True))
         c.session.talk = Conversation().replied("How was your day?")
         with mock.patch("builtins.print"):
-            self.assertFalse(c.turn("It was good", voice=False))
+            self.assertFalse(c.turn("It was good"))
         self.assertEqual(len(c.session.talk.lines), 1)
         self.assertEqual(c.session.said, [])
 
@@ -1020,7 +1036,7 @@ class StoreCase(unittest.TestCase):
         self.assertIsNone(checker.now(LearnerLine(1, "I goes home")))
 
     def test_unjudged_answer_can_be_accepted_by_the_learner(self):
-        ear = types.SimpleNamespace(listen=lambda: "I like it", asr_ms=1)
+        ear = types.SimpleNamespace(listen=lambda: Heard("I like it", asr_ms=1))
         d = drill.Drill(Sessions(self.records, self.failing_models()), ear, SayVoice(mute=True))
         presses = iter(["enter", "w"])
         with mock.patch.object(ui, "key", lambda *a, **k: next(presses)), mock.patch.object(ui, "frame"), \
@@ -1030,7 +1046,7 @@ class StoreCase(unittest.TestCase):
             self.assertEqual(exercises.speak(d.practice, self.records.library.item("w:aterm0")), base.RIGHT)
 
     def test_unjudged_answer_moves_no_review(self):
-        ear = types.SimpleNamespace(listen=lambda: "I like it", asr_ms=1)
+        ear = types.SimpleNamespace(listen=lambda: Heard("I like it", asr_ms=1))
         d = drill.Drill(Sessions(self.records, self.failing_models()), ear, SayVoice(mute=True))
         presses = iter(["enter", "enter"])
         with mock.patch.object(ui, "key", lambda *a, **k: next(presses)), mock.patch.object(ui, "frame"), \

@@ -29,9 +29,10 @@ from pet.config import Config
 from pet.cli.chat import Chat
 from pet.storage.sql import CONTENT_SCHEMA
 from pet.core.model import ModelCall
-from pet.core.ports import ModelError
+from pet.core.ports import Heard, ModelError
 from pet.cli import exercises
 from pet.core.clock import FixedClock
+from pet.core.rules import Vote
 from pet.texts import Menu
 from pet.sessions.exercises import choose
 
@@ -230,10 +231,17 @@ class Screens(unittest.TestCase):
                      "7", "1", "esc", "x", "esc",  # statistics, detail
                      "8", "8", "esc", "enter"],  # voice off and on again, then quit
                     lines=["abc", "25"])
-        ear = types.SimpleNamespace(listen=lambda: "I goes home.", asr_ms=5, released_at=0.0)
+        ear = types.SimpleNamespace(listen=lambda: Heard("I goes home.", asr_ms=5, released_at=0.0))
         self.check("menu", lambda: menu.run(Sessions(records, chat_models()), ear, SayVoice(mute=True)), keys)
         for outcome, ms in (("ok", 400), ("ok", 900), ("failed", 3000)):
             records.calls.log_call(ModelCall("check", "builtin", outcome, ms))
+        for kind, misheard in (("chat", True), ("chat", False), ("chat", False), ("chat", False), ("translate", False)):
+            turn = records.talk.log_turn(kind, "I goes home.", True)
+            if misheard:
+                records.talk.mark_misheard(turn)
+        records.talk.log_turn("chat", "typed, not heard", False)
+        for vote in (Vote.USEFUL, Vote.USEFUL, Vote.UNNEEDED):
+            records.talk.log_correction("I goes home.", "I go home.", vote)
         self.check("tech", lambda: stats.tech(Sessions(records)), Keys([]))  # ./talk --tech
 
     def test_switching_models(self):
@@ -323,7 +331,7 @@ api = "transcriptions"
         for entry in ("s:i agree with you.", "s:could you say that again?"):  # studied and written: left to say
             records.progress.set_step(entry, "say")
         said = iter(["I agree with you.", "Could you say it again?", "I am agree you.", "Sorry."] * 5)
-        ear = types.SimpleNamespace(listen=lambda: next(said), asr_ms=5, released_at=0.0)
+        ear = types.SimpleNamespace(listen=lambda: Heard(next(said), asr_ms=5, released_at=0.0))
         self.check("speaking", lambda: menu.run(Sessions(records, chat_models()), ear, SayVoice(mute=True)),
                    Keys(["2"]))
 
@@ -331,7 +339,7 @@ api = "transcriptions"
         records, _ = self.records()
         records.settings.save(deck="daily", silent=False)
         said = iter(["We goes there today.", "A cat.", "我们今天需要它。"])
-        ear = types.SimpleNamespace(listen=lambda chinese=False: next(said), asr_ms=5, released_at=0.0)
+        ear = types.SimpleNamespace(listen=lambda chinese=False: Heard(next(said), asr_ms=5, released_at=0.0))
         keys = Keys(["3", "1",  # Chinese to English
                      "enter", "enter",  # said with a slip: the meaning is right
                      "enter", "w",  # said wrong, but the learner says it is fine
@@ -346,7 +354,7 @@ api = "transcriptions"
 
     def test_chat(self):
         said = iter(["I goes home.", "I have a cat.", "It was fun.", "I goes home.", "Fine."])
-        ear = types.SimpleNamespace(listen=lambda: next(said), asr_ms=5, released_at=0.0)
+        ear = types.SimpleNamespace(listen=lambda: Heard(next(said), asr_ms=5, released_at=0.0))
         for mode, keys in (("end", ["enter", "r", "a", "a", "enter", "e", "q", "q", "esc", "enter", "w", "q"]),
                            ("now", ["enter", "space", "?", "tab", "esc", "enter"])):
             records, _ = self.records(f"{mode}.db")
@@ -361,7 +369,7 @@ api = "transcriptions"
         records.progress.set_step("s:i agree with you.", "done")
         records.progress.set_step("s:could you say that again?", "done")
         said = iter(["Yes, I agree with you.", "I agree with you."])
-        ear = types.SimpleNamespace(listen=lambda: next(said), asr_ms=5, released_at=0.0)
+        ear = types.SimpleNamespace(listen=lambda: Heard(next(said), asr_ms=5, released_at=0.0))
         self.check("chat-targets", lambda: Chat(Sessions(records, chat_models()), ear, SayVoice(mute=True)).run(),
                    Keys(["enter", "enter", "esc"]))
 
@@ -385,7 +393,7 @@ api = "transcriptions"
                               fact("event", "English exam", "exam is next week", "2026-12-26")]}
         models.ask = ask
         said = iter(["I work in sales.", "I like cooking.", "I am a nurse now.", "My exam is next week."])
-        ear = types.SimpleNamespace(listen=lambda: next(said), asr_ms=5, released_at=0.0)
+        ear = types.SimpleNamespace(listen=lambda: Heard(next(said), asr_ms=5, released_at=0.0))
         records.talk.log_correction("I goes home.", "I go home.", "useful", "agreement")
         records.talk.log_correction("She go out.", "She goes out.", "useful", "agreement")  # twice: practised
         keys = Keys(["4", "enter", "enter", "esc", "enter",  # first chat: two facts learned
@@ -445,7 +453,7 @@ api = "transcriptions"
             return working(system, user, schema, max_tokens)
         models.ask = ask
         said = iter(["I goes home.", "I agree you."])
-        ear = types.SimpleNamespace(listen=lambda: next(said), asr_ms=5, released_at=0.0)
+        ear = types.SimpleNamespace(listen=lambda: Heard(next(said), asr_ms=5, released_at=0.0))
         records, _ = self.records()
         records.settings.save(correct="end")
         self.check("failures-chat", lambda: Chat(Sessions(records, models), ear, SayVoice(mute=True)).run(),

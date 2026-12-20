@@ -87,7 +87,7 @@
 | 模块 | 职责 |
 |---|---|
 | `audio.py` | `Microphone`、`Voice`：ffmpeg 录音（只在内存里，找不到 ffmpeg 时抛 `MicrophoneError`）、macOS `say` 朗读 |
-| `ear.py` | 一次录音到文字：`begin()` 开始录、`end()` 停止并识别，返回文字或出了什么问题（没有模型、没有麦克风、没听到、环境太吵） |
+| `ear.py` | 一次录音到文字：`listen(wait)` 先确认模型能用，开始录，`wait()` 返回时停止并识别；`wait()` 抛出异常就丢掉这段录音。总是返回一个 `Heard`（`core/ports.py`）：文字或出了什么问题（没有模型、没有麦克风、没听到、环境太吵），以及识别耗时和说完的时刻 |
 
 ### Agent（`pet/agent/`）
 
@@ -143,7 +143,7 @@
 | `pet/mac/bridge.py` | 网页和会话之间的桥：把会话的方法暴露给 JavaScript，把逐句回复等推回网页；所有会话调用在同一个工作线程里排队执行（尚未实现） |
 | `pet/mac/web/` | `index.html`、`app.css`、`app.js`：左侧导航 + 各页面，按 [product.md](product.md) 第 4 节的布局；文案从桥拿，不写在网页里（尚未实现） |
 
-界面从 `app.py` 拿到 `Sessions`、录音和朗读对象，不导入也不调用学习记录和模型（`tests/test_layers.py` 检查）。模型名、外发提示这些文字由界面自己根据会话给的数据写出来，比如内置模型的标签是空串，由界面显示成"内置 …"。App 的麦克风按钮按下调 `Ear.begin()`，松开调 `end()`。
+界面从 `app.py` 拿到 `Sessions`、录音和朗读对象，不导入也不调用学习记录和模型（`tests/test_layers.py` 检查）。模型名、外发提示这些文字由界面自己根据会话给的数据写出来，比如内置模型的标签是空串，由界面显示成"内置 …"。App 的麦克风按钮按下时在后台线程调 `Ear.listen(wait)`，`wait` 等到按钮松开才返回。
 
 ### 组装和工具
 

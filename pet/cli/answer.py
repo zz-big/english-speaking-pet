@@ -24,9 +24,9 @@ def key(labels=None, replay=None, back=True):
 
 
 def heard(ear, log, chinese=False):
-    text = ear.listen(chinese=True) if chinese else ear.listen()
-    if not text:
+    h = ear.listen(chinese=True) if chinese else ear.listen()
+    if not (text := h.text):
         return None, None
-    turn = log(text, ear.asr_ms)
+    turn = log(text, h.asr_ms)
     ui.show(Common.you_said.format(text=text))
     return text, turn

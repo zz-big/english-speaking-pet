@@ -351,14 +351,16 @@ def detail(item, confusions, skills: list[SkillView]):
 
 def tech(t, exercises, median):
     turns, first_sound, votes = t.turns, t.first_sound, t.votes
-    chat, drill = (turns.get((k, 0), 0) + turns.get((k, 1), 0) for k in ("chat", "drill"))
-    wrong = turns.get(("chat", 1), 0) + turns.get(("drill", 1), 0)
-    lines = [Tech.voice.format(chat=chat, drill=drill, wrong=wrong)]
+    lines = []
+    for kind, name in Tech.voices.items():
+        if n := turns.get((kind, 0), 0) + (wrong := turns.get((kind, 1), 0)):
+            lines.append(Tech.voice.format(name=name, n=n, wrong=wrong, rate=wrong / n))
     if first_sound:
         lines.append(Tech.latency.format(median=median / 1000, slowest=first_sound[-1] / 1000))
-    if votes:
-        lines.append(Tech.votes.format(useful=votes.get(Vote.USEFUL, 0), misheard=votes.get(Vote.MISHEARD, 0),
-                                       unneeded=votes.get(Vote.UNNEEDED, 0)))
+    if n := sum(votes.values()):
+        lines.append(Tech.votes.format(n=n, useful=votes.get(Vote.USEFUL, 0) / n,
+                                       misheard=votes.get(Vote.MISHEARD, 0) / n,
+                                       unneeded=votes.get(Vote.UNNEEDED, 0) / n))
     for r in exercises:
         line = Tech.exercise.format(name=Tech.names.get(r.exercise, r.exercise), n=r.n, seconds=r.ms / 1000)
         lines.append(line if r.exercise == Step.FLASH else line + Tech.clean.format(rate=r.clean))
