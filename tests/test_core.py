@@ -32,7 +32,7 @@ from pet.sessions.desk import Desk
 from pet.sessions.rounds import Round
 from pet.voice.audio import FfmpegMicrophone, SayVoice, quality
 from pet.llm.llama import LlamaServer, form, pieces_of, post, stream
-from pet.llm.models import Endpoint, ServerModels, unlike
+from pet.llm.models import Endpoint, ServerModels, cleaned, unlike
 from pet.config import Config, ConfigError, Model
 from pet.storage.store import Database, NewerDatabase, migrate, stamp
 from pet.cli.chat import Chat
@@ -160,7 +160,7 @@ class Pieces(unittest.TestCase):
     def test_the_last_line_in_chinese_is_shown_once(self):
         asked = []
 
-        def ask(system, text, schema, max_tokens=200):
+        def ask(system, text, schema, max_tokens=200, temperature=0.0):
             asked.append(text)
             return {"zh": f"<{text}>"}
         line = LastLine(Runner(types.SimpleNamespace(ask=ask)), Inline())
@@ -174,7 +174,7 @@ class Pieces(unittest.TestCase):
         self.assertEqual((line.answered(), asked), (None, ["Hi!", "How?", "Why?"]))
 
     def test_checks_by_setting(self):
-        def ask(system, text, schema, max_tokens=200):
+        def ask(system, text, schema, max_tokens=200, temperature=0.0):
             if "has_error" in schema["required"]:
                 return {"has_error": True, "corrected": "I go home."}
             return {"reason_zh": "", "translation_zh": "", "kind": ""}
@@ -463,6 +463,8 @@ class AnswerShape(unittest.TestCase):
             ({"facts": [{**fact, "value": None}]}, "answer.facts[0].value is not string"),
             ({"facts": [{k: v for k, v in fact.items() if k != "quote"}]}, "answer.facts[0] lacks ['quote']"),
             ({"facts": "none"}, "answer.facts is not array"),
+            ({"facts": [fact] * 9}, "answer.facts has more than 8 items"),
+            ({"facts": [{**fact, "why": "said so"}], "note": "x"}, None),  # dropped, see below
             ({}, "answer lacks ['facts']"),
             ([], "answer is not object"),
         ]
@@ -473,6 +475,15 @@ class AnswerShape(unittest.TestCase):
             "type": "object", "required": ["has_error"], "properties": {"has_error": {"type": "boolean"}}}))
         self.assertEqual(unlike({"has_error": 1}, {"type": "object", "properties": {"has_error": {"type": "boolean"}}}),
                          "answer.has_error is not boolean")
+
+    def test_fields_a_strict_schema_leaves_out_are_dropped(self):
+        from pet.agent.judge import JUDGE_SCHEMA  # not strict
+        from pet.agent.memory import EXTRACT_SCHEMA
+        fact = {"slot": "job", "value": "nurse\x1b[2J", "status": "now", "date": "", "quote": "I am a nurse"}
+        self.assertEqual(cleaned({"facts": [{**fact, "why": "said so"}], "note": "x"}, EXTRACT_SCHEMA),
+                         {"facts": [{**fact, "value": "nurse[2J"}]})
+        judged = {"problem_zh": "", "verdict": "right", "better": "Hi.", "note": "x"}
+        self.assertEqual(cleaned(judged, JUDGE_SCHEMA), judged)
 
 
 class ModelConfig(unittest.TestCase):
@@ -792,7 +803,7 @@ class StoreCase(unittest.TestCase):
     def test_previous_line_in_chinese_after_answering(self):
         self.records.settings.save(chat_level="intermediate")  # beginners get it at once instead
         models = types.SimpleNamespace(chat=lambda m, max_tokens=90: iter(["How was your day?"]),
-                                       ask=lambda system, text, schema, max_tokens: {"zh": f"<{text}>"},
+                                       ask=lambda system, text, schema, max_tokens, temperature: {"zh": f"<{text}>"},
                                        ensure=lambda: None)
         c = Chat(Sessions(self.records, models), None, SayVoice(mute=True))
         notes = []

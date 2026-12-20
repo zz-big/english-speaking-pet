@@ -7,7 +7,7 @@ import unittest
 from zoneinfo import ZoneInfo
 from pathlib import Path
 
-from pet.agent.runtime import Runner
+from pet.agent.runtime import RETRY_TEMPERATURE, Runner
 from pet.storage.store import Database
 from pet.core import context, profile
 from pet.core.agenda import Agenda
@@ -36,7 +36,7 @@ Sessions = functools.partial(factory.Sessions, background=Inline)  # model work 
 def models(reply=("Hi! ", "How was your day?"), fail=(), facts=(), sent=None):
     """Models that answer every kind of request; kinds named in `fail` raise ModelError instead. `facts` are what
     extraction finds, as (slot, value, status, quote); `sent` collects the system prompts of replies."""
-    def ask(system, user, schema, max_tokens=200):
+    def ask(system, user, schema, max_tokens=200, temperature=0.0):
         required = set(schema["required"])
         for kind in fail:
             if kind in required:
@@ -161,7 +161,7 @@ class Chatting(SessionCase):
         self.records.settings.save(correct="off", chat_level="intermediate")
         sent, noted = [], []
 
-        def ask(system, user, schema, max_tokens=200):
+        def ask(system, user, schema, max_tokens=200, temperature=0.0):
             if "notes" in schema["required"]:
                 noted.append(user)
                 return {"notes": "The learner works in sales." if len(noted) == 1 else ""}
@@ -195,7 +195,7 @@ class Chatting(SessionCase):
         self.records.settings.save(correct="off", chat_level="intermediate")
         sent = []
 
-        def ask(system, user, schema, max_tokens=200):
+        def ask(system, user, schema, max_tokens=200, temperature=0.0):
             return {"notes": "The learner works in sales."} if "notes" in schema["required"] else {"zh": "中文"}
 
         def chat(messages, max_tokens=90):
@@ -429,7 +429,7 @@ class Articles(SessionCase):
                 raise ModelError("down")
             return iter(["<", source, ">"])
 
-        def ask(system, user, schema, max_tokens=200):
+        def ask(system, user, schema, max_tokens=200, temperature=0.0):
             return {"terms": [{"source": s, "target": t} for s, t in terms]}
         return Reading(self.records.articles, Runner(types.SimpleNamespace(chat=chat, ask=ask)), "builtin",
                        Inline())
@@ -530,8 +530,10 @@ class Runtime(SessionCase):
 
     def test_a_malformed_answer_is_asked_once_more(self):
         answers = iter([MalformedAnswer("cut off"), {"zh": "好"}, MalformedAnswer("a"), MalformedAnswer("b")])
+        temperatures = []
 
         def ask(*a):
+            temperatures.append(a[4])
             answer = next(answers)
             if isinstance(answer, Exception):
                 raise answer
@@ -541,6 +543,8 @@ class Runtime(SessionCase):
         with self.assertRaises(MalformedAnswer):
             run.ask("hint", "s", "u", {})
         self.assertEqual(self.calls(), [("hint", "m", "ok", 2, 100, None), ("hint", "m", "malformed", 2, 100, None)])
+        self.assertEqual(temperatures[:2], [0.0, RETRY_TEMPERATURE])  # the same question again gets the same answer
+        self.assertGreater(RETRY_TEMPERATURE, 0)
 
     def test_an_unreachable_model_is_not_asked_again(self):
         asked = []

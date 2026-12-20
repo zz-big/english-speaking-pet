@@ -134,14 +134,14 @@ class ServerModels:
                         headers=llm.headers)
         return (printable(piece) for piece in pieces)
 
-    def ask(self, system, user, schema, max_tokens=200):
+    def ask(self, system, user, schema, max_tokens=200, temperature=0.0):
         llm = self._endpoint("llm")
         r = post(llm.base + "/chat/completions", llm.body(
-            CHECK_SLOT, temperature=0, max_tokens=max_tokens,
+            CHECK_SLOT, temperature=temperature, max_tokens=max_tokens,
             messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
             response_format={"type": "json_schema", "json_schema": {"name": "answer", "schema": schema}}),
             headers=llm.headers)
-        if cut_short(r):  # asked again at temperature 0, it would stop at the same place
+        if cut_short(r):  # asked again, it would stop at about the same place
             raise Truncated("the answer stopped at its token limit")
         try:
             answer = json.loads(_answer(r))
@@ -152,7 +152,7 @@ class ServerModels:
         # Not every server enforces the schema; an answer that breaks it must not reach the learner's records.
         if problem := unlike(answer, schema):
             raise MalformedAnswer(f"{problem}: {answer!r:.80}")
-        return cleaned(answer)
+        return cleaned(answer, schema)
 
 
 TYPES = {"object": dict, "array": list, "string": str, "boolean": bool, "integer": int, "number": (int, float)}
@@ -170,18 +170,24 @@ def unlike(value, schema, where="answer"):
             return f"{where} lacks {sorted(missing)}"
         return next(filter(None, (unlike(value[k], s, f"{where}.{k}") for k, s in schema.get("properties", {}).items()
                                   if k in value)), None)
+    if isinstance(value, list) and len(value) > schema.get("maxItems", len(value)):
+        return f"{where} has more than {schema['maxItems']} items"
     if isinstance(value, list) and "items" in schema:
         return next(filter(None, (unlike(v, schema["items"], f"{where}[{i}]") for i, v in enumerate(value))), None)
     return None
 
 
-def cleaned(value):
+def cleaned(value, schema=None):
+    # Fields a strict schema leaves out are dropped, not refused: a server that does not enforce it may add some.
+    schema = schema or {}
     if isinstance(value, str):
         return printable(value)
     if isinstance(value, dict):
-        return {k: cleaned(v) for k, v in value.items()}
+        fields = schema.get("properties", {})
+        return {k: cleaned(v, fields.get(k)) for k, v in value.items()
+                if k in fields or schema.get("additionalProperties") is not False}
     if isinstance(value, list):
-        return [cleaned(v) for v in value]
+        return [cleaned(v, schema.get("items")) for v in value]
     return value
 
 

@@ -7,6 +7,8 @@ from ..core.ports import CallLog, MalformedAnswer, ModelError, Models, Truncated
 from ..core.rules import Task
 
 ATTEMPTS = 2  # a malformed or invalid answer is asked once more; an unreachable model is not
+# The first answer is the model's most likely one; asked again the same way, it gives that answer again.
+RETRY_TEMPERATURE = 0.5
 
 
 class Runner:
@@ -21,7 +23,7 @@ class Runner:
         start, sent = self.clock(), len(system) + len(user)
         for attempt in range(1, ATTEMPTS + 1):
             try:
-                answer = self.models.ask(system, user, schema, max_tokens)
+                answer = self.models.ask(system, user, schema, max_tokens, 0.0 if attempt == 1 else RETRY_TEMPERATURE)
             except MalformedAnswer:
                 if attempt < ATTEMPTS:
                     continue

@@ -80,7 +80,7 @@
 | 模块 | 实现 | 依靠 |
 |---|---|---|
 | `llama.py` | — | 启动、等待、停止 llama-server 进程；HTTP 请求和流式读取 |
-| `models.py` | `Models` | 自己启动的 llama-server，或任何 OpenAI 兼容服务；两个通道（聊天、检查）；结构化回答按 schema 检查字段、类型和枚举，不合格抛 `MalformedAnswer`；回答写满长度上限时抛 `Truncated`（流式的先给完已有的部分）；启动不了 llama-server 时抛 `ModelError`；把录音打包成 wav 发给语音识别 |
+| `models.py` | `Models` | 自己启动的 llama-server，或任何 OpenAI 兼容服务；两个通道（聊天、检查）；结构化回答按 schema 检查字段、类型、枚举和数组个数上限，不合格抛 `MalformedAnswer`，schema 之外的字段丢掉；回答写满长度上限时抛 `Truncated`（流式的先给完已有的部分）；启动不了 llama-server 时抛 `ModelError`；把录音打包成 wav 发给语音识别 |
 
 ### 语音（`pet/voice/`）
 
@@ -93,7 +93,7 @@
 
 给模型的每一项任务：提示词、要求的输出格式和结果解析。只通过 `core` 的 `ChatModel` / `StructuredModel` 端口调用，不知道背后是内置模型还是外部服务；什么时候调用、结果怎么用由会话决定，模型不决定下一步。
 
-所有任务都经过 `runtime.py` 的 `Runner`：会话拿到的是它，不是模型本身。它按任务（`rules.Task`，即 `model_call.task`）调用模型，回答格式不对时再问一次（连不上则不重试），每次调用都记一条 `model_call`。每个任务是 agent 里一个同名函数，任务名只在 agent 里出现，会话调用函数，不传任务名；提示词常量按任务命名：`<TASK>_PROMPT`、`<TASK>_INPUT`、`<TASK>_SCHEMA`。完整的 agent 设计见 [agent.md](agent.md)。
+所有任务都经过 `runtime.py` 的 `Runner`：会话拿到的是它，不是模型本身。它按任务（`rules.Task`，即 `model_call.task`）调用模型，回答格式不对时换一个温度再问一次（连不上则不重试），每次调用都记一条 `model_call`。每个任务是 agent 里一个同名函数，任务名只在 agent 里出现，会话调用函数，不传任务名；提示词常量按任务命名：`<TASK>_PROMPT`、`<TASK>_INPUT`、`<TASK>_SCHEMA`。完整的 agent 设计见 [agent.md](agent.md)。
 
 | 模块 | 职责 |
 |---|---|

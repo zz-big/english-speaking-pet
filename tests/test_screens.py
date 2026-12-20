@@ -155,7 +155,7 @@ class Keys:
 
 
 def chat_models():
-    def ask(system, user, schema, max_tokens=200):
+    def ask(system, user, schema, max_tokens=200, temperature=0.0):
         required = schema["required"]
         if "has_error" in required:
             return {"has_error": "goes" in user, "corrected": user.replace("goes", "go")}
@@ -376,7 +376,7 @@ api = "transcriptions"
         def fact(slot, value, quote, date=""):
             return {"slot": slot, "value": value, "status": "now", "date": date, "quote": quote}
 
-        def ask(system, user, schema, max_tokens=200):
+        def ask(system, user, schema, max_tokens=200, temperature=0.0):
             if "facts" not in schema["required"]:
                 return working(system, user, schema, max_tokens)
             if "nurse" not in user:
@@ -439,7 +439,7 @@ api = "transcriptions"
         models = chat_models()
         working = models.ask
 
-        def ask(system, user, schema, max_tokens=200):
+        def ask(system, user, schema, max_tokens=200, temperature=0.0):
             if {"reason_zh", "zh", "verdict"} & set(schema["required"]):
                 raise ModelError("down")
             return working(system, user, schema, max_tokens)

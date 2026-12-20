@@ -45,7 +45,7 @@ class ChatModel(Protocol):
 
 @runtime_checkable
 class StructuredModel(ChatModel, Protocol):
-    def ask(self, system: str, user: str, schema: dict, max_tokens: int = 200) -> dict: ...
+    def ask(self, system: str, user: str, schema: dict, max_tokens: int = 200, temperature: float = 0.0) -> dict: ...
 
 
 @runtime_checkable
