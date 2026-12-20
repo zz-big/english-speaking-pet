@@ -12,7 +12,7 @@ class Drill:
     def __init__(self, sessions: Sessions, ear, speaker, silent=None):
         self.sessions = sessions
         silent = sessions.silent() if silent is None else silent
-        self.practice = Practice(ear, speaker, silent)
+        self.practice = Practice(ear, speaker, silent, speaks=sessions.hears)
 
     @property
     def silent(self):

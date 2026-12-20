@@ -3,7 +3,7 @@ import argparse
 import signal
 import sys
 
-from .voice.audio import FfmpegMicrophone, SapiVoice, SayVoice
+from .voice.audio import FfmpegMicrophone, SapiVoice, SayVoice, Speaker
 from .llm.models import ServerModels
 from .storage.store import LibraryMissing, NewerDatabase, open_records
 from .cli import menu, stats
@@ -15,6 +15,7 @@ from .sessions.settings import KINDS, ModelChoice
 from .texts import Errors
 
 WINDOWS = sys.platform == "win32"
+TYPED = sys.platform.startswith("linux")  # the terminal only, typed: no microphone or speech
 
 
 def main():
@@ -29,6 +30,8 @@ def main():
             signal.signal(sig, lambda *_: sys.exit(1))
     if WINDOWS:
         _end_children_with_us()
+    if TYPED and args.app:
+        raise SystemExit(Errors.typed_only)
 
     try:
         config = Config.from_env()
@@ -42,23 +45,27 @@ def main():
         raise SystemExit(Errors.newer_db) from None
     if args.tech:
         return stats.tech(Sessions(records))
-    voice = SapiVoice(mute=args.mute) if WINDOWS else SayVoice(mute=args.mute, voice=config.voice)
+    voice = Speaker(mute=True) if TYPED else SapiVoice(mute=args.mute) if WINDOWS else \
+        SayVoice(mute=args.mute, voice=config.voice)
     if args.app:
         from .desktop.window import Desktop  # only the app needs the window toolkit
         desktop = Desktop()
-    models = ServerModels(config.asr, config.llm, config.logs, on_load=desktop.loading if args.app else menu.loading)
+    kinds = ("llm",) if TYPED else KINDS
+    models = ServerModels(config.asr, config.llm, config.logs, on_load=desktop.loading if args.app else menu.loading,
+                          kinds=kinds)
     chosen = ModelChoice(config, records.settings, models)
-    current = {kind: chosen.current(kind).model for kind in KINDS}
+    current = {kind: chosen.current(kind).model for kind in kinds}
     if missing := [p for m in current.values() for p in chosen.missing(m)]:
         raise SystemExit(Errors.no_models.format(files="\n".join(missing)))
     models.use(**current)
     with models:
         models.start()
-        sessions, listener = Sessions(records, models, chosen), ear.Ear(models, FfmpegMicrophone(config.mic_input))
+        sessions = Sessions(records, models, chosen, hears=not TYPED)
+        listener = None if TYPED else ear.Ear(models, FfmpegMicrophone(config.mic_input))
         if args.app:
             desktop.run(sessions, listener, voice)
         else:
-            menu.run(sessions, Ear(listener), voice)
+            menu.run(sessions, Ear(listener) if listener else None, voice)
 
 
 def _end_children_with_us():

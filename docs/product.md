@@ -1,6 +1,6 @@
 # 产品设计
 
-为谁做、核心结论、每个页面放什么。有两个界面：桌面 App 和终端 CLI，功能和数据完全一致，共用同一个核心（见 [architecture.md](architecture.md)）。两者都正式支持 macOS 和 Windows。两者在 macOS 上都已可用（App 用 `./talk --app` 打开），Windows 版已写好、尚未在 Windows 上验证。
+为谁做、核心结论、每个页面放什么。有两个界面：桌面 App 和终端 CLI，功能和数据完全一致，共用同一个核心（见 [architecture.md](architecture.md)）。两者都正式支持 macOS 和 Windows；Linux 只有终端版，只打字，不录音、不朗读。两者在 macOS 上都已可用（App 用 `./talk --app` 打开），Windows 版已写好、尚未在 Windows 上验证。
 
 ## 1. 定位
 

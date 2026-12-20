@@ -21,7 +21,8 @@ FILES = [
 ]
 
 config = Config.from_env(ROOT)
-app = {p.relative_to(MODELS) for m in (config.asr, config.llm) for p in (m.file, m.projector)
+heard = () if sys.platform.startswith("linux") else (config.asr,)  # Linux is typed: no speech model
+app = {p.relative_to(MODELS) for m in (*heard, config.llm) for p in (m.file, m.projector)
        if p and p.is_relative_to(MODELS)}
 
 api = HfApi(token=False)

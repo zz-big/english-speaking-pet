@@ -76,12 +76,12 @@ def pick_model(setting: Setting, kind):
         ui.press({"enter": Common.go_on}, gap=True)
 
 
-def settings(setting: Setting, speaker, memories: Memories):
+def settings(setting: Setting, speaker, memories: Memories, hears=True):
     at = 0
     while True:
         view, s = setting.view(), setting.load()
-        names = [name for name, _, _ in screens.settings_rows(view)]
-        k, at = ui.pick(partial(screens.settings, view), len(names), at)
+        names = [name for name, _, _ in screens.settings_rows(view, hears)]
+        k, at = ui.pick(partial(screens.settings, view, hears=hears), len(names), at)
         if k == "esc":
             return
         if k != "enter":
@@ -180,7 +180,7 @@ class Sitting:
         articles.run(self.sessions, self.speaker)
 
     def settings(self):
-        settings(self.sessions.setting(), self.speaker, self.sessions.memories())
+        settings(self.sessions.setting(), self.speaker, self.sessions.memories(), self.sessions.hears)
         self.silent = self.sessions.silent()
 
     def stats(self):
@@ -189,10 +189,11 @@ class Sitting:
 
 def menu(sessions: Sessions, silent):
     v = sessions.today(MENU, silent)
-    k, at = ui.pick(partial(screens.main_menu, v), len(ROWS), MENU.index(v.next) if v.next else 0)
+    rows = ROWS if sessions.hears else (*MENU, "quit")
+    k, at = ui.pick(partial(screens.main_menu, v, voice=sessions.hears), len(rows), MENU.index(v.next) if v.next else 0)
     if k == "esc":
         return "quit" if ui.press({"quit": Menu.quit, "esc": Common.cancel}, Menu.quit_ask + "  ") == "quit" else k
-    return ROWS[at] if k == "enter" else k
+    return rows[at] if k == "enter" else k
 
 
 def loading():
@@ -207,7 +208,8 @@ def run(sessions: Sessions, ear, speaker):
             ui.press({"enter": Common.go_on}, gap=True)
         if sessions.first_run():
             pick_deck(setting, first=True)
-            pick_voice(setting, first=True)
+            if sessions.hears:
+                pick_voice(setting, first=True)
         apply_speed(setting, speaker)
         sitting = Sitting(sessions, ear, speaker)
         while (pick := menu(sessions, sitting.silent)) != "quit":

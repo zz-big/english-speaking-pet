@@ -2,7 +2,7 @@
 
 [中文](README.zh-CN.md)
 
-An offline English speaking partner for Chinese adult learners, in the macOS terminal. Learn words and sentences from
+An offline English speaking partner for Chinese adult learners, in the macOS terminal (on Linux too, typed only). Learn words and sentences from
 a word list, practise them, then use them in a chat that corrects you afterwards. Speech recognition and the
 conversation model run on your Mac by default; recordings stay in memory and are never written to disk.
 
@@ -20,6 +20,10 @@ brew install uv llama.cpp ffmpeg
 `./setup` installs the dependencies, downloads the two built-in models (about 5 GB) and builds the word library from
 the dictionary; if it stops halfway, run it again. The first time you record, allow the terminal to use the
 microphone in System Settings → Privacy & Security → Microphone.
+
+On Linux the app is typed only: no recording, no speech, about 3 GB. Install
+[uv](https://docs.astral.sh/uv/getting-started/installation/) and llama.cpp's `llama-server` (prebuilt Linux builds are
+on its [releases page](https://github.com/ggml-org/llama.cpp/releases)), then run `./setup` and `./talk`.
 
 ## Use
 

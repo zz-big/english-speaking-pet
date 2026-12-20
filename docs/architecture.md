@@ -247,7 +247,7 @@ memory_decision(id, at, kind, observation_id, slot, value)       -- append only;
 
 ## 8. 平台
 
-macOS 和 Windows 都正式支持，功能和数据一致。CLI 的 Windows 部分已经写好，但还没在 Windows 上验证；桌面 App 已在 macOS 上打开过，还没在 Windows 上试。平台差别只出现在下表这几处；`core`、`storage`、`agent`、`sessions`、网页界面和词典不知道自己跑在哪个系统上。按平台选实现或默认值的只有 `app.py`、`config.py` 和 `cli/console.py`。
+macOS 和 Windows 都正式支持，功能和数据一致。Linux 只有终端版，而且只打字（见下文）。CLI 的 Windows 部分已经写好，但还没在 Windows 上验证；桌面 App 已在 macOS 上打开过，还没在 Windows 上试。平台差别只出现在下表这几处；`core`、`storage`、`agent`、`sessions`、网页界面和词典不知道自己跑在哪个系统上。按平台选实现或默认值的只有 `app.py`、`config.py` 和 `cli/console.py`。
 
 | 差别 | macOS | Windows | 在哪 |
 |---|---|---|---|
@@ -262,5 +262,7 @@ macOS 和 Windows 都正式支持，功能和数据一致。CLI 的 Windows 部�
 | 词典审校的编辑器 | 没设 `EDITOR` 时用 `vi` | 用记事本 | `scripts/content/review.py` |
 | 桌面窗口 | pywebview → WKWebView | pywebview → WebView2（Windows 11 自带） | `desktop/window.py` |
 | 麦克风权限 | 系统设置里允许终端（以后是 App）使用麦克风 | 设置 → 隐私和安全性 → 麦克风里允许桌面应用使用 | 安装说明 |
+
+Linux 的终端版只打字：不录音、不朗读，也不加载语音识别模型，只要 uv 和 llama-server（`./setup` 不查 ffmpeg 和 say，`scripts/download_models.py` 不下载语音模型）。`app.py` 按 `sys.platform` 选：`Speaker(mute=True)`、不建 `Ear`、`ServerModels(kinds=("llm",))`、`Sessions(hears=False)`；`--app` 直接提示用终端版。`Sessions.hears` 为假时 `silent()` 总为真，所以要出声的练习不出现、翻译按回车打字；CLI 再按它去掉主菜单的「本次出声」、设置里的出声和语音模型两行、首次运行问能否出声那一步，以及各处的「再听 / 朗读」键；没有 `ear` 的聊天按回车打字，没有「听错了」，总结写「你写的」。
 
 检查：单元测试（包括快照）和 `ruff` 在两个平台上都要通过；`tests/test_core.Windows` 在 macOS 上测 Windows 代码里不依赖系统的部分（麦克风列表、语速换算、按键文字、朗读进程）。录音、朗读、按键、退出清理和桌面窗口只能在真机上手动检查，再跑一遍 `tests/e2e.py`。

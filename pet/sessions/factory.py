@@ -18,8 +18,9 @@ from .translate import Translating
 class Sessions:
     """Where each session gets only the parts of the learning records it uses."""
 
-    def __init__(self, records: Records, models=None, chosen=None, background=Background):
+    def __init__(self, records: Records, models=None, chosen=None, background=Background, hears=True):
         self._records, self._chosen, self._background = records, chosen, background
+        self.hears = hears  # False: no microphone or speech here, the learner types
         self._desk, self._agenda = Desk.of(records), Agenda.of(records)
         self._models = Runner(models, records.calls, self._model) if models is not None else None
         self._stats = Stats.of(records)
@@ -62,7 +63,7 @@ class Sessions:
         return today.first_run(self._records.settings, self._records.library)
 
     def silent(self):
-        return self._records.settings.load().silent
+        return not self.hears or self._records.settings.load().silent
 
     def summary(self):
         return self._stats.summary()

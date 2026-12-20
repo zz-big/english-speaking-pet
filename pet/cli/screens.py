@@ -25,8 +25,10 @@ KEYS = {
     "order": {Exercises.first_letter: Exercises.order_how, "enter": Exercises.hint},
     "say": {"enter": Exercises.speak, "a": Exercises.show_answer},
     "vote": {"enter": Summary.add, "w": Summary.fine, "q": Summary.misheard},
+    "vote_typed": {"enter": Summary.add, "w": Summary.fine},
     "chat": {"enter": Chat.talk, "a": Chat.translate, "r": Chat.hint, "e": Chat.type, "tab": Chat.again,
              "q": Chat.undo, "esc": Chat.end},
+    "chat_typed": {"enter": Chat.type, "a": Chat.translate, "r": Chat.hint, "esc": Chat.end},
     "stop": {"enter": Chat.stop_yes, "esc": Chat.stop_no},
 }
 
@@ -69,7 +71,7 @@ def step_keys(ahead: Ahead):
     return {"enter": next_step(ahead), "esc": Common.to_menu} if ahead.step else {"enter": Common.to_menu}
 
 
-def main_menu(v: MenuView, at):
+def main_menu(v: MenuView, at, voice=True):
     study, tests = to_study(v), to_test(v)
     notes = {"study": dim(study or Menu.all_done), "test": dim(tests),
              "translate": dim(Menu.translated.format(n=v.translated)) if v.translated else "",
@@ -81,10 +83,13 @@ def main_menu(v: MenuView, at):
         if name == "study":
             left = Menu.days_left.format(days=v.days) if v.days else Menu.deck_finished
             lines.append("     " + dim(Menu.deck_line.format(deck=v.deck, learned=v.learned, total=v.total, left=left)))
-    lines += ["", column(f"{pointer(at == last)} {last + 1}  {Menu.voice}", dim(Menu.off if v.silent else Menu.on),
-                         LABELS + 5),
-              f"{pointer(at == last + 1)} {last + 2}  {Menu.quit}"]
-    enter = Menu.start if at < last else Menu.switch if at == last else Menu.quit
+    lines.append("")
+    if voice:
+        lines.append(column(f"{pointer(at == last)} {last + 1}  {Menu.voice}", dim(Menu.off if v.silent else Menu.on),
+                            LABELS + 5))
+    quit_at = last + voice
+    lines.append(f"{pointer(at == quit_at)} {quit_at + 1}  {Menu.quit}")
+    enter = Menu.start if at < last else Menu.quit if at == quit_at else Menu.switch
     return Screen(Menu.title, (*lines, *(() if v.next else ("", dim(Menu.day_done)))), list_keys(enter, back=False))
 
 
@@ -109,7 +114,7 @@ def options(title, labels, current, back, at):
     return Screen(title, tuple(rows), list_keys(Common.ok, back))
 
 
-def settings_rows(v: SettingsView):
+def settings_rows(v: SettingsView, hears=True):
     """(name, label, value) in the order shown; the name says what Enter on the row changes."""
     rows = [("deck", Settings.deck, f"{v.deck}  {dim(v.deck_note)}"),
             ("per_day", Settings.per_day, Settings.per_day_value.format(n=v.per_day) + dim(Settings.per_day_note)),
@@ -121,12 +126,12 @@ def settings_rows(v: SettingsView):
     if v.models:
         rows += [("llm", Settings.llm, model_label("llm", v.models[0])),
                  ("asr", Settings.asr, model_label("asr", v.models[1]))]
-    return rows
+    return rows if hears else [r for r in rows if r[0] not in ("voice", "asr")]
 
 
-def settings(v: SettingsView, at):
+def settings(v: SettingsView, at, hears=True):
     return Screen(Settings.title, tuple(column(f"{pointer(n == at)} {n + 1}  {label}", value, LABELS + 5)
-                                        for n, (_, label, value) in enumerate(settings_rows(v))),
+                                        for n, (_, label, value) in enumerate(settings_rows(v, hears))),
                   list_keys(Settings.change))
 
 
@@ -308,8 +313,9 @@ def hint(zh, en):
     return [Chat.could_say.format(zh=zh), Chat.opening.format(words=" ".join(en.split()[:3]))]
 
 
-def correction(heard, better, reason=None, zh=None):
-    lines = ["", Summary.heard.format(text=heard), green(Summary.better.format(text=better))]
+def correction(heard, better, reason=None, zh=None, typed=False):
+    said = (Summary.typed if typed else Summary.heard).format(text=heard)
+    lines = ["", said, green(Summary.better.format(text=better))]
     if reason is None:
         return lines + [dim(Summary.no_reason)]
     return lines + [Summary.reason.format(text=reason), Summary.zh.format(text=zh)]
@@ -490,10 +496,14 @@ def article_actions(can_translate, translating):
         "retranslate": Articles.retranslate, "rename": Articles.rename, "delete": Articles.delete}
 
 
-def article_page(a: Article, page, at, total, actions, lit):
+def reading_keys(speaks=True):
+    return READING_KEYS if speaks else {k: v for k, v in READING_KEYS.items() if k != "tab"}
+
+
+def article_page(a: Article, page, at, total, actions, lit, speaks=True):
     """Two rows of keys under the article, one of them lit: ←→ moves it, Enter presses it."""
     under = dim(Articles.machine.format(direction=Articles.directions[a.lang], view=Articles.views[a.view]))
-    rows = [keys(lit=lit, **labels) for labels in (READING_KEYS, actions) if labels]
+    rows = [keys(lit=lit, **labels) for labels in (reading_keys(speaks), actions) if labels]
     return Screen(clip(a.title, TITLE_WIDTH * 2), (under, "", *(line for _, line in page), "", *rows),
                   progress=(at + 1, total))
 

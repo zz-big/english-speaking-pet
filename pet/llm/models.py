@@ -30,8 +30,9 @@ class Endpoint:
 class ServerModels:
     """Models on servers of our own start in the background, so the menu comes up at once."""
 
-    def __init__(self, asr, llm, logs, on_load=lambda: None):
+    def __init__(self, asr, llm, logs, on_load=lambda: None, kinds=KINDS):
         self.specs = {"asr": asr, "llm": llm}
+        self.kinds = kinds  # the ones this app runs: only the chat model where nothing is heard
         self.logs, self.on_load = logs, on_load
         self._endpoints = dict.fromkeys(KINDS)
         self._opening = {kind: threading.Lock() for kind in KINDS}
@@ -41,7 +42,7 @@ class ServerModels:
 
     def start(self):
         self._started = True
-        for kind in KINDS:
+        for kind in self.kinds:
             self._warm(kind)
 
     def _warm(self, kind):
@@ -53,8 +54,8 @@ class ServerModels:
             self._endpoint(kind, quiet=True)
 
     def ensure(self):
-        self._endpoint("asr")
-        self._endpoint("llm")
+        for kind in self.kinds:
+            self._endpoint(kind)
 
     def _endpoint(self, kind, quiet=False):
         told = False

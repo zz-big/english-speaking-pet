@@ -10,6 +10,9 @@ class Translation:
         self.sessions, self.ear, self.speaker, self.silent = sessions, ear, speaker, silent
 
     def reader(self, english):
+        if not self.sessions.hears:
+            return None
+
         def read():
             self.speaker.stop()
             self.speaker.say(english)

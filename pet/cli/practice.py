@@ -19,6 +19,7 @@ class Practice:
     ear: Ear | None
     speaker: Voice
     silent: bool
+    speaks: bool = True  # False: nothing is said aloud here, so nothing to hear again
     title: str = ""
     progress: tuple[int, int] | None = None
     round: Round | None = None
@@ -29,7 +30,7 @@ class Practice:
             self.speaker.say(item.use_en if phrase and item.kind == EntryKind.WORD else item.en)
 
     def key(self, labels=None, item=None, phrase=False, back=True):
-        replay = (lambda: self.play(item, asked=True, phrase=phrase)) if item else None
+        replay = (lambda: self.play(item, asked=True, phrase=phrase)) if item and self.speaks else None
         return answer.key(labels, replay, back)
 
     def screen(self, *body, labels=None):

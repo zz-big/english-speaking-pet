@@ -1,6 +1,7 @@
 # AGENTS.md
 
-Offline English speaking partner for Chinese adults, in the terminal and a desktop window, on macOS and Windows.
+Offline English speaking partner for Chinese adults, in the terminal and a desktop window, on macOS and Windows;
+on Linux the terminal only, typed (no microphone or speech).
 Read `docs/` first: `product.md` (features, page designs), `architecture.md` (layers, modules, data, platforms;
 Windows support is written but not yet tried on Windows), `dictionary.md` (dictionary format).
 

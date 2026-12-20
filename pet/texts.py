@@ -300,6 +300,8 @@ class Summary:
     count = "你说了 {n} 次。"
     no_errors = "没发现明显的语法错误（识别有时会悄悄改对）。"
     heard = "我听到：{text}"
+    typed = "你写的：{text}"
+    no_errors_typed = "没发现明显的语法错误。"
     better = "建议：  {text}"
     reason = "原因：  {text}"
     zh = "中文：  {text}"
@@ -386,6 +388,7 @@ class Review:
 
 
 class Errors:
+    typed_only = "Linux 上只有终端版，请运行 ./talk"
     no_library = "缺少词库 data/content.db，请先运行：./setup"
     newer_db = "data/user.db 是新版本写的，这个版本不能打开。请更新软件；学习记录没有改动。"
     no_models = "缺少模型文件：\n{files}\n内置模型请运行 ./setup 下载；自己配置的模型请检查 config.toml。"

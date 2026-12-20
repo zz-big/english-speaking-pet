@@ -381,6 +381,18 @@ api = "transcriptions"
                        lambda records=records: Chat(Sessions(records, chat_models()), ear, SayVoice(mute=True)).run(),
                        Keys(keys, lines=["I goes to school."]))
 
+    def test_typed_only(self):
+        """Linux: no voice row in the menu or settings, nothing asked about speaking, and a chat is typed."""
+        records, _ = self.records()
+        records.settings.save(chat_level="beginner")
+        keys = Keys(["1",  # the first deck; no question about speaking
+                     "6", "esc",  # settings: no voice, no speech model
+                     "4", "q", "tab", "enter", "esc", "esc", "esc", "esc", "esc",  # a chat, typed with Enter
+                     "1", "enter", "esc", "esc",  # a card, with nothing to hear again
+                     "esc", "enter"], lines=["I goes home."])
+        self.check("typed", lambda: menu.run(Sessions(records, chat_models(), hears=False), None,
+                                             SayVoice(mute=True)), keys)
+
     def test_chat_with_target_phrases(self):
         records, _ = self.records()
         records.settings.save(chat_level="intermediate")

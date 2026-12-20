@@ -11,7 +11,7 @@ from ..texts import Common
 def run(sessions: Sessions, speaker):
     reading = sessions.reading()
     try:
-        browse(reading, speaker)
+        browse(reading, speaker if sessions.hears else None)
     finally:
         reading.close()
 
@@ -52,7 +52,8 @@ class Page:
                 if not self.handle(ui.key(echo=False)):
                     return
         finally:
-            self.speaker.stop()
+            if self.speaker:
+                self.speaker.stop()
 
     def pages(self):
         columns, rows = ui.size()
@@ -64,10 +65,11 @@ class Page:
         pages = self.pages()
         self.at = min(self.at, len(pages) - 1)
         actions = screens.article_actions(any(p.target is None for p in self.paragraphs), self.translating)
-        self.order = [*screens.READING_KEYS, *actions]
+        self.order = [*screens.reading_keys(self.speaker), *actions]
         if self.lit not in self.order:
             self.lit = self.order[0]
-        ui.draw(screens.article_page(self.article, pages[self.at], self.at, len(pages), actions, self.lit))
+        ui.draw(screens.article_page(self.article, pages[self.at], self.at, len(pages), actions, self.lit,
+                                     self.speaker))
 
     def translate(self, rendered):
         self.translating = True
@@ -108,7 +110,7 @@ class Page:
             first = self.pages()[self.at][0][0]  # stay at the paragraph the page starts with
             self.article = replace(self.article, view=self.reading.next_view(self.article))
             self.at = next(i for i, page in enumerate(self.pages()) if any(n >= first for n, _ in page))
-        elif k == "tab":
+        elif k == "tab" and self.speaker:
             on_page = {n for n, _ in self.pages()[self.at]}
             self.speaker.stop()
             self.speaker.say(" ".join(en for p in self.paragraphs if p.n in on_page

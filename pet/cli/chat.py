@@ -30,7 +30,8 @@ class Chat:
             return
         try:
             while True:
-                k = ui.press(screens.KEYS["chat"], margin=False, erase=True)  # the talk runs at column 0
+                keys = screens.KEYS["chat" if self.ear else "chat_typed"]
+                k = ui.press(keys, margin=False, erase=True)  # the talk runs at column 0
                 if k not in ("r", "a"):
                     self.speaker.stop()
                 if k == "esc":
@@ -49,6 +50,10 @@ class Chat:
 
     def handle(self, k):
         s = self.session
+        if not self.ear:  # typed: Enter types, and nothing was heard to undo or to hear again
+            if k in ("q", "tab"):
+                return False
+            k = "e" if k == "enter" else k
         if k == "enter":
             s.start_check()
             if text := (heard := self.ear.listen()).text:
@@ -136,15 +141,16 @@ class Chat:
         if not (r := s.review()):
             return
         ui.transcript("\n".join(screens.summary_heading(r.said)))
+        written = not self.ear
         if not r.found:
-            ui.show(Summary.no_errors)
+            ui.show(Summary.no_errors_typed if written else Summary.no_errors)
             return
         for c in r.corrections:
             if c.reason is None:
-                ui.show(*screens.correction(c.heard, c.better))
+                ui.show(*screens.correction(c.heard, c.better, typed=written))
                 continue
-            ui.show(*screens.correction(c.heard, c.better, c.reason, c.zh))
-            vote = VOTES[ask_vote()]
+            ui.show(*screens.correction(c.heard, c.better, c.reason, c.zh, written))
+            vote = VOTES[ask_vote(written)]
             added = s.vote(c, vote)
             if vote == Vote.USEFUL:
                 ui.show(Summary.added if added else Summary.exists)
@@ -166,7 +172,8 @@ def confirm(answer, asks):
         answer(p, k == "yes")
 
 
-def ask_vote():
-    while (k := ui.press(screens.KEYS["vote"])) not in VOTES:
+def ask_vote(written=False):
+    keys = screens.KEYS["vote_typed" if written else "vote"]
+    while (k := ui.press(keys)) not in keys:
         pass
     return k
