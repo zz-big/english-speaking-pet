@@ -75,9 +75,21 @@ def migrate(conn, steps, schema):
         raise NewerDatabase(version)
     if not conn.execute(sql.ANY_TABLE).fetchone():
         version = len(steps)
+    if version < len(steps):
+        back_up(conn, version)
     for n in range(version, len(steps)):
         _at_once(conn, steps[n], n + 1)
     _at_once(conn, schema, len(steps))
+
+
+def back_up(conn, version):
+    """A step's transaction undoes a step that fails, not one that is wrong: before any runs, the records are copied
+    as they were. Copies are never removed, and one already made for this version is kept as it is."""
+    path = conn.execute(sql.MAIN_FILE).fetchone()[0]
+    copy = Path(f"{path}.v{version}.bak")
+    if path and not copy.exists():
+        with contextlib.closing(sqlite3.connect(copy)) as target:
+            conn.backup(target)
 
 
 def _at_once(conn, script, version):

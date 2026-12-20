@@ -1,5 +1,6 @@
 """Spec tables for the app's states and enumerations: change a value and its table together."""
 import ast
+import re
 import datetime as dt
 import types
 import typing
@@ -470,9 +471,26 @@ class Remembering(unittest.TestCase):
 class Stored(unittest.TestCase):
     """Values written to enum columns of user.db."""
 
+    def logged_exercises(self):
+        return set(EXERCISES).union(*(literals(p.relative_to(PET), call_arg("log", 1))
+                                      for p in (PET / "sessions").rglob("*.py")))
+
+    def turn_kinds(self):
+        return set().union(*(literals(p.relative_to(PET), call_arg("log_turn", 0))
+                             for p in (PET / "sessions").rglob("*.py")))
+
+    def test_values_spelled_out_in_queries(self):
+        """A value written into a query's text must still be one the app stores: a value renamed elsewhere would
+        leave the query quietly finding nothing."""
+        stored = {*Skill, *Grade, *Vote, *self.logged_exercises(), *self.turn_kinds(), *ARTICLE_VIEWS, *rules.PATHS}
+        sqlite = {"table", "main"}
+        spelled = set().union(*(re.findall(r"'([a-z_]+)'", n.value) for n in ast.walk(ast.parse(
+            (PET / "storage/sql.py").read_text())) if isinstance(n, ast.Constant) and isinstance(n.value, str)))
+        self.assertTrue(spelled)
+        self.assertEqual(spelled - stored - sqlite, set())
+
     def test_review_exercise(self):
-        logged = set().union(*(literals(p.relative_to(PET), call_arg("log", 1))
-                               for p in (PET / "sessions").rglob("*.py")))
+        logged = self.logged_exercises() - set(EXERCISES)
         self.assertEqual(logged | set(EXERCISES), {"flash", "choose", "order", "fill", "say", "translate", "implied",
                                                    "chat"})
 
@@ -483,9 +501,7 @@ class Stored(unittest.TestCase):
         self.assertEqual(written, set(table) - {"answered"})  # answered is what a log is unless it says otherwise
 
     def test_turn_kind(self):
-        kinds = set().union(*(literals(p.relative_to(PET), call_arg("log_turn", 0))
-                              for p in (PET / "sessions").rglob("*.py")))
-        self.assertEqual(kinds, {"chat", "drill", "translate"})
+        self.assertEqual(self.turn_kinds(), {"chat", "drill", "translate"})
 
     def test_correction_vote(self):
         self.assertEqual(set(Vote), {"useful", "misheard", "unneeded"})

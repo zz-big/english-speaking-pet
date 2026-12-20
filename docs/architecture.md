@@ -67,7 +67,7 @@
 
 | 模块 | 实现 | 依靠 |
 |---|---|---|
-| `sql.py` | — | 两个建表语句和全部查询，都是具名常量 |
+| `sql.py` | — | 两个建表语句和全部查询，都是具名常量；直接写在查询里的值（如 `'recall_zh'`）必须是应用确实会存的值，由 `test_specs` 检查 |
 | `store.py` | `Records` | SQLite：打开 `user.db`（先按版本迁移，见下文），以只读方式挂上 `content.db`，把下面各部分装成 `Records`；一个连接加一把锁，聊天后台线程记录模型调用时不会插进别的事务 |
 | `rows.py` | — | 行和值之间的转换：时间按 UTC ISO 文本存（`stamp`），读出时转回 `datetime`；文本读出时先变成可打印的 |
 | `learning.py` | `Library`、`Progress`、`SettingsStore` | 词条、学习进度和作答记录、设置 |
@@ -178,7 +178,7 @@ deck_entry(deck_id, entry_id)
 
 ### user.db
 
-`user.db` 用 `PRAGMA user_version` 记版本。改动已有的表，是在 `sql.MIGRATIONS` 末尾加一步，同时改 `USER_SCHEMA`，让它描述最后一步之后的样子；已有的步骤不再改动或调换。打开时：新库直接按 `USER_SCHEMA` 建表、记为最新版本；旧库从缺的那一步起逐步执行，失败就停在上一步；之后再建新加的表。每一步、建表都和写版本号在同一个事务里，所以不会留下“有表没版本”的库（那样下次会被当成旧库，把迁移再执行一遍）。`content.db` 用 `mode=ro` 挂上，应用的连接写不了它。版本比软件还新的库不打开、不改动（`NewerDatabase`）。
+`user.db` 用 `PRAGMA user_version` 记版本。改动已有的表，是在 `sql.MIGRATIONS` 末尾加一步，同时改 `USER_SCHEMA`，让它描述最后一步之后的样子；已有的步骤不再改动或调换。打开时：新库直接按 `USER_SCHEMA` 建表、记为最新版本；旧库先整个复制成 `user.db.v<旧版本>.bak`（事务只能撤销失败的步骤，撤销不了写错的步骤；备份永不自动删除，同一版本已有备份就不再覆盖），再从缺的那一步起逐步执行，失败就停在上一步；之后再建新加的表。每一步、建表都和写版本号在同一个事务里，所以不会留下“有表没版本”的库（那样下次会被当成旧库，把迁移再执行一遍）。`content.db` 用 `mode=ro` 挂上，应用的连接写不了它。版本比软件还新的库不打开、不改动（`NewerDatabase`）。
 
 ```sql
 setting(key, value)              -- deck, chat_level, new_per_day, speed, correct, silent, llm_model, asr_model

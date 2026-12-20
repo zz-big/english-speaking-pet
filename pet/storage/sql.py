@@ -7,6 +7,7 @@ MIGRATIONS: tuple[str, ...] = ()
 VERSION = "PRAGMA user_version"
 SET_VERSION = "PRAGMA user_version = {}"  # a pragma takes no parameters
 ANY_TABLE = "SELECT 1 FROM sqlite_master WHERE type = 'table'"
+MAIN_FILE = "SELECT file FROM pragma_database_list WHERE name = 'main'"  # '' in memory
 USER_SCHEMA = """
 CREATE TABLE IF NOT EXISTS setting (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS my_entry (

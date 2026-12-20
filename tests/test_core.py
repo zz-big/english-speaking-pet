@@ -595,6 +595,21 @@ class Migrations(unittest.TestCase):
         migrate(conn, self.STEPS, self.SCHEMA)  # so it is new again, not an old one to step
         self.assertEqual(self.state(conn), (2, ["t", "u"], []))
 
+    def test_an_older_database_is_copied_before_its_steps(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "user.db"
+            with contextlib.closing(sqlite3.connect(path, isolation_level=None)) as conn:
+                conn.execute("CREATE TABLE t (a TEXT)")
+                conn.execute("INSERT INTO t (a) VALUES ('kept')")
+                migrate(conn, self.STEPS, self.SCHEMA)
+                migrate(conn, self.STEPS, self.SCHEMA)  # up to date: nothing more to copy
+            with contextlib.closing(sqlite3.connect(Path(d) / "user.db.v0.bak")) as copy:
+                self.assertEqual(self.state(copy), (0, ["t"], [("kept",)]))
+            self.assertEqual(sorted(p.name for p in Path(d).iterdir()), ["user.db", "user.db.v0.bak"])
+            with contextlib.closing(sqlite3.connect(Path(d) / "new.db", isolation_level=None)) as conn:
+                migrate(conn, self.STEPS, self.SCHEMA)  # a new database has nothing to keep
+            self.assertFalse((Path(d) / "new.db.v2.bak").exists() or (Path(d) / "new.db.v0.bak").exists())
+
     def test_a_newer_database_is_not_touched(self):
         conn = self.db(3, 2)
         with self.assertRaises(NewerDatabase):
