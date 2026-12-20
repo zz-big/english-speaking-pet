@@ -376,7 +376,7 @@ const app = (() => {
 
   drawCat("open");
 
-  // Keys: a view's own first, then its buttons; Esc goes back, and in the strip or on the home page folds it away.
+  // Keys: a view's own first, then its buttons; Esc goes up a level, the strip's to the home page, and from there folds.
 
   document.addEventListener("keydown", (e) => {
     if (folded || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -398,7 +398,7 @@ const app = (() => {
       press(b);
       e.preventDefault();
     } else if (key === "esc") {
-      if (shown && (shown.kind === "home" || STRIP(shown))) foldUp();
+      if (shown && shown.kind === "home") foldUp();
       else send("back");
       e.preventDefault();
     } else if (key === "tab") {
