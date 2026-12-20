@@ -90,10 +90,13 @@ class LlamaServer:
         self.base = f"http://127.0.0.1:{port}"
         with open(self.log_path, "w") as log:
             # Own session: Ctrl+C in the terminal must not kill the server mid-request; the app stops it on exit.
-            self.proc = subprocess.Popen(
-                ["llama-server", "--host", "127.0.0.1", "--port", str(port), "--offline", "--no-ui",
-                 "-np", str(slots), "-c", str(context * slots), *map(str, args)],
-                stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+            try:
+                self.proc = subprocess.Popen(
+                    ["llama-server", "--host", "127.0.0.1", "--port", str(port), "--offline", "--no-ui",
+                     "-np", str(slots), "-c", str(context * slots), *map(str, args)],
+                    stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+            except OSError as e:  # not installed, or gone since setup
+                raise ModelError(f"llama-server: {e}") from e
 
     def ready(self, timeout=180):
         deadline = time.time() + timeout

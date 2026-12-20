@@ -24,10 +24,13 @@ class FfmpegMicrophone:
 
 class Recording:
     def __init__(self, source):
-        self._proc = subprocess.Popen(
-            ["ffmpeg", "-hide_banner", "-loglevel", "error", *source, "-ac", "1", "-ar", str(RATE),
-             "-f", "s16le", "-flush_packets", "1", "pipe:1"],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+        try:
+            self._proc = subprocess.Popen(
+                ["ffmpeg", "-hide_banner", "-loglevel", "error", *source, "-ac", "1", "-ar", str(RATE),
+                 "-f", "s16le", "-flush_packets", "1", "pipe:1"],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+        except OSError as e:  # not installed, or gone since setup
+            raise MicrophoneError(f"ffmpeg: {e}") from e
         self._chunks = []
         self._ready = threading.Event()
         self._thread = threading.Thread(target=self._read, daemon=True)

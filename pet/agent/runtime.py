@@ -26,6 +26,9 @@ class Runner:
                     continue
                 self._log(task, "malformed", start, attempt, sent=sent)
                 raise
+            except Truncated:
+                self._log(task, "truncated", start, attempt, sent=sent)
+                raise
             except ModelError:
                 self._log(task, "failed", start, attempt, sent=sent)
                 raise

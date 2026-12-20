@@ -26,7 +26,7 @@ from pet.agent.runtime import Runner
 from pet.cli import exercises
 from pet.sessions.exercises import EXERCISES, base, choose, say
 from pet.sessions.rounds import Round
-from pet.voice.audio import SayVoice, quality
+from pet.voice.audio import FfmpegMicrophone, SayVoice, quality
 from pet.llm.llama import LlamaServer, form, pieces_of, post, stream
 from pet.llm.models import Endpoint, ServerModels, unlike
 from pet.config import Config, ConfigError, Model
@@ -35,7 +35,7 @@ from pet.cli.chat import Chat
 from pet.agent.chat import sentences
 from pet.sessions.chat import Said, changed
 from pet.storage.sql import CONTENT_SCHEMA
-from pet.core.ports import ModelError, Truncated
+from pet.core.ports import MicrophoneError, ModelError, Truncated
 from pet.core import agenda, rules
 from pet.core import memory as core_memory
 from pet.core.model import Item, Memory, Settings
@@ -318,6 +318,20 @@ class ModelFailures(unittest.TestCase):
         with mock.patch("pet.llm.llama.subprocess.Popen") as popen, self.assertRaises(ModelError):
             popen.return_value.poll.return_value = 1
             LlamaServer(log_path=Path(tempfile.mkdtemp()) / "x.log").ready()
+
+    def test_a_program_not_installed_is_a_model_or_microphone_problem(self):
+        with mock.patch.dict(os.environ, {"PATH": tempfile.mkdtemp()}):
+            with self.assertRaises(ModelError):
+                LlamaServer(log_path=Path(tempfile.mkdtemp()) / "x.log")
+            with self.assertRaises(MicrophoneError):
+                FfmpegMicrophone().start()
+
+    def test_a_structured_answer_cut_at_its_limit_is_truncated(self):
+        models = ServerModels(Model(), Model(), Path("logs"))
+        models._endpoints["llm"] = Endpoint("http://unused", Model(), started=False)
+        reply = {"choices": [{"message": {"content": '{"zh": "好'}, "finish_reason": "length"}]}
+        with mock.patch("pet.llm.models.post", return_value=reply), self.assertRaises(Truncated):
+            models.ask("", "", {"required": ["zh"]})
 
     def test_what_a_model_says_is_printable(self):
         models = ServerModels(Model(), Model(), Path("logs"))

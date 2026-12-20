@@ -540,6 +540,16 @@ class Runtime(SessionCase):
             self.runner(ask).ask("check", "s", "u", {})
         self.assertEqual((len(asked), self.calls()), (1, [("check", "m", "failed", 1, 100, None)]))
 
+    def test_a_cut_answer_is_not_asked_again(self):
+        asked = []
+
+        def ask(*a):
+            asked.append(a)
+            raise Truncated("length")
+        with self.assertRaises(Truncated):
+            self.runner(ask).ask("extract", "s", "u", {})
+        self.assertEqual((len(asked), self.calls()), (1, [("extract", "m", "truncated", 1, 100, None)]))
+
     def test_a_stream_is_logged_when_it_ends_fails_or_is_left(self):
         def chat(messages, max_tokens):
             yield "Hi"

@@ -75,13 +75,13 @@
 | 模块 | 实现 | 依靠 |
 |---|---|---|
 | `llama.py` | — | 启动、等待、停止 llama-server 进程；HTTP 请求和流式读取 |
-| `models.py` | `Models` | 自己启动的 llama-server，或任何 OpenAI 兼容服务；两个通道（聊天、检查）；结构化回答按 schema 检查字段、类型和枚举，不合格抛 `MalformedAnswer`；流式回答写满长度上限时，给完已有的部分后抛 `Truncated`；把录音打包成 wav 发给语音识别 |
+| `models.py` | `Models` | 自己启动的 llama-server，或任何 OpenAI 兼容服务；两个通道（聊天、检查）；结构化回答按 schema 检查字段、类型和枚举，不合格抛 `MalformedAnswer`；回答写满长度上限时抛 `Truncated`（流式的先给完已有的部分）；启动不了 llama-server 时抛 `ModelError`；把录音打包成 wav 发给语音识别 |
 
 ### 语音（`pet/voice/`）
 
 | 模块 | 职责 |
 |---|---|
-| `audio.py` | `Microphone`、`Voice`：ffmpeg 录音（只在内存里）、macOS `say` 朗读 |
+| `audio.py` | `Microphone`、`Voice`：ffmpeg 录音（只在内存里，找不到 ffmpeg 时抛 `MicrophoneError`）、macOS `say` 朗读 |
 | `ear.py` | 一次录音到文字：`begin()` 开始录、`end()` 停止并识别，返回文字或出了什么问题（没有模型、没有麦克风、没听到、环境太吵） |
 
 ### Agent（`pet/agent/`）

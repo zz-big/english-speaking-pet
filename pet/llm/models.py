@@ -5,7 +5,7 @@ import json
 import threading
 import wave
 
-from ..core.ports import SAMPLE_RATE, MalformedAnswer, ModelError
+from ..core.ports import SAMPLE_RATE, MalformedAnswer, ModelError, Truncated
 from ..core.text import printable
 from .llama import MALFORMED, LlamaServer, post, post_form, stream
 
@@ -141,6 +141,8 @@ class ServerModels:
             messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
             response_format={"type": "json_schema", "json_schema": {"name": "answer", "schema": schema}}),
             headers=llm.headers)
+        if cut_short(r):  # asked again at temperature 0, it would stop at the same place
+            raise Truncated("the answer stopped at its token limit")
         try:
             answer = json.loads(_answer(r))
         except ValueError as e:
@@ -192,6 +194,13 @@ def _text(response, *path):
     if not isinstance(response, str):
         raise ModelError(f"unexpected response: {response!r:.80}")
     return response.strip()
+
+
+def cut_short(response):
+    try:
+        return response["choices"][0].get("finish_reason") == "length"
+    except MALFORMED:
+        return False
 
 
 def _answer(response):
