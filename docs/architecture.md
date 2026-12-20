@@ -204,7 +204,7 @@ memory_decision(id, at, kind, observation_id, slot, value)       -- append only;
 
 文章的原文永远保留，重译只覆盖 `target`，并清掉来自旧译文的 `article_term`。软件只在聊天纠错时新建 `my_entry`（`origin = 'chat'`）；已有的 `origin = 'mine'` 条目照常学习和复习。
 
-`Progress.log` 在一个事务里写下一次作答带来的全部改动：追加 `review`，评了分就更新 `skill`，推进了步骤就改 `progress`，报错就加 `report`。所以随时可以从作答记录重建记忆状态，也不会出现“步骤变了、作答却没记下”的半截状态。读 `review` 的查询按 `outcome` 判断一行能不能当作答结果用（翻错再出、一次答对率），不再从 `mistakes` 和 `answer` 去猜。纠错投票也一样：`TalkLog.log_correction` 在同一个事务里记下投票、错误类型，以及投“有用”时留下的 `my_entry`（`OwnEntry`），不会出现投了票却没加进复习的情况。
+`Progress.log` 在一个事务里写下一次作答带来的全部改动：追加 `review`，评了分就更新 `skill`，推进了步骤就改 `progress`，报错就加 `report`。所以随时可以从作答记录重建记忆状态，也不会出现“步骤变了、作答却没记下”的半截状态。读 `review` 的查询按 `outcome` 判断一行能不能当作答结果用（翻错再出、一次答对率），不再从 `mistakes` 和 `answer` 去猜。「说」和「翻译」里学习者推翻了模型判的错（「我这样说也行」或「听错了」），`review.objection` 记下是哪一种（第 1 步迁移加的列）；这一次照常算对，只是多一个记号，技术数据页据此显示判分被推翻的比例。纠错投票也一样：`TalkLog.log_correction` 在同一个事务里记下投票、错误类型，以及投“有用”时留下的 `my_entry`（`OwnEntry`），不会出现投了票却没加进复习的情况。
 
 标成太简单的词 `step = 'known'`：不进待巩固、到期复习、记忆分布、最容易忘和聊天的近期词，不计入当天学了几个；词书进度把它算作已学。找回就是删掉它的 `progress` 行，它重新成为没见过的词；`skill` 和 `review` 留着，再学时接着用。
 

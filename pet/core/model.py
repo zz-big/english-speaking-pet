@@ -226,8 +226,18 @@ class CallStat:
 
 
 @dataclass(frozen=True)
+class Overruled:
+    """Answers a model judged, and how many of them the learner said it judged wrong."""
+    exercise: str
+    n: int
+    overruled: int
+    misheard: int  # of those, because it judged words never said
+
+
+@dataclass(frozen=True)
 class Tech:
     turns: dict = field(default_factory=dict)  # (kind, misheard) to count
     first_sound: tuple[int, ...] = ()  # ms, sorted
     votes: dict = field(default_factory=dict)
+    overruled: tuple[Overruled, ...] = ()
     calls: tuple[CallStat, ...] = ()

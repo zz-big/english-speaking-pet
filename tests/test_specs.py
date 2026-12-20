@@ -1,5 +1,6 @@
 """Spec tables for the app's states and enumerations: change a value and its table together."""
 import ast
+from dataclasses import replace
 import re
 import datetime as dt
 import types
@@ -126,15 +127,16 @@ class Judging(unittest.TestCase):
             self.assertIn(label, meanings[k], k)
 
     def test_spoken_answer_outcomes(self):
+        misheard, fine = (replace(RIGHT, objection=o) for o in Objection)  # right, as the learner overruled
         table = {  # (verdict, objection): outcome
             ("right", None): RIGHT, ("also_right", None): RIGHT,
-            ("wrong", None): MISSED, ("wrong", "misheard"): RIGHT, ("wrong", "fine"): RIGHT,
-            ("unjudged", None): UNJUDGED, ("unjudged", "misheard"): RIGHT, ("unjudged", "fine"): RIGHT,
+            ("wrong", None): MISSED, ("wrong", "misheard"): misheard, ("wrong", "fine"): fine,
+            ("unjudged", None): UNJUDGED, ("unjudged", "misheard"): misheard, ("unjudged", "fine"): fine,
             ("none", None): MISSED, ("none", "misheard"): MISSED, ("none", "fine"): MISSED,
         }
         self.assertEqual(set(Judged), {v for v, _ in table})
         for (verdict, objection), outcome in table.items():
-            self.assertIs(Say().grade(None, Spoken(Judged(verdict)), objection), outcome, (verdict, objection))
+            self.assertEqual(Say().grade(None, Spoken(Judged(verdict)), objection), outcome, (verdict, objection))
 
     def test_translation_counts_right(self):
         table = {  # (verdict, something said, objection): counts as right
@@ -469,7 +471,8 @@ class Stored(unittest.TestCase):
     def test_values_spelled_out_in_queries(self):
         """A value written into a query's text must still be one the app stores: a value renamed elsewhere would
         leave the query quietly finding nothing."""
-        stored = {*Skill, *Grade, *Vote, *self.logged_exercises(), *rules.TurnKind, *ARTICLE_VIEWS, *rules.EntryKind}
+        stored = {*Skill, *Grade, *Vote, *Objection, *self.logged_exercises(), *rules.TurnKind, *ARTICLE_VIEWS,
+                  *rules.EntryKind}
         sqlite = {"table", "main"}
         spelled = set().union(*(re.findall(r"'([a-z_]+)'", n.value) for n in ast.walk(ast.parse(
             (PET / "storage/sql.py").read_text())) if isinstance(n, ast.Constant) and isinstance(n.value, str)))

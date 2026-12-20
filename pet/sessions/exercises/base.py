@@ -3,7 +3,7 @@ import re
 from dataclasses import dataclass
 
 from ...core.model import Item
-from ...core.rules import grade_of
+from ...core.rules import Objection, grade_of
 
 EXERCISES = {}
 SLIPS = 1
@@ -15,6 +15,7 @@ class Score:
     mistakes: int
     hints: int = 0
     slips: int = SLIPS
+    objection: Objection | None = None  # what made a verdict of wrong right
 
     @property
     def grade(self):

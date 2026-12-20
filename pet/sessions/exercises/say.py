@@ -5,7 +5,7 @@ from ...core.ports import ModelError
 from ...core.rules import Judged, Skill, Step
 from ...core.text import same, words
 from ...agent.judge import changed_words, judge
-from .base import MISSED, RIGHT, UNJUDGED, Exercise, register
+from .base import MISSED, RIGHT, UNJUDGED, Exercise, Score, register
 
 
 def unheard(reference, heard):
@@ -45,6 +45,8 @@ class Say(Exercise):
 
     def grade(self, item, said: Spoken, objection=None):
         """A model that did not answer must not move a review."""
-        if said.verdict in (Judged.RIGHT, Judged.ALSO_RIGHT) or objection and said.verdict != Judged.NONE:
+        if said.verdict in (Judged.RIGHT, Judged.ALSO_RIGHT):
             return RIGHT
+        if objection and said.verdict != Judged.NONE:
+            return Score(0, objection=objection)
         return UNJUDGED if said.verdict == Judged.UNJUDGED else MISSED

@@ -4,7 +4,7 @@ from enum import StrEnum
 from typing import Iterator, Protocol, runtime_checkable
 
 from .clock import Clock
-from .rules import ArticleView, ErrorKind, Grade, Language, Result, Skill, Slot, TurnKind, Vote
+from .rules import ArticleView, ErrorKind, Grade, Language, Objection, Result, Skill, Slot, TurnKind, Vote
 from .profile import Decision, Fact, Observation
 from .model import (Article, CardState, Confusion, Deck, DeckProgress, Example, ExerciseStat, Forgotten, Graded,
                     Item, Memory, ModelCall, OwnEntry, Paragraph, Term, Phrase, Sense, Sentence, Settings, Tech)
@@ -146,9 +146,9 @@ class Answers(Protocol):
 
     def log(self, entry_id: str, exercise: str, mistakes: int = 0, hints: int = 0, seconds: float = 0.0,
             skill: Skill | None = None, answer: str | None = None, slips: int = 1, outcome: Result = Result.ANSWERED,
-            step: str | None = None) -> Grade | None:
+            step: str | None = None, objection: Objection | None = None) -> Grade | None:
         """One answer, all it changes in one transaction: the skill's memory if graded, the step if given, a report
-        if reported. Returns the grade given, if any."""
+        if reported. `objection`: the learner overruled a verdict of wrong. Returns the grade given, if any."""
 
     def set_step(self, entry_id: str, step: str) -> None: ...
 

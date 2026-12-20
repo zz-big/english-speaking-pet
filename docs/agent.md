@@ -83,6 +83,7 @@
 | 常犯的错 | 过去时 5 次 | `correction` + `correction_tag` | 最近 30 天学习者评为「有用」的纠错，按类型计数；「听错了」「不用改」的不算 |
 | 关于你的事 | 做产品经理；12 月 26 日面试 | `observation` + `memory_decision`；开场用过哪件记在 `chat_topic` | `core/profile.py` 合并 |
 | 纠错态度 | 冠词类的纠错常按「不用改」 | `correction.vote`、`turn.misheard` | 技术数据页按比例显示（纠错按投票，语音按聊天、练习、翻译分开）；规划暂不使用 |
+| 判分被推翻 | 「说」常被判错，学习者却坚持没错 | `review.objection` | 技术数据页按「说」「翻译」显示推翻的比例；这是判分把对的判成错的实际信号 |
 | 学习习惯 | 晚上学，一次约 15 分钟 | `review`、`turn` 的时间 | 统计页显示；规划暂不使用 |
 | 文章术语 | OpenAI → OpenAI，agent → 智能体 | `article_term` | `terms` 提取，校验后写入；重译和删除前先等还在提取的术语写完，再清掉 |
 

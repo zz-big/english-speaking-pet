@@ -361,6 +361,9 @@ def tech(t, exercises, median):
         lines.append(Tech.votes.format(n=n, useful=votes.get(Vote.USEFUL, 0) / n,
                                        misheard=votes.get(Vote.MISHEARD, 0) / n,
                                        unneeded=votes.get(Vote.UNNEEDED, 0) / n))
+    for o in t.overruled:
+        lines.append(Tech.overruled.format(name=Tech.names.get(o.exercise, o.exercise), n=o.n, overruled=o.overruled,
+                                           rate=o.overruled / o.n, misheard=o.misheard))
     for r in exercises:
         line = Tech.exercise.format(name=Tech.names.get(r.exercise, r.exercise), n=r.n, seconds=r.ms / 1000)
         lines.append(line if r.exercise == Step.FLASH else line + Tech.clean.format(rate=r.clean))

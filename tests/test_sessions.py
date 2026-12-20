@@ -429,7 +429,7 @@ class Objections(SessionCase):
     def test_spoken_answer_settled(self):
         r = Round(Desk.of(self.records), EXERCISES["say"], [], "review", models=Runner(models()))
         r.heard("I like it", 5)
-        self.assertIs(r.grade(None, Spoken(Judged.WRONG), Objection.FINE), base.RIGHT)
+        self.assertEqual(r.grade(None, Spoken(Judged.WRONG), Objection.FINE), base.Score(0, objection=Objection.FINE))
         self.assertEqual(self.q("SELECT misheard FROM turn"), [(0,)])
         r.heard("I like it", 5)
         self.assertIs(r.grade(None, Spoken(Judged.WRONG)), base.MISSED)
@@ -437,6 +437,18 @@ class Objections(SessionCase):
         r.heard("I like it", 5)
         self.assertIs(r.grade(None, Spoken(Judged.NONE), Objection.MISHEARD), base.MISSED)  # nothing to dispute
         self.assertEqual(self.q("SELECT misheard FROM turn ORDER BY id"), [(0,), (0,), (1,)])
+
+    def test_a_verdict_overruled_is_logged(self):
+        r = Round(Desk.of(self.records), EXERCISES["say"], [], "review", models=Runner(models()))
+        item = self.records.library.item("s:this is sentence0")
+        for verdict, objection in ((Judged.WRONG, Objection.FINE), (Judged.WRONG, None), (Judged.RIGHT, None)):
+            r.record(item, r.grade(item, Spoken(verdict), objection), 1.0)
+        t = Sessions(self.records, models()).translating(to_english=True)
+        t.record(t.questions[0], Verdict(Judged.WRONG), "A cat.", Objection.MISHEARD, 1.0)
+        t.record(t.questions[0], Verdict(Judged.WRONG), "", Objection.FINE, 1.0)  # nothing said: nothing overruled
+        self.assertEqual(self.q("SELECT exercise, mistakes, objection FROM review ORDER BY id"),
+                         [("say", 0, "fine"), ("say", 2, None), ("say", 0, None),
+                          ("translate", 0, "misheard"), ("translate", 2, None)])
 
 
     def test_what_a_translation_comes_to(self):

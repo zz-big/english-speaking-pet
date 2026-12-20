@@ -59,11 +59,12 @@ class Translating:
         if objection == Objection.MISHEARD and self.turn is not None:
             self.desk.talk.mark_misheard(self.turn)
         self.turn = None
-        ok = v.verdict == Judged.RIGHT or objection is not None and self.can_object(v, said)
+        overruled = objection if objection is not None and self.can_object(v, said) else None
+        ok = v.verdict == Judged.RIGHT or overruled is not None
         log = functools.partial(self.desk.progress.log, q.entry_id, Activity.TRANSLATE, seconds=seconds, answer=said)
         if v.verdict == Judged.UNJUDGED and not ok:  # the model did not answer: not a missed translation to bring back
             log(outcome=Result.UNJUDGED)
         else:
-            log(mistakes=0 if ok else MISSED.mistakes)
+            log(mistakes=0 if ok else MISSED.mistakes, objection=overruled)
         self.done, self.right = self.done + 1, self.right + ok
         return ok

@@ -306,6 +306,7 @@ class Tech:
     voices = {"chat": "聊天", "drill": "练习里说", "translate": "翻译里说"}
     latency = "说完到开口：中位数 {median:.1f} 秒，最慢 {slowest:.1f} 秒（未计系统语音启动的约 0.5 秒）"
     votes = "纠错 {n} 条：有用 {useful:.0%}，听错 {misheard:.0%}，不用改 {unneeded:.0%}"
+    overruled = "判分（{name}）：{n} 次，你推翻 {overruled} 次（{rate:.0%}，其中听错 {misheard} 次）"
     exercise = "{name}：{n} 次，平均 {seconds:.1f} 秒"
     clean = "，一次做对 {rate:.0%}"
     call = "模型 {task}：{n} 次，未成功 {failed} 次，中位数 {seconds:.1f} 秒"

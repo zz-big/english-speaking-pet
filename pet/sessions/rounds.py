@@ -64,7 +64,8 @@ class Round:
         assert isinstance(outcome, Score), outcome
         moves_on = self.kind == RoundKind.LEARN and outcome.grade != Grade.AGAIN
         grade = progress.log(item.id, exercise.name, outcome.mistakes, outcome.hints, seconds, exercise.skill,
-                             slips=outcome.slips, step=self.step_after(item) if moves_on else None)
+                             slips=outcome.slips, step=self.step_after(item) if moves_on else None,
+                             objection=outcome.objection)
         if exercise.skill == Skill.RECALL_EN and grade in (Grade.GOOD, Grade.HARD):
             self.credit(item.id, Skill.RECALL_ZH)
         if outcome.grade == Grade.AGAIN:

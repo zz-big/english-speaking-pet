@@ -2,7 +2,7 @@ import dataclasses
 import statistics
 from typing import TYPE_CHECKING
 
-from ..core.model import CallOutcome, CallStat, CardState, ExerciseStat, Forgotten, Tech
+from ..core.model import CallOutcome, CallStat, CardState, ExerciseStat, Forgotten, Overruled, Tech
 from ..core.profile import Decision, Observation
 from ..core.rules import ERROR_KINDS, KNOWN, SLOTS, DecisionKind, ErrorKind, FactStatus, Result, Slot
 from . import sql
@@ -65,6 +65,8 @@ class SqlStatistics:
         return Tech(turns={(r["kind"], r["misheard"]): r["n"] for r in self.db.all(sql.TURNS)},
                     first_sound=tuple(r[0] for r in self.db.all(sql.FIRST_SOUND)),
                     votes={r["vote"]: r["n"] for r in self.db.all(sql.VOTES)},
+                    overruled=tuple(Overruled(r["exercise"], r["n"], r["overruled"], int(r["misheard"]))
+                                    for r in self.db.all(sql.OVERRULED)),
                     calls=self.calls())
 
     def calls(self):

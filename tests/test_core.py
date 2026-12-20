@@ -1,6 +1,7 @@
 """Logic that needs no model or microphone. Run: uv run python -m unittest discover tests"""
 import functools
 import contextlib
+import re
 import datetime as dt
 import io
 import json
@@ -50,7 +51,7 @@ from pet.core.agenda import Agenda
 from pet.core import memory as core_memory
 from pet.core.model import Item, Memory, OwnEntry, Settings
 from pet.core.clock import FixedClock
-from pet.core.rules import DONE, Language, Speed, Timing
+from pet.core.rules import DONE, Language, Objection, Speed, Timing
 from pet.core.text import contains, printable, same
 from pet.texts import Done, Exercises
 
@@ -1069,7 +1070,8 @@ class StoreCase(unittest.TestCase):
              mock.patch("builtins.print"):
             d.practice.round = Round(Desk.of(self.records), EXERCISES["say"], [], "review",
                                      models=Runner(self.failing_models()))
-            self.assertEqual(exercises.speak(d.practice, self.records.library.item("w:aterm0")), base.RIGHT)
+            self.assertEqual(exercises.speak(d.practice, self.records.library.item("w:aterm0")),
+                             base.Score(0, objection=Objection.FINE))
 
     def test_unjudged_answer_moves_no_review(self):
         ear = types.SimpleNamespace(listen=lambda: Heard("I like it", asr_ms=1))
@@ -1082,6 +1084,22 @@ class StoreCase(unittest.TestCase):
         logged = self.q("SELECT exercise, skill, grade, outcome FROM review")
         self.assertEqual(logged, [("say", None, None, "unjudged")])
         self.assertEqual(self.q("SELECT COUNT(*) FROM skill"), [(0,)])
+
+    def test_a_database_before_objections_is_stepped_to_them(self):
+        path = Path(self.dir.name) / "old.db"
+        before = re.sub(r"(outcome TEXT NOT NULL),[^\n]*\n  objection TEXT\);", r"\1);", sql.USER_SCHEMA)
+        self.assertNotIn("objection", before)
+        with contextlib.closing(sqlite3.connect(path, isolation_level=None)) as conn:  # as it was at version 0
+            conn.executescript(before)
+            conn.execute("INSERT INTO review (at, entry_id, exercise, mistakes, outcome)"
+                         " VALUES ('2026-12-18T10:00:00+00:00', 'w:aterm0', 'say', 2, 'answered')")
+        db = self.open("old.db")
+        self.addCleanup(db.conn.close)
+        db.records().progress.log("w:aterm0", "say", objection=Objection.FINE)
+        self.assertEqual([tuple(r) for r in db.conn.execute("SELECT mistakes, objection FROM review ORDER BY id")],
+                         [(2, None), (0, "fine")])
+        self.assertEqual(db.conn.execute("PRAGMA user_version").fetchone()[0], 1)
+        self.assertTrue(Path(f"{path}.v0.bak").exists())
 
     def test_settings_keep_their_types(self):
         self.records.settings.save(silent=False, new_per_day=12)

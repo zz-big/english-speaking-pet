@@ -88,7 +88,7 @@ class SqlProgress:
         return [Graded(as_time(r["at"]), Grade(r["grade"])) for r in self.db.all(sql.HISTORY, entry_id, skill)]
 
     def log(self, entry_id, exercise, mistakes=0, hints=0, seconds=0.0, skill=None, answer=None, slips=1,
-            outcome=Result.ANSWERED, step=None):
+            outcome=Result.ANSWERED, step=None, objection=None):
         review = None
         with self.db.transaction():
             if outcome == Result.REPORTED:
@@ -102,7 +102,7 @@ class SqlProgress:
                     self.db.run(sql.SET_SKILL, entry_id, skill, review.card, stamp(review.due), review.lapses)
             self.db.run(sql.ADD_REVIEW, self.db.now(), entry_id, exercise, skill if review else None,
                         review and review.grade, mistakes, hints, round(seconds * 1000), answer,
-                        review and review.elapsed, outcome)
+                        review and review.elapsed, outcome, objection)
         return review.grade if review else None
 
     def confused(self, entry_id, other_id):

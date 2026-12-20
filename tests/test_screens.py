@@ -32,7 +32,7 @@ from pet.core.model import ModelCall
 from pet.core.ports import Heard, ModelError
 from pet.cli import exercises
 from pet.core.clock import FixedClock
-from pet.core.rules import Vote
+from pet.core.rules import Objection, Vote
 from pet.texts import Menu
 from pet.sessions.exercises import choose
 
@@ -242,6 +242,9 @@ class Screens(unittest.TestCase):
         records.talk.log_turn("chat", "typed, not heard", False)
         for vote in (Vote.USEFUL, Vote.USEFUL, Vote.UNNEEDED):
             records.talk.log_correction("I goes home.", "I go home.", vote)
+        for objection in (None, None, Objection.FINE, Objection.MISHEARD):
+            records.progress.log("s:this is sentence0", "say", objection=objection)
+        records.progress.log("s:this is sentence0", "translate", mistakes=2)
         self.check("tech", lambda: stats.tech(Sessions(records)), Keys([]))  # ./talk --tech
 
     def test_switching_models(self):

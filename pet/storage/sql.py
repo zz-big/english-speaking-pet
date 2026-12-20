@@ -3,7 +3,9 @@
 # user.db is the learner's own and never rebuilt.
 # Each step changes an existing table of user.db, which keeps the learner's records: step n takes a database from
 # version n to n + 1 (PRAGMA user_version), and USER_SCHEMA always describes the version after the last step.
-MIGRATIONS: tuple[str, ...] = ()
+MIGRATIONS: tuple[str, ...] = (
+    "ALTER TABLE review ADD COLUMN objection TEXT",  # 1
+)
 VERSION = "PRAGMA user_version"
 SET_VERSION = "PRAGMA user_version = {}"  # a pragma takes no parameters
 ANY_TABLE = "SELECT 1 FROM sqlite_master WHERE type = 'table'"
@@ -29,7 +31,8 @@ CREATE TABLE IF NOT EXISTS review (     -- every answer, append only
   grade TEXT,
   mistakes INTEGER NOT NULL DEFAULT 0, hints INTEGER NOT NULL DEFAULT 0, ms INTEGER NOT NULL DEFAULT 0,
   answer TEXT, elapsed_days REAL,
-  outcome TEXT NOT NULL);         -- only an answered row's grade, mistakes and hints say anything
+  outcome TEXT NOT NULL,          -- only an answered row's grade, mistakes and hints say anything
+  objection TEXT);                -- the learner's word that a verdict of wrong was not
 CREATE INDEX IF NOT EXISTS review_entry ON review (entry_id, skill);
 CREATE TABLE IF NOT EXISTS confusion (
   entry_id TEXT NOT NULL, other_id TEXT NOT NULL, n INTEGER NOT NULL, last_at TEXT NOT NULL,
@@ -220,8 +223,9 @@ RECENT_PHRASES = PHRASE + "WHERE p.step != :known ORDER BY p.last_seen DESC LIMI
 PHRASES_OF = PHRASE + "WHERE i.id IN (SELECT value FROM json_each(?))"
 
 ADD_REVIEW = """
-INSERT INTO review (at, entry_id, exercise, skill, grade, mistakes, hints, ms, answer, elapsed_days, outcome)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO review (at, entry_id, exercise, skill, grade, mistakes, hints, ms, answer, elapsed_days, outcome,
+                    objection)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 """
 SKILL = "SELECT skill, card, due, lapses FROM skill WHERE entry_id = ? AND skill = ?"
 SKILLS_OF = "SELECT skill, card, due, lapses FROM skill WHERE entry_id = ? ORDER BY skill"
@@ -296,6 +300,10 @@ SELECT first_sound_ms
  ORDER BY first_sound_ms
 """
 VOTES = "SELECT vote, COUNT(*) AS n FROM correction GROUP BY vote"
+OVERRULED = """
+SELECT exercise, COUNT(*) AS n, COUNT(objection) AS overruled, TOTAL(objection = 'misheard') AS misheard
+  FROM review WHERE exercise IN ('say', 'translate') GROUP BY exercise ORDER BY exercise
+"""
 ADD_MODEL_CALL = """
 INSERT INTO model_call (at, task, model, outcome, attempts, ms, first_ms, sent, received)
 VALUES (:at, :task, :model, :outcome, :attempts, :ms, :first_ms, :sent, :received)
