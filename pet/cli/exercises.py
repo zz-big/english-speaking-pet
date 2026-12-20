@@ -63,8 +63,8 @@ def type_out(p: Practice, item, task, prompt, answer, render, labels):
     return result
 
 
-def order(p: Practice, item):
-    task = EXERCISES["order"].task(item)
+def order(p: Practice, item, task=None):
+    task = task or EXERCISES["order"].task(item)
     return type_out(p, item, task, item.zh, item.en,
                     lambda done, missed: screens.order_line(task.parts, task.shuffled, done, missed),
                     screens.KEYS["order"])
@@ -72,9 +72,9 @@ def order(p: Practice, item):
 
 def fill(p: Practice, item):
     fill_ = p.round.exercise
-    if fill_.rebuild_first(item):
-        rebuilt = order(p, item)
-        if rebuilt.grade == "again":
+    if (rebuild := fill_.rebuild(item)) is not None:
+        rebuilt = order(p, item, rebuild)
+        if not fill_.goes_on(rebuilt):
             return rebuilt
     task = fill_.task(item)
 

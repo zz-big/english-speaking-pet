@@ -25,7 +25,7 @@ def browse(reading: Reading, speaker):
         if k == "enter" and at < len(items):
             Page(reading, items[at].id, speaker).run()
         elif k == "enter":
-            if (text := ui.paste(screens.pasting)) is None:
+            if (text := ui.paste(partial(screens.pasting, reading.preview))) is None:
                 continue
             if article_id := reading.paste(text):
                 Page(reading, article_id, speaker).run()

@@ -10,9 +10,9 @@ from unittest import mock
 from pet.agent.runtime import Runner
 from pet.storage.store import Database
 from pet.core import agenda, context, profile
-from pet.core.model import Term
+from pet.core.model import Item, Memory, Term
 from pet.core.ports import MalformedAnswer, ModelError
-from pet.core.rules import FINE, MISHEARD, now
+from pet.core.rules import FINE, HARD_AFTER, MISHEARD, now
 from pet.core.text import language, split_article
 from pet.sessions.exercises import EXERCISES, KNOWN, base
 from pet.sessions.exercises.say import Said
@@ -329,6 +329,20 @@ class TooEasy(SessionCase):
         Sessions(self.records, models()).bring_back(first.id)
         self.assertEqual(progress.known(), [])
         self.assertIn(first.id, {i.id for i in agenda.more(self.records, 3)})  # new again
+
+
+class Rebuilding(unittest.TestCase):
+    def test_a_sentence_often_forgotten_is_put_in_order_before_filling_in(self):
+        fill = EXERCISES["fill"]
+
+        def item(kind, lapses):
+            return Item("s:x", kind, "I go home now.", "我现在回家。", "I go home now.", "我现在回家。", "go home",
+                        memory=Memory("recall_en", "", "", lapses))
+        self.assertIsNotNone(fill.rebuild(item("sentence", HARD_AFTER)))
+        self.assertIsNone(fill.rebuild(item("sentence", HARD_AFTER - 1)))
+        self.assertIsNone(fill.rebuild(item("word", HARD_AFTER)))  # a word gets another sentence instead
+        self.assertTrue(fill.goes_on(base.Graded(1)))
+        self.assertFalse(fill.goes_on(base.MISSED))  # not put back together: no filling in
 
 
 class Days(SessionCase):

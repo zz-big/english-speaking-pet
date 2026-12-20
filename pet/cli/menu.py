@@ -79,31 +79,32 @@ def settings(setting: Setting, speaker, remembering: Remembering):
     at = 0
     while True:
         view, s = setting.view(), setting.load()
-        k, at = ui.pick(partial(screens.settings, view), 9 if setting.chosen else 7, at)
+        names = [name for name, _, _ in screens.settings_rows(view)]
+        k, at = ui.pick(partial(screens.settings, view), len(names), at)
         if k == "esc":
             return
         if k != "enter":
             continue
-        pick = str(at + 1)
-        if pick == "1":
+        pick = names[at]
+        if pick == "deck":
             pick_deck(setting)
-        elif pick == "2":
+        elif pick == "per_day":
             pick_per_day(setting)
-        elif pick == "3":
+        elif pick == "chat_level":
             if level := choose(Settings.chat_level, [(v, Settings.chat_levels[v]) for v in LEVELS], s.chat_level):
                 setting.save(chat_level=level)
-        elif pick == "4":
+        elif pick == "speed":
             if speed := choose(Settings.speed, [(v, Settings.speeds[v]) for v in SPEEDS], s.speed):
                 setting.save(speed=speed)
-        elif pick == "5":
+        elif pick == "correct":
             if timing := choose(Settings.correct, [(t, Settings.timings[t]) for t in TIMINGS], s.correct):
                 setting.save(correct=timing)
-        elif pick == "6":
+        elif pick == "voice":
             pick_voice(setting)
-        elif pick == "7":
+        elif pick == "memory":
             memory(remembering)
         else:
-            pick_model(setting, "llm" if pick == "8" else "asr")
+            pick_model(setting, pick)
         apply_speed(setting, speaker)
 
 

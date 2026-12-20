@@ -6,7 +6,6 @@ from ..texts import (Articles, Chat, Common, Detail, Done, Drill, Errors, Exerci
 from .ui import blue, bold, dim, focus, green, keys, red, typed
 from .view import Screen, column, width
 from ..core.model import Article, Paragraph
-from ..core.text import split_article
 from ..sessions.articles import chinese, english
 from ..sessions.views import MenuView, SettingsView, SkillView, StatsView
 
@@ -92,18 +91,25 @@ def options(title, labels, current, back, at):
     return Screen(title, tuple(rows), list_keys(Common.ok, back))
 
 
-def settings(v: SettingsView, at):
-    rows = [(Settings.deck, f"{v.deck}  {dim(v.deck_note)}"),
-            (Settings.per_day, Settings.per_day_value.format(n=v.per_day) + dim(Settings.per_day_note)),
-            (Settings.chat_level, Settings.chat_levels[v.chat_level]),
-            (Settings.speed, Settings.speeds[v.speed]),
-            (Settings.correct, Settings.timings[v.timing]),
-            (Settings.voice, Settings.voice_states[v.silent]),
-            (Settings.memory, Memory.row.format(n=v.remembered))]
+def settings_rows(v: SettingsView):
+    """(name, label, value) in the order shown; the name says what Enter on the row changes."""
+    rows = [("deck", Settings.deck, f"{v.deck}  {dim(v.deck_note)}"),
+            ("per_day", Settings.per_day, Settings.per_day_value.format(n=v.per_day) + dim(Settings.per_day_note)),
+            ("chat_level", Settings.chat_level, Settings.chat_levels[v.chat_level]),
+            ("speed", Settings.speed, Settings.speeds[v.speed]),
+            ("correct", Settings.correct, Settings.timings[v.timing]),
+            ("voice", Settings.voice, Settings.voice_states[v.silent]),
+            ("memory", Settings.memory, Memory.row.format(n=v.remembered))]
     if v.models:
-        rows += [(Settings.llm, model_label("llm", v.models[0])), (Settings.asr, model_label("asr", v.models[1]))]
+        rows += [("llm", Settings.llm, model_label("llm", v.models[0])),
+                 ("asr", Settings.asr, model_label("asr", v.models[1]))]
+    return rows
+
+
+def settings(v: SettingsView, at):
     return Screen(Settings.title, tuple(column(f"{pointer(n == at)} {n + 1}  {label}", value, LABELS + 5)
-                                        for n, (label, value) in enumerate(rows)), list_keys(Settings.change))
+                                        for n, (_, label, value) in enumerate(settings_rows(v))),
+                  list_keys(Settings.change))
 
 
 def model_label(kind, label):
@@ -512,10 +518,10 @@ PREVIEW_LINES = 6
 PREVIEW_WIDTH = 60
 
 
-def pasting(text):
+def pasting(preview, text):
     """What has been pasted so far: the start and end of it, and the title and paragraphs it will be saved as."""
     body = [Articles.paste_how, ""]
-    if parts := split_article(text):
+    if parts := preview(text):
         title, lang, paragraphs = parts
         lines = [line.strip() for line in text.splitlines() if line.strip()]
         shown = lines if len(lines) <= PREVIEW_LINES + 1 else [*lines[:PREVIEW_LINES], "…", lines[-1]]
