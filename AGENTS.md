@@ -57,6 +57,9 @@ uv run python scripts/content/review.py   # confirm, edit or reject draft words
 - States and enumerations (steps, grades, verdicts, objections, event kinds, settings, enum columns) are `StrEnum`s,
   shared ones in `core/rules.py`, and pinned by table tests in `tests/test_specs.py`; change a value and its table
   together. Compare with members, never with string literals.
+- Time comes from `records.clock` (`core/clock.py`), the one home of the learning day; nothing else calls
+  `datetime.now()`. Times are aware `datetime`s between layers and UTC ISO text only inside `storage`; tests
+  inject a `FixedClock` instead of patching `now`.
 - A session's flow is tested without an interface in `tests/test_sessions.py`; every screen is a snapshot in
   `tests/snapshots/`.
 - English in code, comments and commits. Chinese only in `texts.py`, `setup`, `README.zh-CN.md`, the dictionary,

@@ -1,4 +1,3 @@
-import datetime as dt
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -59,7 +58,6 @@ class Vote(StrEnum):
     MISHEARD = "misheard"
 
 
-DAY_STARTS = 4
 NEW, DONE, STUDY, KNOWN = Step.NEW, Step.DONE, Step.FLASH, Step.KNOWN
 # A word's only test is writing it: choosing its meaning would only repeat what studying rated.
 PATHS = {"word": (Step.FLASH, Step.FILL), "sentence": (Step.FLASH, Step.CHOOSE, Step.ORDER, Step.FILL, Step.SAY)}
@@ -72,22 +70,6 @@ ERROR_KINDS = ("tense", "agreement", "plural", "article", "verb_form", "preposit
                "other")
 HARD_AFTER = 3  # lapses
 STRONG_DAYS = 21  # FSRS stability
-
-
-def now():
-    return dt.datetime.now(dt.timezone.utc)
-
-
-def learning_day(at=None) -> dt.date:
-    at = (at or dt.datetime.now()).astimezone()
-    return (at - dt.timedelta(hours=DAY_STARTS)).date()
-
-
-def day_bounds(at=None):
-    """UTC ISO strings. A day turns at 4 am, so late nights count as one."""
-    at = (at or dt.datetime.now()).astimezone()
-    start = (at - dt.timedelta(hours=DAY_STARTS)).replace(hour=DAY_STARTS, minute=0, second=0, microsecond=0)
-    return [t.astimezone(dt.timezone.utc).isoformat() for t in (start, start + dt.timedelta(days=1))]
 
 
 def grade_of(mistakes, hints, slips=1):

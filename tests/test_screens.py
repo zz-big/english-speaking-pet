@@ -14,6 +14,7 @@ import tempfile
 import time
 import types
 import unittest
+from zoneinfo import ZoneInfo
 from pathlib import Path
 from unittest import mock
 
@@ -28,17 +29,12 @@ from pet.storage.sql import CONTENT_SCHEMA
 from pet.core.model import ModelCall
 from pet.core.ports import ModelError
 from pet.cli import exercises
+from pet.core.clock import FixedClock
 from pet.texts import Menu
 from pet.sessions.exercises import choose
 
 SNAPSHOTS = Path(__file__).resolve().parent / "snapshots"
 NOW = dt.datetime(2026, 12, 18, 2, 0, tzinfo=dt.timezone.utc)  # 10:00 in Shanghai
-
-
-class Frozen(dt.datetime):
-    @classmethod
-    def now(cls, tz=None):
-        return NOW.astimezone(tz) if tz else NOW.astimezone().replace(tzinfo=None)
 
 
 def library(path):
@@ -184,19 +180,17 @@ class Screens(unittest.TestCase):
         self.dir = Path(tmp.name)
         library(self.dir / "content.db")
         random.seed(0)
-        os.environ["TZ"] = "Asia/Shanghai"
+        os.environ["TZ"] = "Asia/Shanghai"  # article dates are shown in the computer's zone
         time.tzset()
         ticks = itertools.count()
-        for patch in (mock.patch.object(ui, "TTY", False), mock.patch("datetime.datetime", Frozen),
-                      mock.patch("pet.core.rules.now", lambda: NOW), mock.patch("pet.storage.store.now", lambda: NOW),
-                      mock.patch("pet.sessions.stats.now", lambda: NOW), mock.patch.object(exercises, "PAUSE_NOTE", 0),
+        for patch in (mock.patch.object(ui, "TTY", False), mock.patch.object(exercises, "PAUSE_NOTE", 0),
                       mock.patch("time.perf_counter", lambda: float(next(ticks)))):
             patch.start()
             self.addCleanup(patch.stop)
 
     def records(self, name="user.db"):
         """The records of a new learner, and the connection under them for setting up a scene."""
-        db = Database(self.dir / name, self.dir / "content.db")
+        db = Database(self.dir / name, self.dir / "content.db", FixedClock(NOW, ZoneInfo("Asia/Shanghai")))
         db.conn.create_function("random", 0, lambda: random.randint(-2**62, 2**62))
         return db.records(), db.conn
 

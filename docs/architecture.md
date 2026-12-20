@@ -53,8 +53,9 @@
 | 模块 | 职责 |
 |---|---|
 | `model.py` | 各层之间传递的不可变值：`Item`、`Memory`、`Settings`、`Deck`、`Phrase`、统计行、文章的 `Article`、`Paragraph` 等。`sqlite3.Row` 和松散的 dict 不会传出存储层 |
-| `ports.py` | 接口和语音格式（`SAMPLE_RATE`）：`Recognizer`、`ChatModel`、`StructuredModel`（合起来是 `Models`）、`Voice`、`Microphone`、`Scheduler`，以及学习者数据 `Records`，分八部分：`library`、`progress`、`settings`、`talk`、`stats`、`articles`、`calls`（模型调用记录）、`profile`（关于学习者的观察和决定、每次聊天的开场话题，都只追加）；模型的回答格式不对时抛出 `MalformedAnswer`，写到长度上限被截断时抛出 `Truncated`（都是 `ModelError` 的一种） |
-| `rules.py` | 学习规则：练习步骤（`PATHS`）、能力、评分、学习日、`CHAT_LEVELS`、记忆槽位（`SLOTS`）和错误类型（`ERROR_KINDS`） |
+| `ports.py` | 接口和语音格式（`SAMPLE_RATE`）：`Recognizer`、`ChatModel`、`StructuredModel`（合起来是 `Models`）、`Voice`、`Microphone`、`Scheduler`，以及学习者数据 `Records`，分八部分：`library`、`progress`、`settings`、`talk`、`stats`、`articles`、`calls`（模型调用记录）、`profile`（关于学习者的观察和决定、每次聊天的开场话题，都只追加），再加上记录用的 `clock`；模型的回答格式不对时抛出 `MalformedAnswer`，写到长度上限被截断时抛出 `Truncated`（都是 `ModelError` 的一种） |
+| `rules.py` | 学习规则和共用的枚举（`StrEnum`）：练习步骤（`Step`、`PATHS`）、能力（`Skill`）、评分（`Grade`）、判定（`Judged`）、异议（`Objection`）、纠错投票（`Vote`）、`CHAT_LEVELS`、记忆槽位（`SLOTS`）和错误类型（`ERROR_KINDS`） |
+| `clock.py` | 时间：`Clock` 给出现在（带时区的 UTC）和本地时区，学习日（本地凌晨 4 点切分）和它的起止只在这里算；测试注入 `FixedClock`。时间在各层之间是 `datetime`，只在存储层和 UTC ISO 文本互转 |
 | `profile.py` | 关于学习者的事：`merge(观察, 决定)` 得出当前事实和要确认的改动，`current()` 选出今天还用得上的 |
 | `memory.py` | 基于 `Scheduler` 的评分规则：每项能力每个学习日只评一次，复习顺序 |
 | `agenda.py` | 今天要做什么：到期的复习和按设置来的新内容；为规划取材料（今天练过多少、上次翻错的、快忘的、常犯的错） |
@@ -67,7 +68,7 @@
 | 模块 | 实现 | 依靠 |
 |---|---|---|
 | `sql.py` | — | 两个建表语句和全部查询，都是具名常量 |
-| `store.py` | `Records`（每部分一个类） | SQLite：打开 `user.db`，以只读方式挂上 `content.db`；一个连接加一把锁，聊天后台线程记录模型调用时不会插进别的事务 |
+| `store.py` | `Records`（每部分一个类） | SQLite：打开 `user.db`，以只读方式挂上 `content.db`；时间按 UTC ISO 文本存（`stamp`），读出时转回 `datetime`；一个连接加一把锁，聊天后台线程记录模型调用时不会插进别的事务 |
 | `fsrs.py` | `Scheduler` | `fsrs` 包；记忆状态以不透明的 `card` 存进 `skill` 表 |
 
 ### 本地模型（`pet/llm/`）

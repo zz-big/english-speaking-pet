@@ -8,7 +8,7 @@ from enum import StrEnum
 
 from ..core import agenda, coach, context, profile
 from ..core.ports import ModelError, Records
-from ..core.rules import Skill, Vote, learning_day, now
+from ..core.rules import Skill, Vote
 from ..core.text import contains, words
 from ..agent import chat as talk
 from ..agent import memory
@@ -80,7 +80,7 @@ class Chatting:
         self.practise = agenda.chat_focus(records)
         self.used = set()
         facts, _ = profile.merge(records.profile.observations(), records.profile.decisions())
-        in_use = profile.current(facts, learning_day())
+        in_use = profile.current(facts, self.records.clock)
         known = context.card(in_use)
         self.topic = coach.topic(in_use, records.profile.topics(coach.TOPIC_GAP))
         self.system = talk.persona(self.level, [t.en for t in self.targets], known, self.practise)
@@ -103,7 +103,7 @@ class Chatting:
     def open(self):
         self.models.ensure()
         failed = False
-        for e in self.reply(talk.opening(self.topic, learning_day().isoformat()), task="open"):
+        for e in self.reply(talk.opening(self.topic, self.records.clock.day().isoformat()), task="open"):
             failed = failed or e.kind == EventKind.FAILED
             yield e
         if not failed:  # a topic is used up only by an opening that was heard
@@ -281,9 +281,9 @@ class Chatting:
         log = self.records.profile
         before = log.observations()
         facts, _ = profile.merge(before, log.decisions())
-        found = memory.extract(self.models, learning_day().isoformat(), [(f.slot, f.value) for f in facts],
+        found = memory.extract(self.models, self.records.clock.day().isoformat(), [(f.slot, f.value) for f in facts],
                                [text for text, _ in said])
-        at = now().isoformat()
+        at = self.records.clock.now()
         log.observe([profile.Observation(0, at, slot, value, status, date, said[line][0], said[line][1])
                      for slot, value, status, date, line in found])
         seen = max((o.id for o in before), default=0)

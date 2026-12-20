@@ -3,7 +3,7 @@ import statistics
 
 from ..core import agenda
 from ..core.ports import Records
-from ..core.rules import DONE, HARD_AFTER, STRONG_DAYS, Grade, Step, learning_day, now
+from ..core.rules import DONE, HARD_AFTER, STRONG_DAYS, Grade, Step
 from .views import SkillView, StatsView
 
 SPARK = "▁▂▃▄▅▆▇█"
@@ -12,28 +12,25 @@ MIN_REVIEWS = 20  # fewer than this and a percentage means little
 FORGOTTEN = 9
 
 
-def local_day(iso):
-    return learning_day(dt.datetime.fromisoformat(iso)).isoformat() if iso else None
-
-
-def days_ago(n):
-    return (now() - dt.timedelta(days=n)).isoformat()
+def days_ago(records: Records, n):
+    return records.clock.now() - dt.timedelta(days=n)
 
 
 def minutes_left(records: Records, due, new):
-    pace = records.stats.pace(days_ago(30))
+    pace = records.stats.pace(days_ago(records, 30))
     per_new = sum(pace.get(e, default) for e, default in ((Step.FLASH, 4000), (Step.FILL, 10000)))
     return (due * pace.get(Step.FILL, 10000) + new * per_new) / 60000
 
 
 def streak(records: Records):
     """A day not yet started does not break it."""
-    days = sorted({local_day(at) for at in records.stats.practice_times()}, reverse=True)
-    count, day = 0, learning_day()
-    if days and dt.date.fromisoformat(days[0]) < day:
+    clock = records.clock
+    days = sorted({clock.day(at) for at in records.stats.practice_times()}, reverse=True)
+    count, day = 0, clock.day()
+    if days and days[0] < day:
         day -= dt.timedelta(days=1)
     for d in days:
-        if dt.date.fromisoformat(d) != day - dt.timedelta(days=count):
+        if d != day - dt.timedelta(days=count):
             break
         count += 1
     return count
@@ -42,7 +39,7 @@ def streak(records: Records):
 def summary(records: Records) -> StatsView:
     todo = agenda.today(records)
     due, new = todo.reviews(), len(todo.new) + len(todo.untested)
-    graded = records.stats.spaced_grades(days_ago(7))
+    graded = records.stats.spaced_grades(days_ago(records, 7))
     s = records.settings.load()
     progress, days = agenda.deck_progress(records, s)
     deck = next(d.title for d in records.library.decks() if d.id == s.deck)
@@ -50,7 +47,7 @@ def summary(records: Records) -> StatsView:
                      due=due, new=new, minutes=minutes_left(records, due, new), streak=streak(records),
                      memory={k: len(v) for k, v in memory(records).items()},
                      recalled=sum(g != Grade.AGAIN for g in graded), graded=len(graded),
-                     spent=records.stats.minutes_spent(days_ago(7)),
+                     spent=records.stats.minutes_spent(days_ago(records, 7)),
                      forgotten=tuple(records.stats.forgotten(FORGOTTEN)), too_easy=len(records.progress.known()))
 
 
@@ -59,7 +56,7 @@ def memory(records: Records):
     items = {}
     for c in records.stats.card_states():
         items.setdefault(c.entry_id, []).append(c)
-    t = now().isoformat()
+    t = records.clock.now()
     for entry, states in items.items():
         cards = [s for s in states if s.card]
         if max((s.lapses or 0) for s in states) >= HARD_AFTER:
@@ -76,7 +73,7 @@ def memory(records: Records):
 
 
 def curve(records: Records, card, days=(0, 1, 2, 4, 7, 14, 30)):
-    t = now()
+    t = records.clock.now()
     values = [records.scheduler.recall(card, t + dt.timedelta(days=d)) for d in days]
     line = "".join(SPARK[min(7, int(v * 8))] for v in values)
     return line, list(zip(days, values, strict=True))
@@ -88,8 +85,8 @@ def detail(records: Records, entry_id):
         line, points = curve(records, m.card)
         history = records.progress.history(entry_id, m.skill)[-8:]
         skills.append(SkillView(skill=m.skill, lapses=m.lapses, curve=line, points=tuple(points),
-                                due=dt.datetime.fromisoformat(m.due).astimezone(),
-                                grades=tuple((local_day(h.at)[5:], h.grade) for h in history)))
+                                due=m.due.astimezone(records.clock.zone()),
+                                grades=tuple((records.clock.day(h.at).strftime("%m-%d"), h.grade) for h in history)))
     return records.library.item(entry_id), records.progress.confusions(entry_id), skills
 
 

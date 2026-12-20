@@ -3,7 +3,7 @@ import datetime as dt
 from . import coach
 from .model import Settings, Today
 from .ports import Records
-from .rules import CHAT_LEVELS, Skill, Step, day_bounds, learning_day, path
+from .rules import CHAT_LEVELS, Skill, Step, path
 
 MISTAKE_DAYS = 30
 
@@ -20,12 +20,12 @@ def deck_progress(records: Records, settings: Settings | None = None):
 
 
 def learned_today(records: Records) -> int:
-    return records.progress.learned_since(day_bounds()[0])
+    return records.progress.learned_since(records.clock.bounds()[0])
 
 
 def today(records: Records) -> Today:
     s = records.settings.load()
-    end = day_bounds()[1]
+    end = records.clock.bounds()[1]
     progress = records.progress
     return Today(new=tuple(more(records, max(0, s.new_per_day - learned_today(records)), s)),
                  untested=tuple(progress.untested()),
@@ -36,13 +36,13 @@ def today(records: Records) -> Today:
 
 
 def done_today(records: Records):
-    done = records.talk.done_since(day_bounds()[0])
+    done = records.talk.done_since(records.clock.bounds()[0])
     return done.get("translate", 0), done.get("chat", 0)
 
 
 def translations(records: Records, n):
     level = CHAT_LEVELS[records.settings.load().chat_level]
-    start, end = day_bounds()
+    start, end = records.clock.bounds()
     library = records.library
     weak = [i.id for skill in (Skill.RECALL_EN, Skill.RECALL_ZH) for i in records.progress.due(skill, end)]
     missed = records.progress.missed_translations(coach.MISSED_MOST, start)  # not again the same learning day
@@ -52,7 +52,7 @@ def translations(records: Records, n):
 
 
 def chat_targets(records: Records):
-    progress, end = records.progress, day_bounds()[1]
+    progress, end = records.progress, records.clock.bounds()[1]
     to_say = [i.id for i in (*progress.due(Skill.SAY, end), *progress.never_said())]
     at_risk = [i.id for i in progress.due(Skill.RECALL_EN, end)]
     recent = [p.id for p in progress.recent_phrases(coach.CHAT_TARGETS)]
@@ -60,8 +60,8 @@ def chat_targets(records: Records):
 
 
 def mistakes(records: Records):
-    since = dt.datetime.combine(learning_day() - dt.timedelta(days=MISTAKE_DAYS), dt.time(), dt.timezone.utc)
-    return records.profile.error_kinds(since.isoformat())
+    clock = records.clock
+    return records.profile.error_kinds(clock.start(clock.day() - dt.timedelta(days=MISTAKE_DAYS)))
 
 
 def chat_focus(records: Records):

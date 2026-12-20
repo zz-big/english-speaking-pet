@@ -1,18 +1,18 @@
 """The sessions on their own, with no interface: what each feature's flow does, as any interface would drive it."""
 import datetime as dt
 import tempfile
-import time
 import types
 import unittest
+from zoneinfo import ZoneInfo
 from pathlib import Path
-from unittest import mock
 
 from pet.agent.runtime import Runner
 from pet.storage.store import Database
 from pet.core import agenda, context, profile
 from pet.core.model import Item, Memory, Term
 from pet.core.ports import MalformedAnswer, ModelError, Truncated
-from pet.core.rules import HARD_AFTER, Judged, Objection, now
+from pet.core.clock import FixedClock
+from pet.core.rules import HARD_AFTER, Judged, Objection
 
 from pet.core.text import language, split_article
 from pet.sessions.exercises import EXERCISES, KNOWN, base
@@ -57,7 +57,8 @@ class SessionCase(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         Book(Path(tmp.name) / "content.db")
-        self.db = Database(Path(tmp.name) / "user.db", Path(tmp.name) / "content.db")
+        self.clock = FixedClock(dt.datetime(2026, 12, 19, 10, tzinfo=dt.timezone.utc), ZoneInfo("Asia/Shanghai"))
+        self.db = Database(Path(tmp.name) / "user.db", Path(tmp.name) / "content.db", self.clock)
         self.records = self.db.records()
         self.records.settings.save(deck="daily")
 
@@ -269,10 +270,11 @@ class Planning(SessionCase):
 
     def test_translation_starts_with_what_went_wrong_then_what_is_slipping(self):
         log = self.records.progress.log
-        with mock.patch("pet.storage.store.now", return_value=dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=1)):
-            log("w:aterm1", "translate", mistakes=2)  # yesterday
-            log("w:aterm2", "translate", mistakes=2)
-            log("w:aterm2", "translate", mistakes=0)  # right the second time
+        self.clock.advance(days=-1)
+        log("w:aterm1", "translate", mistakes=2)  # yesterday
+        log("w:aterm2", "translate", mistakes=2)
+        log("w:aterm2", "translate", mistakes=0)  # right the second time
+        self.clock.advance(days=1)
         log("w:aterm0", "translate", mistakes=2)  # today: not again until tomorrow
         self.due("w:bterm0", skill="recall_en")
         questions = Sessions(self.records, models()).translating(True).questions
@@ -298,7 +300,7 @@ class Planning(SessionCase):
         self.assertIn("past tense", s.system)
 
     def test_chats_open_with_what_the_learner_told_and_take_turns(self):
-        at = now().isoformat()
+        at = self.clock.now()
         self.records.profile.observe([profile.Observation(0, at, "job", "nurse", "now"),
                                       profile.Observation(0, at, "event", "English exam", "now", "2099-01-01")])
         opened = []
@@ -367,13 +369,12 @@ class Days(SessionCase):
         self.assertTrue(s.first_run())
 
     def test_review_dates_are_local_learning_days(self):
-        with mock.patch.dict("os.environ", {"TZ": "Asia/Shanghai"}):
-            time.tzset()
-            try:
-                self.assertEqual(stats.local_day("2026-12-20T02:00:00+00:00"), "2026-12-20")  # 10 am in Beijing
-                self.assertEqual(stats.local_day("2026-12-19T19:00:00+00:00"), "2026-12-19")  # 3 am: the day before
-            finally:
-                time.tzset()
+        for at in ("2026-12-18T19:00:00+00:00", "2026-12-20T02:00:00+00:00"):  # 3 am and 10 am in Beijing
+            self.clock.at = dt.datetime.fromisoformat(at)
+            self.records.progress.log("w:aterm0", "fill", skill="recall_en")
+        _, _, skills = stats.detail(self.records, "w:aterm0")
+        self.assertEqual([day for day, _ in skills[0].grades], ["12-18", "12-20"])
+        self.assertEqual(stats.streak(self.records), 1)  # nothing on the 19th
 
 
 class Objections(SessionCase):
@@ -390,10 +391,10 @@ class Objections(SessionCase):
     def test_an_unjudged_translation_is_not_missed(self):
         t = Sessions(self.records, models()).translating(to_english=True)
         q = t.questions[0]
-        self.assertFalse(t.record(q, Verdict("unjudged"), "A cat.", None, 1.0))
+        self.assertFalse(t.record(q, Verdict(Judged.UNJUDGED), "A cat.", None, 1.0))
         self.assertEqual((t.done, t.right), (1, 0))
         self.assertEqual(self.q("SELECT mistakes, answer FROM review"), [(0, "unjudged")])
-        self.assertEqual(self.records.progress.missed_translations(5, "9999"), [])
+        self.assertEqual(self.records.progress.missed_translations(5, self.clock.bounds()[1]), [])
 
     def test_spoken_answer_settled(self):
         r = Round(self.records, EXERCISES["say"], [], "review", models=Runner(models()))
@@ -401,8 +402,8 @@ class Objections(SessionCase):
         self.assertIs(r.settle(Said(Judged.WRONG), Objection.FINE), base.RIGHT)
         self.assertEqual(self.q("SELECT misheard FROM turn"), [(0,)])
         r.heard("I like it", 5)
-        self.assertIs(r.settle(Said("wrong")), base.MISSED)
-        self.assertIs(r.settle(Said("unjudged")), base.UNJUDGED)
+        self.assertIs(r.settle(Said(Judged.WRONG)), base.MISSED)
+        self.assertIs(r.settle(Said(Judged.UNJUDGED)), base.UNJUDGED)
         r.heard("I like it", 5)
         self.assertIs(r.settle(Said(Judged.NONE), Objection.MISHEARD), base.MISSED)  # nothing said: nothing to dispute
         self.assertEqual(self.q("SELECT misheard FROM turn ORDER BY id"), [(0,), (0,), (1,)])

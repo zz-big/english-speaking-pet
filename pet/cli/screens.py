@@ -1,4 +1,3 @@
-import datetime as dt
 import re
 
 from ..texts import (Articles, Chat, Common, Detail, Done, Drill, Errors, Exercises, Input, Memory, Menu, Review,
@@ -417,7 +416,7 @@ def wrap(text, columns):
 def articles(items: list[Article], at=0):
     lines = [] if items else [Articles.none, ""]
     for n, a in enumerate(items[:ARTICLES_LISTED], 1):
-        when = dt.datetime.fromisoformat(a.read_at or a.created_at).astimezone().strftime("%m-%d")
+        when = (a.read_at or a.created_at).astimezone().strftime("%m-%d")
         state = when if a.done else Articles.partly.format(done=a.translated, total=a.paragraphs)
         row = f"{pointer(n - 1 == at)} {n}  {clip(a.title, TITLE_WIDTH)}"
         lines.append(column(row, dim(state), TITLE_WIDTH + 7))
@@ -496,7 +495,7 @@ def memory_page(facts, waiting, mistakes, at=0):
         lines = [Memory.none]
     else:
         lines = [column(f"{pointer(n - 1 == at)} {n}  {fact_line(f)}",
-                        dim(Memory.since.format(since=f.since[:10], times=f.times)), 42)
+                        dim(Memory.since.format(since=f"{f.since.astimezone():%Y-%m-%d}", times=f.times)), 42)
                  for n, f in enumerate(facts, 1)]
         if waiting:
             lines += ["", Memory.waiting, *(f"  {memory_ask(p)}" for p in waiting)]

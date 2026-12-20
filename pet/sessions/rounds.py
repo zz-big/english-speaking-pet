@@ -61,7 +61,7 @@ class Round:
 
     def credit(self, entry_id, skill):
         """Writing it from Chinese shows it is also recognised."""
-        if due_today(self.records.progress.memory(entry_id, skill)):
+        if due_today(self.records.progress.memory(entry_id, skill), self.records.clock):
             self.records.progress.log(entry_id, "implied", skill=skill)
 
 

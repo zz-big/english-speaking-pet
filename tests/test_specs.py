@@ -12,6 +12,7 @@ from pet.cli import exercises as cli_exercises
 from pet.cli import screens
 from pet.texts import Articles, Chat, Exercises, Summary, Translate
 from pet.core import coach, context, profile, rules
+from pet.core.clock import FixedClock
 from pet.core.model import Outcome
 from pet.core.ports import Problem
 from pet.core.rules import Grade, Judged, Objection, Skill, Step, Vote
@@ -159,7 +160,8 @@ class Judging(unittest.TestCase):
                                                                       translations_of=lambda ids: []),
                                         progress=types.SimpleNamespace(log=lambda *a, **k: None,
                                                                        due=lambda skill, before: [],
-                                                                       missed_translations=lambda n, before: []))
+                                                                       missed_translations=lambda n, before: []),
+                                        clock=FixedClock(dt.datetime(2026, 12, 19, 10, tzinfo=dt.timezone.utc)))
         t = Translating(None, records, to_english=True)
         q = types.SimpleNamespace(entry_id="s:x")
         for (verdict, said, objection), ok in table.items():
@@ -329,7 +331,7 @@ class Remembering(unittest.TestCase):
 
     def test_merge(self):
         def o(i, slot, value, status="now"):
-            return profile.Observation(i, f"2026-12-{i:02}T10:00:00+00:00", slot, value, status)
+            return profile.Observation(i, dt.datetime(2026, 12, i, 10, tzinfo=dt.timezone.utc), slot, value, status)
         yes, no = (lambda i: profile.Decision("yes", i)), (lambda i: profile.Decision("no", i))
 
         def gone(slot, value):
@@ -374,14 +376,15 @@ class Remembering(unittest.TestCase):
                              observations)
 
     def test_what_is_brought_up(self):
-        today = dt.date(2026, 12, 19)
+        clock = FixedClock(dt.datetime(2026, 12, 19, 10, tzinfo=dt.timezone.utc))
 
         def f(slot, value, last="2026-12-18", date=""):
-            return profile.Fact(slot, value, last + "T10:00:00+00:00", last + "T10:00:00+00:00", 1, date)
+            at = dt.datetime.fromisoformat(last + "T10:00:00+00:00")
+            return profile.Fact(slot, value, at, at, 1, date)
         facts = [f("hobby", "cooking"), f("job", "sales", "2026-09-01"), f("job", "nurse", "2026-08-01"),
                  f("event", "exam", date="2026-12-18"), f("event", "trip", date="2026-12-17"),
                  f("event", "wedding", "2026-11-18"), f("event", "move", "2026-11-20"), f("city", "Wuhan")]
-        self.assertEqual([x.value for x in profile.current(facts, today)],
+        self.assertEqual([x.value for x in profile.current(facts, clock)],
                          ["exam", "move", "Wuhan", "cooking"])  # sales: not mentioned for 109 days
 
     def test_a_weekday_is_the_next_one(self):

@@ -1,3 +1,4 @@
+import datetime as dt
 from dataclasses import dataclass, field
 from enum import StrEnum
 
@@ -8,7 +9,7 @@ from .rules import HARD_AFTER, NEW, Skill
 class Memory:
     skill: str
     card: str  # the scheduler's own record, opaque to the app
-    due: str  # UTC ISO time
+    due: dt.datetime
     lapses: int = 0
 
 
@@ -128,8 +129,8 @@ class Article:
     id: int
     title: str
     lang: str
-    created_at: str  # UTC ISO time
-    read_at: str | None = None
+    created_at: dt.datetime
+    read_at: dt.datetime | None = None
     view: str = "both"
     paragraphs: int = 0
     translated: int = 0
@@ -152,7 +153,7 @@ class CardState:
     entry_id: str
     step: str
     card: str | None
-    due: str | None
+    due: dt.datetime | None
     lapses: int
 
 
@@ -175,7 +176,7 @@ class ExerciseStat:
 
 @dataclass(frozen=True)
 class Graded:
-    at: str
+    at: dt.datetime
     grade: str
 
 

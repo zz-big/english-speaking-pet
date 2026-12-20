@@ -1,5 +1,6 @@
 import contextlib
 import dataclasses
+import datetime as dt
 import json
 import sqlite3
 import statistics
@@ -11,7 +12,8 @@ from ..core.model import (Article, CallStat, CardState, Confusion, Deck, DeckPro
                           Graded, Item, Memory, Outcome, Paragraph, Phrase, Sense, Sentence, Settings, Tech, Term)
 from ..core.ports import Records
 from ..core.profile import Decision, Observation
-from ..core.rules import DONE, KNOWN, NEW, STUDY, Judged, grade_of, now
+from ..core.clock import Clock
+from ..core.rules import DONE, KNOWN, NEW, STUDY, Judged, grade_of
 from ..core.text import printable
 from . import sql
 from .fsrs import FsrsScheduler
@@ -27,6 +29,20 @@ def _phrase(r):
     return Phrase(r["id"], r["en"], tuple(f for f in (r["forms"] or "").split("|") if f))
 
 
+def stamp(at: dt.datetime) -> str:
+    """Stored times are UTC ISO text, so that comparing them as text compares the times."""
+    return at.astimezone(dt.timezone.utc).isoformat()
+
+
+def _time(text):
+    return dt.datetime.fromisoformat(text) if text else None
+
+
+def _timed(row, *fields):
+    v = _values(row)
+    return v | {f: _time(v[f]) for f in fields}
+
+
 def _values(row):
     """Text is made safe to print: library, keyboard and model text all end up on the terminal."""
     return {k: printable(v) if isinstance(v, str) else v for k, v in dict(row).items()}
@@ -39,11 +55,12 @@ def _item(row, step=None, memory=None):
 
 
 def _memory(row):
-    return Memory(row["skill"], row["card"], row["due"], row["lapses"])
+    return Memory(row["skill"], row["card"], _time(row["due"]), row["lapses"])
 
 
 class Database:
-    def __init__(self, path, content):
+    def __init__(self, path, content, clock: Clock | None = None):
+        self.clock = clock or Clock()
         if not Path(content).exists():
             raise LibraryMissing(content)
         # Model calls are logged from the chat's background thread; the lock keeps them out of a transaction.
@@ -61,6 +78,9 @@ class Database:
     def one(self, query, *args, **named):
         with self.lock:
             return self.conn.execute(query, named or args).fetchone()
+
+    def now(self):
+        return stamp(self.clock.now())
 
     def run(self, query, *args, **named):
         with self.lock:
@@ -81,7 +101,7 @@ class Database:
         scheduler = scheduler or FsrsScheduler()
         return Records(library=SqlLibrary(self), progress=SqlProgress(self, scheduler), settings=SqlSettings(self),
                        talk=SqlTalkLog(self), stats=SqlStatistics(self), articles=SqlArticles(self),
-                       calls=SqlCallLog(self), profile=SqlProfile(self), scheduler=scheduler)
+                       calls=SqlCallLog(self), profile=SqlProfile(self), scheduler=scheduler, clock=self.clock)
 
 
 def open_records(path, content):
@@ -124,10 +144,10 @@ class SqlLibrary:
         return [found[i] for i in entry_ids if i in found]
 
     def add_item(self, en, zh, origin, gap="", note=""):
-        return self.db.run(sql.ADD_ITEM, en, zh, gap, note, origin, now().isoformat()).rowcount == 1
+        return self.db.run(sql.ADD_ITEM, en, zh, gap, note, origin, self.db.now()).rowcount == 1
 
     def report(self, entry_id):
-        self.db.run(sql.REPORT, entry_id, now().isoformat())
+        self.db.run(sql.REPORT, entry_id, self.db.now())
 
 
 class SqlProgress:
@@ -135,7 +155,7 @@ class SqlProgress:
         self.db, self.scheduler = db, scheduler
 
     def set_step(self, entry_id, step):
-        self.db.run(sql.SET_STEP, id=entry_id, step=step, at=now().isoformat())
+        self.db.run(sql.SET_STEP, id=entry_id, step=step, at=self.db.now())
 
     def untested(self):
         return [_item(r) for r in self.db.all(sql.UNTESTED, done=DONE, study=STUDY, known=KNOWN)]
@@ -143,13 +163,13 @@ class SqlProgress:
     def due(self, skill, before):
         rows = self.db.all(sql.DUE, skill=skill, done=DONE, known=KNOWN, before=before)
         items = [_item(r, memory=_memory(r)) for r in rows]
-        return rules_of_memory.at_risk_first(self.scheduler, items, now())
+        return rules_of_memory.at_risk_first(self.scheduler, items, self.db.clock.now())
 
     def never_said(self):
         return [_item(r) for r in self.db.all(sql.NEVER_SAID, done=DONE)]
 
     def learned_since(self, at):
-        return self.db.one(sql.LEARNED_SINCE, at=at, known=KNOWN)[0]
+        return self.db.one(sql.LEARNED_SINCE, at=stamp(at), known=KNOWN)[0]
 
     def known(self):
         return [_item(r) for r in self.db.all(sql.KNOWN, known=KNOWN)]
@@ -165,24 +185,23 @@ class SqlProgress:
         return [_memory(r) for r in self.db.all(sql.SKILLS_OF, entry_id)]
 
     def history(self, entry_id, skill):
-        return [Graded(r["at"], r["grade"]) for r in self.db.all(sql.HISTORY, entry_id, skill)]
+        return [Graded(_time(r["at"]), r["grade"]) for r in self.db.all(sql.HISTORY, entry_id, skill)]
 
     def log(self, entry_id, exercise, mistakes=0, hints=0, seconds=0.0, skill=None, answer=None, slips=1):
         review = None
         with self.db.transaction():
             if skill:
-                at = now()
                 review = rules_of_memory.review(self.scheduler, self.memory(entry_id, skill),
-                                                grade_of(mistakes, hints, slips), at)
+                                                grade_of(mistakes, hints, slips), self.db.clock)
                 if review:
-                    self.db.run(sql.SET_SKILL, entry_id, skill, review.card, review.due, review.lapses)
-            self.db.run(sql.ADD_REVIEW, now().isoformat(), entry_id, exercise, skill if review else None,
+                    self.db.run(sql.SET_SKILL, entry_id, skill, review.card, stamp(review.due), review.lapses)
+            self.db.run(sql.ADD_REVIEW, self.db.now(), entry_id, exercise, skill if review else None,
                         review and review.grade, mistakes, hints, round(seconds * 1000), answer,
                         review and review.elapsed)
         return review.grade if review else None
 
     def confused(self, entry_id, other_id):
-        self.db.run(sql.CONFUSED, entry_id, other_id, now().isoformat())
+        self.db.run(sql.CONFUSED, entry_id, other_id, self.db.now())
 
     def confusions(self, entry_id):
         return [Confusion(_item(r), r["n"]) for r in self.db.all(sql.CONFUSIONS, entry_id)]
@@ -195,7 +214,7 @@ class SqlProgress:
         return [found[i] for i in entry_ids if i in found]
 
     def missed_translations(self, n, before):
-        rows = self.db.all(sql.MISSED_TRANSLATIONS, n=n, before=before, unjudged=Judged.UNJUDGED)
+        rows = self.db.all(sql.MISSED_TRANSLATIONS, n=n, before=stamp(before), unjudged=Judged.UNJUDGED)
         return [r["entry_id"] for r in rows]
 
 
@@ -229,18 +248,18 @@ class SqlTalkLog:
         self.db = db
 
     def log_turn(self, kind, heard, voice, asr_ms=None, reply="", first_sound_ms=None):
-        return self.db.run(sql.ADD_TURN, now().isoformat(), kind, heard, int(voice), asr_ms, reply,
+        return self.db.run(sql.ADD_TURN, self.db.now(), kind, heard, int(voice), asr_ms, reply,
                            first_sound_ms).lastrowid
 
     def mark_misheard(self, turn_id):
         self.db.run(sql.MISHEARD, turn_id)
 
     def done_since(self, since):
-        return {r["kind"]: r["n"] for r in self.db.all(sql.DONE_SINCE, since=since)}
+        return {r["kind"]: r["n"] for r in self.db.all(sql.DONE_SINCE, since=stamp(since))}
 
     def log_correction(self, heard, corrected, vote, kind=""):
         with self.db.transaction():
-            correction_id = self.db.run(sql.ADD_CORRECTION, now().isoformat(), heard, corrected, vote).lastrowid
+            correction_id = self.db.run(sql.ADD_CORRECTION, self.db.now(), heard, corrected, vote).lastrowid
             if kind:
                 self.db.run(sql.ADD_CORRECTION_TAG, correction_id, kind)
 
@@ -250,19 +269,19 @@ class SqlStatistics:
         self.db = db
 
     def pace(self, since):
-        return {r["exercise"]: r["ms"] for r in self.db.all(sql.PACE, since)}
+        return {r["exercise"]: r["ms"] for r in self.db.all(sql.PACE, stamp(since))}
 
     def practice_times(self):
-        return [r["at"] for r in self.db.all(sql.PRACTICE_TIMES)]
+        return [_time(r["at"]) for r in self.db.all(sql.PRACTICE_TIMES)]
 
     def spaced_grades(self, since):
-        return [r["grade"] for r in self.db.all(sql.SPACED_GRADES, since)]
+        return [r["grade"] for r in self.db.all(sql.SPACED_GRADES, stamp(since))]
 
     def minutes_spent(self, since):
-        return self.db.one(sql.MS_SPENT, since)[0] / 60000
+        return self.db.one(sql.MS_SPENT, stamp(since))[0] / 60000
 
     def card_states(self):
-        return [CardState(**r) for r in map(dict, self.db.all(sql.MEMORY, known=KNOWN))]
+        return [CardState(**dict(r) | {"due": _time(r["due"])}) for r in self.db.all(sql.MEMORY, known=KNOWN)]
 
     def forgotten(self, n):
         return [Forgotten(**r) for r in map(_values, self.db.all(sql.FORGOTTEN, n=n, known=KNOWN))]
@@ -291,27 +310,27 @@ class SqlProfile:
     def observe(self, observations):
         with self.db.transaction():
             for o in observations:
-                self.db.run(sql.ADD_OBSERVATION, at=o.at, turn_id=o.turn_id, slot=o.slot, value=o.value,
+                self.db.run(sql.ADD_OBSERVATION, at=stamp(o.at), turn_id=o.turn_id, slot=o.slot, value=o.value,
                             status=o.status, date=o.date, quote=o.quote)
 
     def observations(self):
-        return [Observation(**r) for r in map(_values, self.db.all(sql.OBSERVATIONS))]
+        return [Observation(**_timed(r, "at")) for r in self.db.all(sql.OBSERVATIONS)]
 
     def decide(self, decision):
-        self.db.run(sql.ADD_DECISION, now().isoformat(), decision.kind, decision.observation_id, decision.slot,
+        self.db.run(sql.ADD_DECISION, self.db.now(), decision.kind, decision.observation_id, decision.slot,
                     decision.value)
 
     def decisions(self):
         return [Decision(**r) for r in map(dict, self.db.all(sql.DECISIONS))]
 
     def opened_with(self, fact):
-        self.db.run(sql.ADD_TOPIC, now().isoformat(), fact.slot if fact else "", fact.value if fact else "")
+        self.db.run(sql.ADD_TOPIC, self.db.now(), fact.slot if fact else "", fact.value if fact else "")
 
     def topics(self, n):
         return [(r["slot"], r["value"]) for r in self.db.all(sql.TOPICS, n)]
 
     def error_kinds(self, since):
-        return [(r["kind"], r["n"]) for r in self.db.all(sql.ERROR_KINDS, since)]
+        return [(r["kind"], r["n"]) for r in self.db.all(sql.ERROR_KINDS, stamp(since))]
 
 
 class SqlCallLog:
@@ -319,7 +338,7 @@ class SqlCallLog:
         self.db = db
 
     def log_call(self, call):
-        self.db.run(sql.ADD_MODEL_CALL, at=now().isoformat(), **dataclasses.asdict(call))
+        self.db.run(sql.ADD_MODEL_CALL, at=self.db.now(), **dataclasses.asdict(call))
 
 
 class SqlArticles:
@@ -327,15 +346,15 @@ class SqlArticles:
         self.db = db
 
     def all(self):
-        return [Article(**r) for r in map(_values, self.db.all(sql.ARTICLES))]
+        return [Article(**_timed(r, "created_at", "read_at")) for r in self.db.all(sql.ARTICLES)]
 
     def get(self, article_id):
         row = self.db.one(sql.ARTICLE, article_id)
-        return Article(**_values(row)) if row else None
+        return Article(**_timed(row, "created_at", "read_at")) if row else None
 
     def add(self, title, lang, paragraphs):
         with self.db.transaction():
-            article_id = self.db.run(sql.ADD_ARTICLE, title, lang, now().isoformat()).lastrowid
+            article_id = self.db.run(sql.ADD_ARTICLE, title, lang, self.db.now()).lastrowid
             for n, source in enumerate(paragraphs):
                 self.db.run(sql.ADD_PARAGRAPH, article_id, n, source)
         return article_id
@@ -360,7 +379,7 @@ class SqlArticles:
                 self.db.run(sql.ADD_TERM, article_id, t.source, t.target, n)
 
     def opened(self, article_id):
-        self.db.run(sql.READ_ARTICLE, now().isoformat(), article_id)
+        self.db.run(sql.READ_ARTICLE, self.db.now(), article_id)
 
     def rename(self, article_id, title):
         self.db.run(sql.RENAME_ARTICLE, title, article_id)

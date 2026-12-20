@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Iterator, Protocol, runtime_checkable
 
+from .clock import Clock
 from .profile import Decision, Fact, Observation
 from .model import (Article, CardState, Confusion, Deck, DeckProgress, Example, ExerciseStat, Forgotten, Graded,
                     Item, Memory, ModelCall, Paragraph, Term, Phrase, Sense, Sentence, Settings, Tech)
@@ -121,11 +122,11 @@ class Progress(Protocol):
 
     def untested(self) -> list[Item]: ...
 
-    def due(self, skill: str, before: str) -> list[Item]: ...
+    def due(self, skill: str, before: dt.datetime) -> list[Item]: ...
 
     def never_said(self) -> list[Item]: ...
 
-    def learned_since(self, at: str) -> int:
+    def learned_since(self, at: dt.datetime) -> int:
         """Entries first seen since then, less those found too easy."""
 
     def known(self) -> list[Item]: ...
@@ -150,7 +151,7 @@ class Progress(Protocol):
 
     def phrases(self, entry_ids: list[str]) -> list[Phrase]: ...
 
-    def missed_translations(self, n: int, before: str) -> list[str]:
+    def missed_translations(self, n: int, before: dt.datetime) -> list[str]:
         """Entries whose last translation was wrong and made before `before`, the latest first."""
 
 
@@ -166,21 +167,21 @@ class TalkLog(Protocol):
 
     def mark_misheard(self, turn_id: int) -> None: ...
 
-    def done_since(self, since: str) -> dict[str, int]:
+    def done_since(self, since: dt.datetime) -> dict[str, int]:
         """Sentences translated and chat turns since then."""
 
     def log_correction(self, heard: str, corrected: str, vote: str, kind: str = "") -> None: ...
 
 
 class Statistics(Protocol):
-    def pace(self, since: str) -> dict[str, float]:
+    def pace(self, since: dt.datetime) -> dict[str, float]:
         """Average milliseconds per answer, by exercise."""
 
     def practice_times(self) -> list[str]: ...
 
-    def spaced_grades(self, since: str) -> list[str]: ...
+    def spaced_grades(self, since: dt.datetime) -> list[str]: ...
 
-    def minutes_spent(self, since: str) -> float: ...
+    def minutes_spent(self, since: dt.datetime) -> float: ...
 
     def card_states(self) -> list[CardState]: ...
 
@@ -238,7 +239,7 @@ class Profile(Protocol):
     def topics(self, n: int) -> list[tuple[str, str]]:
         """What the last n chats opened with, the latest first."""
 
-    def error_kinds(self, since: str) -> list[tuple[str, int]]:
+    def error_kinds(self, since: dt.datetime) -> list[tuple[str, int]]:
         """Kinds of the corrections since then, the most frequent first; the ones the learner says were misheard
         do not count."""
 
@@ -258,3 +259,4 @@ class Records:
     calls: CallLog
     profile: Profile
     scheduler: Scheduler
+    clock: Clock

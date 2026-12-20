@@ -1,7 +1,8 @@
 import datetime as dt
 from dataclasses import dataclass, replace
 
-from .rules import ENDED, NOW, SINGLE_SLOTS, learning_day
+from .clock import Clock
+from .rules import ENDED, NOW, SINGLE_SLOTS
 from .text import words
 
 STALE_DAYS = 90  # unmentioned this long, a fact is kept but no longer brought up
@@ -14,7 +15,7 @@ NOT_CONTENT = {"a", "an", "the", "my", "to", "in", "at", "of", "for", "and", "as
 @dataclass(frozen=True)
 class Observation:
     id: int
-    at: str
+    at: dt.datetime
     slot: str
     value: str
     status: str
@@ -35,8 +36,8 @@ class Decision:
 class Fact:
     slot: str
     value: str
-    since: str
-    last: str
+    since: dt.datetime
+    last: dt.datetime
     times: int
     date: str = ""
     quote: str = ""
@@ -106,10 +107,12 @@ def merge(observations, decisions):
     return facts, pending
 
 
-def current(facts, today: dt.date):
+def current(facts, clock: Clock):
     """The facts worth bringing up today, the most pressing first: what is coming, then who the learner is."""
+    today = clock.day()
+
     def age(at):
-        return (today - learning_day(dt.datetime.fromisoformat(at))).days
+        return (today - clock.day(at)).days
 
     def live(f):
         if f.slot != "event":

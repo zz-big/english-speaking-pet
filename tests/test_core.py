@@ -11,6 +11,7 @@ import time
 import socket
 import types
 import unittest
+from zoneinfo import ZoneInfo
 from pathlib import Path
 from unittest import mock
 
@@ -30,7 +31,7 @@ from pet.voice.audio import FfmpegMicrophone, SayVoice, quality
 from pet.llm.llama import LlamaServer, form, pieces_of, post, stream
 from pet.llm.models import Endpoint, ServerModels, unlike
 from pet.config import Config, ConfigError, Model
-from pet.storage.store import Database
+from pet.storage.store import Database, stamp
 from pet.cli.chat import Chat
 from pet.agent.chat import sentences
 from pet.sessions.chat import Said, changed
@@ -39,7 +40,8 @@ from pet.core.ports import MicrophoneError, ModelError, Truncated
 from pet.core import agenda, rules
 from pet.core import memory as core_memory
 from pet.core.model import Item, Memory, Settings
-from pet.core.rules import DONE, day_bounds
+from pet.core.clock import FixedClock
+from pet.core.rules import DONE
 from pet.core.text import contains, printable, same
 from pet.texts import Done, Exercises
 
@@ -128,22 +130,24 @@ class Pieces(unittest.TestCase):
         self.assertEqual(say.unheard("I tend to feel sleepy.", "I tend to fill sleepy"), ["feel"])
         self.assertEqual(say.unheard("I can't go.", "i cannot go"), [])
 
-    def test_day_turns_at_four(self):
-        def local(day, hour):
-            return day_bounds(dt.datetime(2026, 12, day, hour).astimezone())
-
-        self.assertEqual(local(18, 2), local(17, 23))
-        self.assertNotEqual(local(18, 2), local(18, 9))
-
-    def test_a_stored_utc_time_falls_on_the_local_learning_day(self):
-        with mock.patch.dict(os.environ, {"TZ": "Asia/Shanghai"}):
-            time.tzset()
-            try:
-                at = dt.datetime(2026, 12, 20, 10).astimezone()
-                stored = dt.datetime.fromisoformat(at.astimezone(dt.timezone.utc).isoformat())
-                self.assertEqual(rules.learning_day(stored), dt.date(2026, 12, 20))
-            finally:
-                time.tzset()
+    def test_learning_days(self):
+        table = {  # (zone, local time): learning day, the local times it runs from and to
+            ("Asia/Shanghai", "2026-12-20 10:00"): ("2026-12-20", "2026-12-20 04:00", "2026-12-21 04:00"),
+            ("Asia/Shanghai", "2026-12-20 03:59"): ("2026-12-19", "2026-12-19 04:00", "2026-12-20 04:00"),
+            ("Asia/Shanghai", "2026-12-20 04:00"): ("2026-12-20", "2026-12-20 04:00", "2026-12-21 04:00"),
+            ("Asia/Shanghai", "2026-12-19 23:30"): ("2026-12-19", "2026-12-19 04:00", "2026-12-20 04:00"),
+            ("America/New_York", "2026-03-08 12:00"): ("2026-03-08", "2026-03-08 04:00", "2026-03-09 04:00"),  # DST
+            ("UTC", "2026-12-20 02:00"): ("2026-12-19", "2026-12-19 04:00", "2026-12-20 04:00"),
+        }
+        for (name, local), (day, start, end) in table.items():
+            zone = ZoneInfo(name)
+            at = dt.datetime.fromisoformat(local).replace(tzinfo=zone)
+            clock = FixedClock(at, zone)
+            self.assertEqual(clock.day().isoformat(), day, (name, local))
+            local_bounds = [f"{t.astimezone(zone):%Y-%m-%d %H:%M}" for t in clock.bounds()]
+            self.assertEqual(local_bounds, [start, end], (name, local))
+            stored = dt.datetime.fromisoformat(stamp(at))  # UTC text in user.db
+            self.assertEqual(clock.day(stored).isoformat(), day, (name, local))
 
     def test_changed_part_becomes_the_gap(self):
         self.assertEqual(changed("Yesterday I go to the park.", "Yesterday I went to the park."), "went to")
@@ -165,16 +169,20 @@ class MemoryRules(unittest.TestCase):
 
     def test_one_grade_per_skill_per_learning_day(self):
         s, at = self.Counting(), dt.datetime(2026, 12, 18, 12, tzinfo=dt.timezone.utc)
-        first = core_memory.review(s, None, "again", at)
+        clock = FixedClock(at)
+        first = core_memory.review(s, None, "again", clock)
         self.assertEqual((first.card, first.lapses, first.elapsed), ("1", 0, None))  # a first miss is no lapse
         s.at = at
-        self.assertIsNone(core_memory.review(s, Memory("say", "1", "", 0), "good", at + dt.timedelta(hours=1)))
-        later = core_memory.review(s, Memory("say", "1", "", 0), "again", at + dt.timedelta(days=2))
+        memory = Memory("say", "1", at, 0)
+        clock.advance(hours=1)
+        self.assertIsNone(core_memory.review(s, memory, "good", clock))
+        clock.advance(days=2, hours=-1)
+        later = core_memory.review(s, memory, "again", clock)
         self.assertEqual((later.card, later.lapses, later.elapsed), ("2", 1, 2.0))
 
     def test_weak_spots_then_the_least_remembered_first(self):
         def item(id, card, lapses):
-            return Item(id, "word", id, "", id, "", id, memory=Memory("recall_en", card, "", lapses))
+            return Item(id, "word", id, "", id, "", id, memory=Memory("recall_en", card, None, lapses))
         order = core_memory.at_risk_first(self.Counting(), [item("a", "1", 0), item("b", "4", 0), item("c", "9", 3)],
                                           dt.datetime.now(dt.timezone.utc))
         self.assertEqual([i.id for i in order], ["c", "b", "a"])
@@ -487,6 +495,7 @@ class StoreCase(unittest.TestCase):
         self.dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.dir.cleanup)
         self.content = Path(self.dir.name) / "content.db"
+        self.clock = FixedClock(dt.datetime(2026, 12, 19, 10, tzinfo=dt.timezone.utc), ZoneInfo("Asia/Shanghai"))
         self.book = Book(self.content)
         self.db = self.open()
         self.records = self.db.records()
@@ -497,7 +506,7 @@ class StoreCase(unittest.TestCase):
             self.addCleanup(patch.stop)
 
     def open(self, name="user.db"):
-        return Database(Path(self.dir.name) / name, self.content)
+        return Database(Path(self.dir.name) / name, self.content, self.clock)
 
     def player(self, **kw):
         return Player(self.book, **kw)
@@ -580,12 +589,12 @@ class StoreCase(unittest.TestCase):
     def test_review_log_rebuilds_the_memory_state(self):
         item, start = "w:aterm0", dt.datetime(2026, 12, 1, 12, tzinfo=dt.timezone.utc)
         for day, mistakes in ((0, 0), (2, 3), (3, 0), (9, 1), (30, 0)):
-            with mock.patch("pet.storage.store.now", return_value=start + dt.timedelta(days=day)):
-                self.records.progress.log(item, "fill", mistakes, skill="recall_en")
+            self.clock.at = start + dt.timedelta(days=day)
+            self.records.progress.log(item, "fill", mistakes, skill="recall_en")
         stored = self.q("SELECT card, lapses FROM skill WHERE entry_id = ?", item)[0]
         rebuilt = None
         for g in self.records.progress.history(item, "recall_en"):  # replay the log alone
-            rebuilt, _ = self.records.scheduler.review(rebuilt, g.grade, dt.datetime.fromisoformat(g.at))
+            rebuilt, _ = self.records.scheduler.review(rebuilt, g.grade, g.at)
         self.assertAlmostEqual(Card.from_json(rebuilt).stability, Card.from_json(stored[0]).stability)
         self.assertEqual(stored[1], 1)
         self.assertEqual(self.q("SELECT elapsed_days FROM review ORDER BY id")[1], (2.0,))
@@ -822,20 +831,17 @@ class StoreCase(unittest.TestCase):
         self.assertEqual(self.records.library.item("w:aterm0").zh, "词[31m")
 
     def test_a_missed_translation_comes_back_on_a_later_day(self):
-        start = dt.datetime(2026, 12, 19, 10, tzinfo=dt.timezone.utc)
-        log = self.records.progress.log
-        with mock.patch("pet.storage.store.now", return_value=start):
-            log("w:aterm0", "translate", mistakes=2)
-            log("w:aterm1", "translate", mistakes=2)
-            log("w:aterm1", "translate", mistakes=0)  # right the second time: done with it
+        log, clock = self.records.progress.log, self.clock
+        log("w:aterm0", "translate", mistakes=2)
+        log("w:aterm1", "translate", mistakes=2)
+        log("w:aterm1", "translate", mistakes=0)  # right the second time: done with it
         missed = self.records.progress.missed_translations
-        today, tomorrow = rules.day_bounds(start), rules.day_bounds(start + dt.timedelta(days=1))
-        self.assertEqual(missed(5, today[0]), [])  # not again the same day
-        self.assertEqual(missed(5, tomorrow[0]), ["w:aterm0"])
-        with mock.patch("pet.storage.store.now", return_value=start + dt.timedelta(days=1)):
-            log("w:aterm0", "translate", answer=rules.Judged.UNJUDGED)
-        later = rules.day_bounds(start + dt.timedelta(days=3))
-        self.assertEqual(missed(5, later[0]), ["w:aterm0"])  # the model could not judge the try: still missed
+        self.assertEqual(missed(5, clock.bounds()[0]), [])  # not again the same day
+        self.assertEqual(missed(5, clock.bounds()[1]), ["w:aterm0"])
+        clock.advance(days=1)
+        log("w:aterm0", "translate", answer=rules.Judged.UNJUDGED)
+        clock.advance(days=2)
+        self.assertEqual(missed(5, clock.bounds()[0]), ["w:aterm0"])  # the model could not judge the try: still missed
 
     def test_a_word_is_said_in_chat_not_in_practice(self):
         unseen = agenda.more(self.records, 50)
