@@ -119,7 +119,7 @@ def card(title, progress, item: Item, back: Card | None):
     """A study card: its front, and once turned its meaning and example."""
     if back is None:
         buttons = [button("turn", Exercises.show_meaning, "enter", minor=True),  # or a click on the card
-                   button("again", App.play, "tab", minor=True), button("known", Exercises.too_easy, minor=True)]
+                   again(), button("known", Exercises.too_easy, minor=True)]
         return view("card", title, progress, buttons, front=heading(item), back=None)
     if item.kind == EntryKind.WORD:
         meanings = [f"{s.pos} {s.zh}".strip() for s in back.senses] or [item.zh]
@@ -127,7 +127,7 @@ def card(title, progress, item: Item, back: Card | None):
     else:
         meanings, example = [item.zh], None
     buttons = [button("rate", Exercises.knew, "1", "knew", True), button("rate", Exercises.unsure, "2", "unsure"),
-               button("rate", Exercises.forgot, "3", "forgot"), button("again", App.play, "tab", minor=True),
+               button("rate", Exercises.forgot, "3", "forgot"), again(),
                button("known", Exercises.too_easy, minor=True), button("report", Exercises.report, minor=True)]
     return view("card", title, progress, buttons, front=heading(item),
                 back={"meanings": meanings, "example": example, "note": item.note})
@@ -304,22 +304,27 @@ def correct_answer(item: Item, confusions):
     return {"en": item.use_en, "zh": item.use_zh, "lines": lines}
 
 
+def again():
+    return button("again", App.play, "tab", minor=True)
+
+
 def choice(title, progress, item: Item, shown, picked=None, confusions=()):
     """Meanings to pick from; once picked, which was right and which was picked."""
     def mark(o):
         return "" if picked is None else "good" if o.id == item.id else "bad" if o is picked else ""
     if picked is None:
-        return exercise(title, progress, [button("again", App.play, "tab", minor=True)], prompt=item.en, sub=item.ipa,
+        return exercise(title, progress, [again()], prompt=item.en, sub=item.ipa,
                         play=True,
                         choices=[{"label": o.zh, "mark": ""} for o in shown])
-    return exercise(title, progress, [button("next", Common.go_on, "enter", primary=True)], prompt=item.en,
+    return exercise(title, progress, [button("next", Common.go_on, "enter", primary=True), again()], prompt=item.en,
                     sub=item.ipa, play=True, choices=[{"label": o.zh, "mark": mark(o)} for o in shown],
                     answer=correct_answer(item, confusions))
 
 
 def ordering(title, progress, prompt, task, hint=True):
     pool = [{"text": task.parts[i], "used": i < task.done} for i in task.shuffled]
-    return exercise(title, progress, [button("hint", Exercises.hint, "enter")] if hint else [], prompt=prompt,
+    return exercise(title, progress, [*([button("hint", Exercises.hint, "enter")] if hint else []), again()],
+                    prompt=prompt,
                     order={"pool": pool, "built": " ".join(task.parts[:task.done]), "missed": task.misses > 0,
                            "how": Exercises.order_how})
 
@@ -328,7 +333,7 @@ def filling(title, progress, task, hint=True):
     at = task.spots[task.done] if not task.finished else len(task.gap)
     rest = "".join(c if i in task.given or not c.isalnum() else "_" for i, c in enumerate(task.gap) if i > at)
     how = Exercises.type_it_given if task.given else Exercises.type_it
-    return exercise(title, progress, [button("hint", Exercises.hint_one, "enter")] if hint else [],
+    return exercise(title, progress, [*([button("hint", Exercises.hint_one, "enter")] if hint else []), again()],
                     prompt=task.prompt, gap={"before": task.before, "typed": task.gap[:at], "rest": rest,
                                              "after": task.after, "missed": task.misses > 0, "how": how})
 
@@ -338,7 +343,7 @@ def typed_result(title, progress, item: Item, prompt, answer, clean):
         else []
     if not clean:
         lines.append(f"{item.note}  {Drill.try_again}".strip())
-    return exercise(title, progress, [button("next", Common.next, "enter", primary=True)], prompt=prompt,
+    return exercise(title, progress, [button("next", Common.next, "enter", primary=True), again()], prompt=prompt,
                     feedback=[said(f"{answer} \u2713", "good"), *map(said, lines)])
 
 
@@ -365,12 +370,12 @@ def spoken(title, progress, item: Item, answer, verdict: Spoken, confusions):
         lines.append(said(Exercises.also_right.format(answer=item.use_en), "good"))
         if verdict.better:
             lines.append(better(verdict.better, verdict.changed))
-        return exercise(title, progress, [*objections(False, False), button("again", App.play, "tab", minor=True)],
+        return exercise(title, progress, [*objections(False, False), again()],
                         prompt=item.use_zh, feedback=lines)
     if verdict.unheard:
         lines.append(said(Exercises.not_heard.format(words=Exercises.word_joiner.join(verdict.unheard))))
     return exercise(title, progress, [*objections(bool(answer), bool(answer)),
-                                      button("again", App.play, "tab", minor=True)],
+                                      again()],
                     prompt=item.use_zh, feedback=lines, answer=correct_answer(item, confusions))
 
 
@@ -378,6 +383,7 @@ def translate_prompt(source, progress, to_english, silent):
     other = Language.CHINESE if to_english else Language.ENGLISH
     switch = Translate.switch.format(direction=Translate.directions[other])
     return exercise(Translate.title, progress, [button("show", Exercises.show_answer, "a"),
+                                                *([] if to_english else [again()]),
                                                 button("switch", switch, minor=True)],
                     prompt=source, play=not to_english,
                     field=Translate.typing if silent else App.type_here,
@@ -398,7 +404,7 @@ def translated(source, progress, to_english, spoken, v: Verdict, reference, can_
             lines.append(said(Translate.wrong, "bad"))
         lines.append(said(Translate.reference.format(text=reference)))
     return exercise(Translate.title, progress, [*objections(can_object, spoken is not None),
-                                                button("again", App.play, "tab", minor=True)],
+                                                again()],
                     prompt=source, play=not to_english, feedback=lines)
 
 

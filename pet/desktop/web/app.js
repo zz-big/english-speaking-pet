@@ -567,6 +567,8 @@ const app = (() => {
     } else if ((key === "up" || key === "down") && moveRing(key === "down" ? 1 : -1)) {
       e.preventDefault();
     } else if (key === "tab") {
+      const speaker = document.querySelector("#view button.play"); // a view with only the speaker still hears again
+      if (speaker) speaker.click();
       e.preventDefault();
     }
   });
