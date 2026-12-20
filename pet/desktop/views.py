@@ -379,7 +379,8 @@ def translate_prompt(source, progress, to_english, silent):
     switch = Translate.switch.format(direction=Translate.directions[other])
     return exercise(Translate.title, progress, [button("show", Exercises.show_answer, "a"),
                                                 button("switch", switch, minor=True)],
-                    prompt=source, play=not to_english, field=Translate.typing,
+                    prompt=source, play=not to_english,
+                    field=Translate.typing if silent else Translate.typing_or_talk,
                     mic=None if silent else mic(Translate.speak_en if to_english else Translate.speak_zh))
 
 
@@ -418,13 +419,13 @@ def chat_about(v: ChatView):
 
 def chat(v: ChatView, lines, used, silent):
     """The talk so far; the friend's next line streams in as "reply" and "sentence" events."""
-    buttons = [button("end", Chat.end, "esc"), *(button(action, label, key, minor=True) for action, label, key in (
+    buttons = [button(action, label, key, minor=True) for action, label, key in (
         ("hint", Chat.hint, "r"), ("translate", Chat.translate, "a"), ("again", Chat.again, "tab"),
-        ("undo", Chat.undo, "q")))]
+        ("undo", Chat.undo, "q"), ("end", Chat.end, "esc"))]
     return view("chat", Chat.title, None, buttons, about=chat_about(v), lines=list(lines),
                 targets={"heading": Chat.targets, "words": [{"text": en, "used": en in used} for en in v.targets]}
-                if v.targets else None, mic=None if silent else mic(Chat.talk), field=Chat.typing.strip(),
-                you=Chat.you.format(text="").strip(), pet=Chat.pet)
+                if v.targets else None, mic=None if silent else mic(Chat.talk),
+                field=Chat.typing_or_talk if not silent else Chat.typing.strip())
 
 
 def hint(zh, en):

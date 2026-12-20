@@ -91,6 +91,7 @@ const app = (() => {
     document.getElementById("view").replaceChildren(body, buttons(view.buttons));
     main.scrollTop = stay;
     shape(view);
+    makeRing();
     const field = document.querySelector("#view [autofocus]");
     if (field) field.focus();
   }
@@ -121,8 +122,8 @@ const app = (() => {
   }
 
   function down() {
-    const main = document.getElementById("main");
-    main.scrollTop = main.scrollHeight;
+    const box = document.querySelector("#view .log") || document.getElementById("main");
+    box.scrollTop = box.scrollHeight;
   }
 
   function share(part, whole) {
@@ -161,6 +162,42 @@ const app = (() => {
       small.length ? el("div", { class: "small" }, small.map(minor)) : null);
   }
 
+  // Every button of a view in a ring the arrow keys move a highlight around, starting on the main one, so a learner
+  // without a mouse reaches the small ones too; Enter presses the highlighted one once it has moved.
+  let ring = [];
+  let ringAt = -1;
+  let ringMoved = false;
+
+  function makeRing() {
+    ring = [];
+    ringAt = -1;
+    ringMoved = false;
+  }
+
+  function lightRing() {
+    ring.forEach((b, n) => b.classList.toggle("ring", ringMoved && n === ringAt));
+  }
+
+  // Gathered when an arrow is pressed: drawn while folded, the buttons are not laid out yet. `to` picks a button.
+  function moveRing(step, to = null) {
+    ring = [...document.getElementById("view").querySelectorAll("button")]
+      .filter((b) => !b.classList.contains("play") && b.offsetParent);
+    const n = ring.length;
+    if (!n) return false;
+    if (to) {
+      ringAt = Math.max(0, ring.findIndex(to));
+    } else if (ringAt < 0) {
+      const main = ring.findIndex((b) => b.matches(".primary, .today"));
+      ringAt = main < 0 ? (step > 0 ? 0 : n - 1) : (main + step + n) % n;
+    } else {
+      ringAt = (ringAt + step + n) % n;
+    }
+    ringMoved = true;
+    lightRing();
+    ring[ringAt].scrollIntoView({ block: "nearest" });
+    return true;
+  }
+
   // A button marked "field" sends what was typed in the view's field.
   function press(b) {
     const field = document.querySelector("#view input, #view textarea");
@@ -193,6 +230,37 @@ const app = (() => {
       stopOnRelease = false;
     });
     return button;
+  }
+
+  // A field that keeps the keys, beside the microphone when there is one: Enter sends what was typed or, empty, starts
+  // and stops talking; Tab hears it again; Down goes to the buttons, Up comes back.
+  function talkRow(v) {
+    const field = el("input", { type: "text", placeholder: v.field, spellcheck: "false", autofocus: true });
+    field.addEventListener("keydown", (e) => {
+      if (e.isComposing) return;
+      if (e.key === "Enter") {
+        if (field.value.trim()) send("answer", field.value);
+        else if (v.mic) send(listening ? "stop" : "talk");
+        e.preventDefault();
+      } else if (e.key === "Tab") {
+        const again = v.buttons.find((b) => b.key === "tab");
+        if (again) press(again);
+        e.preventDefault();
+      } else if (e.key === "ArrowDown") {
+        field.blur();
+        moveRing(0, (b) => !b.classList.contains("mic"));
+        e.preventDefault();
+      }
+    });
+    const before = keyHandler;
+    keyHandler = (key) => {
+      if (key !== "up") return before ? before(key) : false;
+      ringMoved = false;
+      lightRing();
+      field.focus();
+      return true;
+    };
+    return el("div", { class: "talk" }, v.mic ? mic(v.mic) : null, field);
   }
 
   // The cat: click it to go straight on with the day, click again to fold it away; drag it anywhere. What it opens
@@ -379,10 +447,32 @@ const app = (() => {
   // Keys: a view's own first, then its buttons; Esc goes up a level, the strip's to the home page, and from there folds.
 
   document.addEventListener("keydown", (e) => {
-    if (folded || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "q") {
+      const quit = framed && framed.menu.find((b) => b.action === "quit");
+      if (quit) send(quit.action);
+      e.preventDefault();
+      return;
+    }
+    if (e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
     const inField = e.target.matches("input, textarea");
     let key = KEYS[e.key] ?? (e.key.length === 1 ? e.key.toLowerCase() : null);
+    if (folded) {
+      if (key === "enter") {
+        open();
+        e.preventDefault();
+      }
+      return;
+    }
     if (key === null || (inField && key !== "esc")) return;
+    if (key === "enter" && ringMoved && ring[ringAt]) {
+      ring[ringAt].click();
+      e.preventDefault();
+      return;
+    }
+    if ((key === "left" || key === "right") && moveRing(key === "right" ? 1 : -1)) {
+      e.preventDefault();
+      return;
+    }
     if (keyHandler && keyHandler(key)) {
       e.preventDefault();
       return;
@@ -400,6 +490,8 @@ const app = (() => {
     } else if (key === "esc") {
       if (shown && shown.kind === "home") foldUp();
       else send("back");
+      e.preventDefault();
+    } else if ((key === "up" || key === "down") && moveRing(key === "down" ? 1 : -1)) {
       e.preventDefault();
     } else if (key === "tab") {
       e.preventDefault();
@@ -574,26 +666,16 @@ const app = (() => {
           return false;
         };
       }
-      const talk = [];
-      if (v.mic) {
-        talk.push(mic(v.mic));
+      if (v.field) {
+        parts.push(talkRow(v));
+      } else if (v.mic) {
+        parts.push(el("div", { class: "talk" }, mic(v.mic)));
         keyHandler = (key) => {
           if (key !== "enter" || listening) return false;
           send("talk");
           return true;
         };
       }
-      if (v.field) {
-        const field = el("input", { type: "text", placeholder: v.field, autofocus: !v.mic, spellcheck: "false" });
-        field.addEventListener("keydown", (e) => {
-          if (e.key === "Enter" && !e.isComposing && field.value.trim()) {
-            send("answer", field.value);
-            e.preventDefault();
-          }
-        });
-        talk.push(field);
-      }
-      if (talk.length) parts.push(el("div", { class: "talk" }, talk));
       if (v.feedback.length) {
         parts.push(el("div", { class: "feedback" }, v.feedback.map((f) => el("p", { class: f.tone }, f.text,
           (f.words || []).map((w, n) => [n ? " " : "",
@@ -608,11 +690,9 @@ const app = (() => {
 
     chat(v) {
       const bubble = (l) => {
-        if (l.who === "you") {
-          return el("div", { class: "said you" }, el("span", { class: "who", text: v.you }), el("p", { text: l.text }));
-        }
+        if (l.who === "you") return el("div", { class: "said you" }, el("p", { text: l.text }));
         if (l.who === "pet") {
-          return el("div", { class: "said pet" }, el("span", { class: "who", text: v.pet }), el("p", { text: l.text }),
+          return el("div", { class: "said pet" }, el("p", { text: l.text }),
             l.zh ? el("p", { class: "zh", text: l.zh }) : null);
         }
         return el("p", { class: `aside-line ${l.who}`, text: l.text });
@@ -629,26 +709,11 @@ const app = (() => {
         }
         down();
       };
-      const field = el("input", { type: "text", placeholder: v.field, spellcheck: "false", autofocus: !v.mic });
-      field.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" && !e.isComposing && field.value.trim()) {
-          send("answer", field.value);
-          e.preventDefault();
-        }
-      });
-      if (v.mic) {
-        keyHandler = (key) => {
-          if (key !== "enter" || listening) return false;
-          send("talk");
-          return true;
-        };
-      }
       setTimeout(down);
-      return el("div", { class: "body chat" },
-        v.about.length || v.targets ? el("div", { class: "about soft" }, v.about.map((a) => el("p", { text: a })),
-          v.targets ? el("p", {}, v.targets.heading, v.targets.words.map((w) =>
-            el("span", { class: `chip${w.used ? " used-good" : ""}`, text: w.text }))) : null) : null,
-        log, el("div", { class: "talk" }, v.mic ? mic(v.mic) : null, field));
+      const about = v.about.length ? el("p", { class: "about", text: v.about.join(" · ") }) : null;
+      const targets = v.targets ? el("div", { class: "targets" }, el("span", { text: v.targets.heading }),
+        v.targets.words.map((w) => el("span", { class: `chip${w.used ? " used-good" : ""}`, text: w.text }))) : null;
+      return el("div", { class: "body chat" }, about, targets, log, talkRow(v));
     },
 
     paste(v) {
