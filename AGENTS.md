@@ -9,6 +9,8 @@ Windows support is written but not yet tried on Windows), `dictionary.md` (dicti
 
 ```bash
 ./setup                                   # first time: packages, built-in models, data/content.db
+sh scripts/install.sh                     # install or update a copy with its app and `talk` (Windows: scripts\windows\install.ps1)
+uv run python scripts/icon.py             # redraw assets/icon.* from pet/desktop/cat.py
 ./talk                                    # run in the terminal (--mute: no speech; --tech: technical data only)
 ./talk --app                              # run in a desktop window
 uv run python -m unittest discover tests  # no models or mic; after every change

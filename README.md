@@ -1,3 +1,5 @@
+<img src="assets/icon.png" width="96" align="right" alt="">
+
 # english-speaking-pet
 
 [中文](README.zh-CN.md)
@@ -10,25 +12,32 @@ The app itself speaks Chinese: it is made for learners whose first language is C
 
 ## Install
 
-Needs macOS and about 6 GB of disk space.
+From the source folder, one command installs the tools, models and word library it needs and a way to open it:
 
 ```bash
-brew install uv llama.cpp ffmpeg
-./setup
+sh scripts/install.sh                                              # macOS, Linux
+powershell -ExecutionPolicy Bypass -File scripts\windows\install.ps1   # Windows
 ```
 
-`./setup` installs the dependencies, downloads the two built-in models (about 5 GB) and builds the word library from
-the dictionary; if it stops halfway, run it again. The first time you record, allow the terminal to use the
-microphone in System Settings → Privacy & Security → Microphone.
+- macOS: about 6 GB; missing uv, llama.cpp and ffmpeg come from Homebrew. Open 小精灵 from `~/Applications`: it lives
+  in the menu bar. The first time you record, allow it to use the microphone.
+- Windows: missing tools come from winget; open 小精灵 from the Start menu. Not yet tried on Windows.
+- Linux: typed only, no recording or speech, about 3 GB. Install
+  [uv](https://docs.astral.sh/uv/getting-started/installation/) and llama.cpp's `llama-server` first (prebuilt Linux
+  builds are on its [releases page](https://github.com/ggml-org/llama.cpp/releases)).
 
-On Linux the app is typed only: no recording, no speech, about 3 GB. Install
-[uv](https://docs.astral.sh/uv/getting-started/installation/) and llama.cpp's `llama-server` (prebuilt Linux builds are
-on its [releases page](https://github.com/ggml-org/llama.cpp/releases)), then run `./setup` and `./talk`.
+The app goes to `~/Library/Application Support/english-speaking-pet` (Linux: `~/.local/share/english-speaking-pet`,
+Windows: `%LOCALAPPDATA%\Programs\english-speaking-pet`), with a `talk` command in `~/.local/bin`. To update, run it
+again from newer source: learning records, models and `config.toml` are kept. Models and learning records already in
+the source folder are copied over (the originals are left alone). To uninstall, delete the install folder, the app or
+Start menu entry, and the `talk` command.
+
+Or use it straight from the source folder: `./setup`, then `./talk` (Windows: `.\setup.cmd`, `.\talk.cmd`).
 
 ## Use
 
 ```bash
-./talk            # --mute: no speech; --tech: technical data only
+talk              # the terminal; --app: the desktop pet, --mute: no speech, --tech: technical data only
 ```
 
 On first run, pick a word list and whether you can speak aloud while practising. The main menu has study, practice,

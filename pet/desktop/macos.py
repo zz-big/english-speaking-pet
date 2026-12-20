@@ -1,21 +1,15 @@
+from pathlib import Path
+
 import AppKit
 import Foundation
 import objc
 
-# The cat of app.js, in its colours; the menu bar draws its outline only, the eyes and nose left open.
-CAT = (".X........X.", ".XX......XX.", ".XCX....XCX.", ".XXXXXXXXXX.", ".XEXXXXXXEX.", ".XXXXNNXXXX.",
-       ".XCXWWWWXCX.", "..XWWWWWWX..", "..XXXXXXXX..", "..DD.DD.DD..")
-PAINT = {"X": "#D97757", "D": "#A8502F", "C": "#F5C4B3", "W": "#F5E6D3", "E": "#2C1A12", "N": "#2C1A12"}
-GROUND = "#F7F1EA"
+from .cat import CAT
+
 MARK_CELL = 1.5  # points: 18 by 15, the menu bar's size
-ICON = 512
+ICON = Path(__file__).resolve().parents[2] / "assets" / "icon.icns"  # drawn by scripts/icon.py
 DOCK, ACCESSORY = 0, 1  # NSApplicationActivationPolicy
 ALL_SPACES = 1 << 0  # NSWindowCollectionBehaviorCanJoinAllSpaces; not FullScreenAuxiliary: kept off full screens
-
-
-def _colour(hex_):
-    r, g, b = (int(hex_[i:i + 2], 16) / 255 for i in (1, 3, 5))
-    return AppKit.NSColor.colorWithSRGBRed_green_blue_alpha_(r, g, b, 1.0)
 
 
 def _cells(paint, cell, left, top):
@@ -51,24 +45,12 @@ def mark(waiting):
     return image
 
 
-def icon():
-    """The app's icon: the cat on a light rounded square."""
-    cell = ICON * 0.06
-
-    def draw():
-        _colour(GROUND).set()
-        AppKit.NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(
-            ((ICON * 0.1, ICON * 0.1), (ICON * 0.8, ICON * 0.8)), ICON * 0.18, ICON * 0.18).fill()
-        _cells({c: _colour(v) for c, v in PAINT.items()}, cell, (ICON - 12 * cell) / 2, (ICON - 10 * cell) / 2)
-
-    return _drawn((ICON, ICON), draw)
-
-
 def settle(window, in_dock):
     """On every desktop, off full screens; in the Dock only when the learner wants it there."""
     window.setCollectionBehavior_(window.collectionBehavior() | ALL_SPACES)
     app = AppKit.NSApplication.sharedApplication()
-    app.setApplicationIconImage_(icon())
+    if image := AppKit.NSImage.alloc().initWithContentsOfFile_(str(ICON)):
+        app.setApplicationIconImage_(image)
     show_in_dock(in_dock)
 
 
