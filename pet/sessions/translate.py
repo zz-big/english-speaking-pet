@@ -1,10 +1,11 @@
 """Answers are logged, but no memory is graded: a misjudged answer must not move a review."""
+import functools
 from dataclasses import dataclass
 
 from ..core import coach
 from ..core.agenda import Agenda
 from ..core.ports import ModelError
-from ..core.rules import Judged, Objection, Result
+from ..core.rules import Activity, Judged, Objection, Result, TurnKind
 from ..agent.judge import changed_words, judge
 from .desk import Desk
 from .exercises import MISSED
@@ -47,18 +48,22 @@ class Translating:
         return Verdict(Judged.RIGHT, better, frozenset(changed_words(said, better)) if self.to_english else frozenset())
 
     def heard(self, text, asr_ms):
-        self.turn = self.desk.talk.log_turn("translate", text, True, asr_ms)
+        self.turn = self.desk.talk.log_turn(TurnKind.TRANSLATE, text, True, asr_ms)
         return self.turn
+
+    def can_object(self, v: Verdict, said):
+        """Only to a verdict on words said: the learner may say they were misheard or are right after all."""
+        return bool(said) and v.verdict != Judged.RIGHT
 
     def record(self, q: Question, v: Verdict, said, objection, seconds):
         if objection == Objection.MISHEARD and self.turn is not None:
             self.desk.talk.mark_misheard(self.turn)
         self.turn = None
-        ok = v.verdict == Judged.RIGHT or bool(said) and objection is not None
+        ok = v.verdict == Judged.RIGHT or objection is not None and self.can_object(v, said)
+        log = functools.partial(self.desk.progress.log, q.entry_id, Activity.TRANSLATE, seconds=seconds, answer=said)
         if v.verdict == Judged.UNJUDGED and not ok:  # the model did not answer: not a missed translation to bring back
-            self.desk.progress.log(q.entry_id, "translate", seconds=seconds, answer=said, outcome=Result.UNJUDGED)
+            log(outcome=Result.UNJUDGED)
         else:
-            self.desk.progress.log(q.entry_id, "translate", mistakes=0 if ok else MISSED.mistakes, seconds=seconds,
-                                   answer=said)
+            log(mistakes=0 if ok else MISSED.mistakes)
         self.done, self.right = self.done + 1, self.right + ok
         return ok

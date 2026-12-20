@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from ..agent.correct import check, explain
 from ..core.model import OwnEntry
 from ..core.ports import ModelError, TalkLog
-from ..core.rules import Timing, Vote
+from ..core.rules import ErrorKind, Origin, Timing, Vote
 from .background import Background
 
 MAX_CORRECTIONS = 3
@@ -28,7 +28,7 @@ class Correction:
     better: str
     reason: str | None = None
     zh: str = ""
-    kind: str = ""
+    kind: ErrorKind | None = None
 
 
 @dataclass
@@ -81,7 +81,7 @@ class Checker:
             yield Correction(heard, better, reason, zh, kind)
 
     def vote(self, c: Correction, vote):
-        keep = OwnEntry(c.better, c.zh, "chat", changed(c.heard, c.better), c.reason or "") \
+        keep = OwnEntry(c.better, c.zh, Origin.CHAT, changed(c.heard, c.better), c.reason or "") \
             if vote == Vote.USEFUL else None
         return self.talk.log_correction(c.heard, c.better, vote, c.kind, keep)
 

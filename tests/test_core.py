@@ -50,7 +50,7 @@ from pet.core.agenda import Agenda
 from pet.core import memory as core_memory
 from pet.core.model import Item, Memory, OwnEntry, Settings
 from pet.core.clock import FixedClock
-from pet.core.rules import DONE, Speed, Timing
+from pet.core.rules import DONE, Language, Speed, Timing
 from pet.core.text import contains, printable, same
 from pet.texts import Done, Exercises
 
@@ -110,6 +110,32 @@ class Extracting(unittest.TestCase):
             self.assertEqual(found(quote), expected, quote)
 
 
+class Reading(unittest.TestCase):
+    def test_esc_stops_a_paragraph_half_translated(self):
+        from pet.cli import articles as cli_articles
+        from pet.core.model import Article, Paragraph
+        from pet.sessions.articles import Rendered, RenderKind
+        closed, pieces = [], iter(["Hal", "f of it", " and the rest"])
+
+        def rendered():
+            try:
+                for piece in pieces:
+                    yield Rendered(RenderKind.PIECE, 0, piece)
+                yield Rendered(RenderKind.DONE, 0, "never got to")
+            finally:
+                closed.append(True)
+        page = cli_articles.Page.__new__(cli_articles.Page)
+        page.reading, page.speaker = None, SayVoice(mute=True)
+        page.article = Article(1, "Title", "en", dt.datetime(2026, 12, 19, tzinfo=dt.timezone.utc))
+        page.paragraphs = [Paragraph(0, "A long paragraph.")]
+        page.at, page.lit, page.order, page.failed, page.translating = 0, "down", [], set(), False
+        keys = iter([None, "esc"])
+        with mock.patch.object(ui, "key", lambda *a, **k: next(keys)), mock.patch.object(page, "draw"):
+            self.assertFalse(page.translate(rendered()))
+        self.assertEqual((closed, next(pieces)), ([True], " and the rest"))  # stopped after the second piece
+        self.assertFalse(page.translating)
+
+
 def spoken(text):
     return Heard(text, asr_ms=1, released_at=0.0)
 
@@ -120,7 +146,7 @@ class Speech(unittest.TestCase):
     def ear(self, seconds=1.0, snr=40.0, heard="I agree.", ensure=None, start=None):
         asked = []
 
-        def transcribe(samples, language="English"):
+        def transcribe(samples, language=Language.ENGLISH):
             asked.append(language)
             if isinstance(heard, Exception):
                 raise heard
@@ -138,11 +164,11 @@ class Speech(unittest.TestCase):
 
     def test_what_comes_of_a_recording(self):
         table = [  # how it went: (text, problem, detail, noisy, languages asked)
-            ({}, ("I agree.", None, "", False, ["English"])),
+            ({}, ("I agree.", None, "", False, [Language.ENGLISH])),
             ({"seconds": 0.2}, (None, Problem.NOT_HEARD, "", False, [])),  # too short to send
-            ({"heard": ""}, (None, Problem.NOT_HEARD, "", False, ["English"])),
-            ({"heard": ModelError("down")}, (None, Problem.NO_MODEL, "", False, ["English"])),
-            ({"snr": 10}, ("I agree.", None, "", True, ["English"])),
+            ({"heard": ""}, (None, Problem.NOT_HEARD, "", False, [Language.ENGLISH])),
+            ({"heard": ModelError("down")}, (None, Problem.NO_MODEL, "", False, [Language.ENGLISH])),
+            ({"snr": 10}, ("I agree.", None, "", True, [Language.ENGLISH])),
             ({"ensure": ModelError("down")}, (None, Problem.NO_MODEL, "", False, [])),
             ({"start": MicrophoneError("not allowed")}, (None, Problem.NO_MICROPHONE, "not allowed", False, [])),
         ]
@@ -155,7 +181,7 @@ class Speech(unittest.TestCase):
         ear, asked = self.ear(snr=10)
         heard = [ear.listen(lambda: None, chinese=True) for _ in range(2)]
         self.assertEqual([h.noisy for h in heard], [True, False])
-        self.assertEqual(asked, ["Chinese", "Chinese"])
+        self.assertEqual(asked, [Language.CHINESE, Language.CHINESE])
         self.assertIsInstance(heard[0].asr_ms, int)
         self.assertIsInstance(heard[0].released_at, float)
 
@@ -677,7 +703,7 @@ class ModelRequests(unittest.TestCase):
         models._endpoints["asr"] = Endpoint("http://h/v1", whisper, False)
         models._endpoints["llm"] = Endpoint("http://h/v1", Model(url="http://h/v1"), False)
         with mock.patch("pet.llm.models.post_form", return_value={"text": " 我同意。 "}) as sent:
-            self.assertEqual(models.transcribe(np.zeros(1600, dtype=np.int16), "Chinese"), "我同意。")
+            self.assertEqual(models.transcribe(np.zeros(1600, dtype=np.int16), Language.CHINESE), "我同意。")
         url, fields, files = sent.call_args.args
         self.assertEqual((url, fields["language"], fields["model"], files["file"][0]),
                          ("http://h/v1/audio/transcriptions", "zh", "whisper-1", "speech.wav"))

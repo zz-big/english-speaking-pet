@@ -34,26 +34,6 @@ from pet.sessions.translate import Translating, Verdict
 PET = Path(__file__).resolve().parent.parent / "pet"
 
 
-def literals(path, test):
-    """String constants in a file where `test(node)` returns the constant node to read."""
-    found = set()
-    for node in ast.walk(ast.parse((PET / path).read_text())):
-        if (c := test(node)) is not None and isinstance(c, ast.Constant) and isinstance(c.value, str):
-            found.add(c.value)
-    return found
-
-
-def call_arg(name, index):
-    """The `index`th positional argument of calls to a function or method called `name`."""
-    def test(node):
-        if isinstance(node, ast.Call) and len(node.args) > index:
-            f = node.func
-            if (f.attr if isinstance(f, ast.Attribute) else getattr(f, "id", None)) == name:
-                return node.args[index]
-        return None
-    return test
-
-
 def members(path, enum):
     """Members of `enum` named in a file, as `Enum.MEMBER`."""
     return {enum[n.attr] for n in ast.walk(ast.parse((PET / path).read_text()))
@@ -179,7 +159,9 @@ class Settled(unittest.TestCase):
         self.assertEqual(settings.SPEEDS, ("slow", "normal", "fast", "auto"))
         self.assertEqual(settings.TIMINGS, ("end", "now", "off"))
         self.assertEqual(tuple(rules.DecisionKind), ("yes", "no", "forget"))
-        self.assertEqual(tuple(rules.Language), ("English", "Chinese"))
+        self.assertEqual(tuple(rules.Language), ("en", "zh"))
+        self.assertEqual(tuple(rules.ArticleView), ("both", "en", "zh"))
+        self.assertEqual(tuple(rules.DayStep), ("study", "test", "translate", "chat"))
         self.assertEqual((settings.PER_DAY, settings.MOST_PER_DAY), (("10", "20", "30"), 200))
         self.assertEqual(settings.VOICES, (False, True))
         self.assertEqual(settings.KINDS, ("llm", "asr"))
@@ -468,6 +450,8 @@ class Remembering(unittest.TestCase):
     def test_slots_and_error_kinds(self):
         self.assertEqual(rules.SLOTS, ("job", "city", "family", "hobby", "goal", "event"))
         self.assertEqual(rules.SINGLE_SLOTS, ("job", "city"))
+        self.assertEqual(tuple(rules.FactStatus), ("now", "ended"))
+        self.assertEqual(tuple(rules.EntryKind), ("word", "sentence"))
         self.assertEqual(rules.ERROR_KINDS, ("tense", "agreement", "plural", "article", "verb_form", "preposition",
                                              "word_choice", "word_order", "other"))
 
@@ -475,18 +459,17 @@ class Remembering(unittest.TestCase):
 class Stored(unittest.TestCase):
     """Values written to enum columns of user.db."""
 
-    def logged_exercises(self):
-        return set(EXERCISES).union(*(literals(p.relative_to(PET), call_arg("log", 1))
-                                      for p in (PET / "sessions").rglob("*.py")))
+    def used(self, enum, *layers):
+        return set().union(*(members(p.relative_to(PET), enum) for layer in layers
+                             for p in (PET / layer).rglob("*.py")))
 
-    def turn_kinds(self):
-        return set().union(*(literals(p.relative_to(PET), call_arg("log_turn", 0))
-                             for p in (PET / "sessions").rglob("*.py")))
+    def logged_exercises(self):
+        return set(EXERCISES) | self.used(rules.Activity, "sessions")
 
     def test_values_spelled_out_in_queries(self):
         """A value written into a query's text must still be one the app stores: a value renamed elsewhere would
         leave the query quietly finding nothing."""
-        stored = {*Skill, *Grade, *Vote, *self.logged_exercises(), *self.turn_kinds(), *ARTICLE_VIEWS, *rules.PATHS}
+        stored = {*Skill, *Grade, *Vote, *self.logged_exercises(), *rules.TurnKind, *ARTICLE_VIEWS, *rules.EntryKind}
         sqlite = {"table", "main"}
         spelled = set().union(*(re.findall(r"'([a-z_]+)'", n.value) for n in ast.walk(ast.parse(
             (PET / "storage/sql.py").read_text())) if isinstance(n, ast.Constant) and isinstance(n.value, str)))
@@ -494,8 +477,8 @@ class Stored(unittest.TestCase):
         self.assertEqual(spelled - stored - sqlite, set())
 
     def test_review_exercise(self):
-        logged = self.logged_exercises() - set(EXERCISES)
-        self.assertEqual(logged | set(EXERCISES), {"flash", "choose", "order", "fill", "say", "translate", "implied",
+        self.assertEqual(tuple(rules.Activity), ("translate", "chat", "implied"))
+        self.assertEqual(self.logged_exercises(), {"flash", "choose", "order", "fill", "say", "translate", "implied",
                                                    "chat"})
 
     def test_review_outcome(self):
@@ -505,7 +488,8 @@ class Stored(unittest.TestCase):
         self.assertEqual(written, set(table) - {"answered"})  # answered is what a log is unless it says otherwise
 
     def test_turn_kind(self):
-        self.assertEqual(self.turn_kinds(), {"chat", "drill", "translate"})
+        self.assertEqual(tuple(rules.TurnKind), ("chat", "drill", "translate"))
+        self.assertEqual(self.used(rules.TurnKind, "sessions"), set(rules.TurnKind))
 
     def test_correction_vote(self):
         self.assertEqual(set(Vote), {"useful", "misheard", "unneeded"})
@@ -526,9 +510,8 @@ class Stored(unittest.TestCase):
         self.assertEqual(members("agent/runtime.py", CallOutcome), table)
 
     def test_own_entry_origin(self):
-        origins = set().union(*(literals(p.relative_to(PET), call_arg("OwnEntry", 2))
-                                for p in (PET / "sessions").rglob("*.py")))
-        self.assertEqual(origins, {"chat"})  # "mine": older entries, still learned
+        self.assertEqual(tuple(rules.Origin), ("chat", "mine"))
+        self.assertEqual(self.used(rules.Origin, "sessions"), {rules.Origin.CHAT})  # mine: older entries only
 
 
 if __name__ == "__main__":

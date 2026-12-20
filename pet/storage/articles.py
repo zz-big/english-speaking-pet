@@ -1,6 +1,7 @@
 from typing import TYPE_CHECKING
 
 from ..core.model import Article, Paragraph, Term
+from ..core.rules import ArticleView, Language
 from . import sql
 from .rows import timed, values_of
 
@@ -13,11 +14,11 @@ class SqlArticles:
         self.db = db
 
     def all(self):
-        return [Article(**timed(r, "created_at", "read_at")) for r in self.db.all(sql.ARTICLES)]
+        return [as_article(r) for r in self.db.all(sql.ARTICLES)]
 
     def get(self, article_id):
         row = self.db.one(sql.ARTICLE, article_id)
-        return Article(**timed(row, "created_at", "read_at")) if row else None
+        return as_article(row) if row else None
 
     def add(self, title, lang, paragraphs):
         with self.db.transaction():
@@ -59,3 +60,8 @@ class SqlArticles:
             self.db.run(sql.DELETE_PARAGRAPHS, article_id)
             self.db.run(sql.DELETE_TERMS, article_id)
             self.db.run(sql.DELETE_ARTICLE, article_id)
+
+
+def as_article(row):
+    v = timed(row, "created_at", "read_at")
+    return Article(**v | {"lang": Language(v["lang"]), "view": ArticleView(v["view"])})

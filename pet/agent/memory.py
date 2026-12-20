@@ -1,7 +1,7 @@
 import datetime as dt
 import json
 
-from ..core.rules import ENDED, NOW, SLOTS, Task
+from ..core.rules import SLOTS, FactStatus, Slot, Task
 from ..core.text import words
 from .runtime import Runner
 
@@ -22,7 +22,7 @@ health, money, politics, religion and relationships. Lines with nothing about th
 EXTRACT_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["facts"], "properties": {"facts": {
     "type": "array", "maxItems": 8, "items": {
         "type": "object", "additionalProperties": False, "required": ["slot", "value", "status", "date", "quote"],
-        "properties": {"slot": {"enum": list(SLOTS)}, "value": {"type": "string"}, "status": {"enum": [NOW, ENDED]},
+        "properties": {"slot": {"enum": list(SLOTS)}, "value": {"type": "string"}, "status": {"enum": list(FactStatus)},
                        "date": {"type": "string"}, "quote": {"type": "string"}}}}}}
 
 
@@ -37,8 +37,9 @@ def extract(run: Runner, today, remembered, lines):
         quote = " ".join(words(f["quote"]))
         line = next((i for i, text in said.items() if quote and f" {quote} " in f" {text} "), None)  # whole words
         if line is not None and f["value"].strip():
-            date = on_weekday(day, lines[line]) if f["slot"] == "event" and f["status"] == NOW else None
-            found.append((f["slot"], f["value"].strip(), f["status"], date or iso_date(f["date"]), line))
+            slot, status = Slot(f["slot"]), FactStatus(f["status"])  # the schema holds them to these
+            date = on_weekday(day, lines[line]) if slot == Slot.EVENT and status == FactStatus.NOW else None
+            found.append((slot, f["value"].strip(), status, date or iso_date(f["date"]), line))
     return found
 
 

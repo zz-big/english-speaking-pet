@@ -4,7 +4,7 @@ from enum import StrEnum
 from typing import Iterator, Protocol, runtime_checkable
 
 from .clock import Clock
-from .rules import Language, Result
+from .rules import ArticleView, ErrorKind, Grade, Language, Result, Skill, Slot, TurnKind, Vote
 from .profile import Decision, Fact, Observation
 from .model import (Article, CardState, Confusion, Deck, DeckProgress, Example, ExerciseStat, Forgotten, Graded,
                     Item, Memory, ModelCall, OwnEntry, Paragraph, Term, Phrase, Sense, Sentence, Settings, Tech)
@@ -89,7 +89,7 @@ class Microphone(Protocol):
 class Scheduler(Protocol):
     """A card is the scheduler's own record of one skill, opaque to the app; None is a skill never graded."""
 
-    def review(self, card: str | None, grade: str, at: dt.datetime) -> tuple[str, dt.datetime]: ...
+    def review(self, card: str | None, grade: Grade, at: dt.datetime) -> tuple[str, dt.datetime]: ...
 
     def last_review(self, card: str | None) -> dt.datetime | None: ...
 
@@ -125,7 +125,7 @@ class Queue(Protocol):
 
     def untested(self) -> list[Item]: ...
 
-    def due(self, skill: str, before: dt.datetime) -> list[Item]: ...
+    def due(self, skill: Skill, before: dt.datetime) -> list[Item]: ...
 
     def never_said(self) -> list[Item]: ...
 
@@ -145,14 +145,14 @@ class Answers(Protocol):
     together, so the log can always rebuild the memory."""
 
     def log(self, entry_id: str, exercise: str, mistakes: int = 0, hints: int = 0, seconds: float = 0.0,
-            skill: str | None = None, answer: str | None = None, slips: int = 1, outcome: Result = Result.ANSWERED,
-            step: str | None = None) -> str | None:
+            skill: Skill | None = None, answer: str | None = None, slips: int = 1, outcome: Result = Result.ANSWERED,
+            step: str | None = None) -> Grade | None:
         """One answer, all it changes in one transaction: the skill's memory if graded, the step if given, a report
         if reported. Returns the grade given, if any."""
 
     def set_step(self, entry_id: str, step: str) -> None: ...
 
-    def memory(self, entry_id: str, skill: str) -> Memory | None: ...
+    def memory(self, entry_id: str, skill: Skill) -> Memory | None: ...
 
     def confused(self, entry_id: str, other_id: str) -> None: ...
 
@@ -164,7 +164,7 @@ class Memories(Protocol):
 
     def memories(self, entry_id: str) -> list[Memory]: ...
 
-    def history(self, entry_id: str, skill: str) -> list[Graded]: ...
+    def history(self, entry_id: str, skill: Skill) -> list[Graded]: ...
 
     def known(self) -> list[Item]: ...
 
@@ -183,7 +183,7 @@ class SettingsStore(Protocol):
 
 
 class TalkLog(Protocol):
-    def log_turn(self, kind: str, heard: str, voice: bool, asr_ms: int | None = None, reply: str = "",
+    def log_turn(self, kind: TurnKind, heard: str, voice: bool, asr_ms: int | None = None, reply: str = "",
                  first_sound_ms: int | None = None) -> int: ...
 
     def mark_misheard(self, turn_id: int) -> None: ...
@@ -191,7 +191,8 @@ class TalkLog(Protocol):
     def done_since(self, since: dt.datetime) -> dict[str, int]:
         """Sentences translated and chat turns since then."""
 
-    def log_correction(self, heard: str, corrected: str, vote: str, kind: str = "", keep: OwnEntry | None = None
+    def log_correction(self, heard: str, corrected: str, vote: Vote, kind: ErrorKind | None = None,
+                       keep: OwnEntry | None = None
                        ) -> bool:
         """With `keep`, the entry is added in the same write: whether it was new."""
 
@@ -222,7 +223,7 @@ class Articles(Protocol):
 
     def get(self, article_id: int) -> Article | None: ...
 
-    def add(self, title: str, lang: str, paragraphs: list[str]) -> int: ...
+    def add(self, title: str, lang: Language, paragraphs: list[str]) -> int: ...
 
     def paragraphs(self, article_id: int) -> list[Paragraph]: ...
 
@@ -240,7 +241,7 @@ class Articles(Protocol):
 
     def rename(self, article_id: int, title: str) -> None: ...
 
-    def set_view(self, article_id: int, view: str) -> None: ...
+    def set_view(self, article_id: int, view: ArticleView) -> None: ...
 
     def delete(self, article_id: int) -> None: ...
 
@@ -259,10 +260,10 @@ class Profile(Protocol):
     def opened_with(self, fact: Fact | None) -> None:
         """None: a chat opened on nothing known, so that what was known comes round again."""
 
-    def topics(self, n: int) -> list[tuple[str, str]]:
+    def topics(self, n: int) -> list[tuple[Slot, str]]:
         """What the last n chats opened with, the latest first."""
 
-    def error_kinds(self, since: dt.datetime) -> list[tuple[str, int]]:
+    def error_kinds(self, since: dt.datetime) -> list[tuple[ErrorKind, int]]:
         """Kinds of the corrections since then, the most frequent first; the ones the learner says were misheard
         do not count."""
 

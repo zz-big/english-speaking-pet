@@ -1,13 +1,15 @@
 from .model import Today
 from .profile import same_thing
-from .rules import Step, path
+from .rules import DayStep, ErrorKind, Step, path
 
 TRANSLATIONS = 10
 MISSED_MOST = 3  # of a round of translations, the rest new
 CHAT_TARGETS = 5
 FOCUS_AFTER = 2  # times in the last 30 days before a kind of mistake is practised on purpose
 TOPIC_GAP = 3  # chats before the same thing about the learner opens one again
-FOCUSABLE = ("tense", "agreement", "plural", "article", "verb_form", "preposition")  # a chat can steer towards these
+# What a chat can steer towards
+FOCUSABLE = (ErrorKind.TENSE, ErrorKind.AGREEMENT, ErrorKind.PLURAL, ErrorKind.ARTICLE, ErrorKind.VERB_FORM,
+             ErrorKind.PREPOSITION)
 
 
 def first(*groups, n, key=lambda x: x):
@@ -56,11 +58,11 @@ def topic(facts, recent):
 
 def next_step(today: Today, silent, translated, chatted):
     if today.new or today.recall_zh:
-        return "study"
+        return DayStep.STUDY
     if today.tests(silent):
-        return "test"
+        return DayStep.TEST
     if translated < TRANSLATIONS:
-        return "translate"
+        return DayStep.TRANSLATE
     if not chatted:
-        return "chat"
+        return DayStep.CHAT
     return None

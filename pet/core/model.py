@@ -2,12 +2,12 @@ import datetime as dt
 from dataclasses import dataclass, field
 from enum import StrEnum
 
-from .rules import HARD_AFTER, NEW, Level, Skill, Speed, Timing
+from .rules import HARD_AFTER, NEW, ArticleView, EntryKind, Grade, Language, Level, Origin, Skill, Speed, Timing
 
 
 @dataclass(frozen=True)
 class Memory:
-    skill: str
+    skill: Skill
     card: str  # the scheduler's own record, opaque to the app
     due: dt.datetime
     lapses: int = 0
@@ -16,7 +16,7 @@ class Memory:
 @dataclass(frozen=True)
 class Item:
     id: str  # stable: learning records are keyed by it
-    kind: str
+    kind: EntryKind
     en: str
     zh: str
     use_en: str
@@ -26,7 +26,7 @@ class Item:
     note: str = ""
     rank: int = 0
     mine: bool = False
-    step: str = NEW
+    step: str = NEW  # a Step, or the name of an exercise registered later
     memory: Memory | None = None
 
     @property
@@ -83,7 +83,7 @@ class OwnEntry:
     """A sentence of the learner's own, kept for learning."""
     en: str
     zh: str
-    origin: str
+    origin: Origin
     gap: str = ""
     note: str = ""
 
@@ -131,17 +131,17 @@ class Settings:
     asr_model: str = ""
 
 
-ARTICLE_VIEWS = ("both", "en", "zh")
+ARTICLE_VIEWS = tuple(ArticleView)
 
 
 @dataclass(frozen=True)
 class Article:
     id: int
     title: str
-    lang: str
+    lang: Language
     created_at: dt.datetime
     read_at: dt.datetime | None = None
-    view: str = "both"
+    view: ArticleView = ArticleView.BOTH
     paragraphs: int = 0
     translated: int = 0
 
@@ -187,7 +187,7 @@ class ExerciseStat:
 @dataclass(frozen=True)
 class Graded:
     at: dt.datetime
-    grade: str
+    grade: Grade
 
 
 @dataclass(frozen=True)

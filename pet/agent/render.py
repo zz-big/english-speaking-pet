@@ -1,10 +1,10 @@
 from collections.abc import Iterator
 
 from ..core.model import Term
-from ..core.rules import Task
+from ..core.rules import Language, Task
 from .runtime import Runner
 
-LANGUAGES = {"en": "English", "zh": "Simplified Chinese"}
+LANGUAGES = {Language.ENGLISH: "English", Language.CHINESE: "Simplified Chinese"}
 RENDER_PROMPT = """You translate an article from {source} into {target}, one paragraph at a time.
 Translate each paragraph the user sends faithfully and naturally, keeping names and terms as in the paragraphs before.
 Output only the translation: no notes, no quotes, no original text."""
@@ -24,7 +24,7 @@ TERMS_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["t
 
 
 def other(lang):
-    return "zh" if lang == "en" else "en"
+    return Language.CHINESE if lang == Language.ENGLISH else Language.ENGLISH
 
 
 def most_tokens(source):

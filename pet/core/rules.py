@@ -31,9 +31,24 @@ class DecisionKind(StrEnum):
 
 
 class Language(StrEnum):
-    """What a recording is heard as."""
-    ENGLISH = "English"
-    CHINESE = "Chinese"
+    """Of a text, an article (article.lang) or what a recording is heard as."""
+    ENGLISH = "en"
+    CHINESE = "zh"
+
+
+class ArticleView(StrEnum):
+    """What of an article is shown, as stored in article.view; pressing a goes round them in this order."""
+    BOTH = "both"
+    ENGLISH = "en"
+    CHINESE = "zh"
+
+
+class DayStep(StrEnum):
+    """The day's practice, in the order the menu suggests it."""
+    STUDY = "study"
+    TEST = "test"
+    TRANSLATE = "translate"
+    CHAT = "chat"
 
 
 @dataclass(frozen=True)
@@ -47,6 +62,59 @@ CHAT_LEVELS = {
     Level.INTERMEDIATE: ChatLevel(Speed.NORMAL, 5000),
     Level.ADVANCED: ChatLevel(Speed.FAST, 20000),
 }
+
+
+class EntryKind(StrEnum):
+    WORD = "word"
+    SENTENCE = "sentence"
+
+
+class TurnKind(StrEnum):
+    """Where a line the learner said was heard, as logged in turn.kind."""
+    CHAT = "chat"
+    DRILL = "drill"
+    TRANSLATE = "translate"
+
+
+class Activity(StrEnum):
+    """What else an answer is logged under in review.exercise, besides the steps."""
+    TRANSLATE = "translate"
+    CHAT = "chat"  # a target used in chat
+    IMPLIED = "implied"  # a skill graded by another answer
+
+
+class Origin(StrEnum):
+    """Where a sentence of the learner's own came from, as stored in my_entry.origin."""
+    CHAT = "chat"
+    MINE = "mine"  # older entries, still learned
+
+
+class Slot(StrEnum):
+    """What the app may remember about the learner; anything else they say (health, money, beliefs, other people's
+    lives) has no slot and is never kept."""
+    JOB = "job"
+    CITY = "city"
+    FAMILY = "family"
+    HOBBY = "hobby"
+    GOAL = "goal"
+    EVENT = "event"
+
+
+class FactStatus(StrEnum):
+    NOW = "now"
+    ENDED = "ended"  # no longer true
+
+
+class ErrorKind(StrEnum):
+    TENSE = "tense"
+    AGREEMENT = "agreement"
+    PLURAL = "plural"
+    ARTICLE = "article"
+    VERB_FORM = "verb_form"
+    PREPOSITION = "preposition"
+    WORD_CHOICE = "word_choice"
+    WORD_ORDER = "word_order"
+    OTHER = "other"
 
 
 class Skill(StrEnum):
@@ -128,14 +196,11 @@ class Task(StrEnum):
 
 NEW, DONE, STUDY, KNOWN = Step.NEW, Step.DONE, Step.FLASH, Step.KNOWN
 # A word's only test is writing it: choosing its meaning would only repeat what studying rated.
-PATHS = {"word": (Step.FLASH, Step.FILL), "sentence": (Step.FLASH, Step.CHOOSE, Step.ORDER, Step.FILL, Step.SAY)}
-# What the app may remember about the learner; anything else they say (health, money, beliefs, other people's
-# lives) has no slot and is never kept. A single slot holds one value at a time.
-SLOTS = ("job", "city", "family", "hobby", "goal", "event")
-SINGLE_SLOTS = ("job", "city")
-NOW, ENDED = "now", "ended"
-ERROR_KINDS = ("tense", "agreement", "plural", "article", "verb_form", "preposition", "word_choice", "word_order",
-               "other")
+PATHS = {EntryKind.WORD: (Step.FLASH, Step.FILL),
+         EntryKind.SENTENCE: (Step.FLASH, Step.CHOOSE, Step.ORDER, Step.FILL, Step.SAY)}
+SLOTS = tuple(Slot)
+SINGLE_SLOTS = (Slot.JOB, Slot.CITY)  # each holds one value at a time
+ERROR_KINDS = tuple(ErrorKind)
 HARD_AFTER = 3  # lapses
 STRONG_DAYS = 21  # FSRS stability
 
@@ -145,7 +210,7 @@ def grade_of(mistakes, hints, slips=1):
 
 
 def path(kind):
-    return PATHS.get(kind, PATHS["sentence"])
+    return PATHS.get(kind, PATHS[EntryKind.SENTENCE])
 
 
 def next_step(kind, step):

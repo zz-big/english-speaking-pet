@@ -1,7 +1,7 @@
 import random
 from dataclasses import dataclass
 
-from ...core.rules import DONE, Grade, Skill, Step
+from ...core.rules import DONE, EntryKind, Grade, Skill, Step
 from .base import EXERCISES, Exercise, Score, Typing, gap_of, register
 
 
@@ -43,7 +43,7 @@ class Fill(Exercise):
     @staticmethod
     def rebuild(item):
         """A sentence often forgotten is put in order first; None: straight to filling in."""
-        if item.kind == "sentence" and item.weak and Step.ORDER in EXERCISES:
+        if item.kind == EntryKind.SENTENCE and item.weak and Step.ORDER in EXERCISES:
             return EXERCISES[Step.ORDER].present(item)
         return None
 
@@ -52,7 +52,7 @@ class Fill(Exercise):
 
     def filling(self, item):
         text, prompt, gap = item.use_en, item.use_zh, gap_of(item)
-        if item.kind == "word" and item.weak:
+        if item.kind == EntryKind.WORD and item.weak:
             text, prompt, gap = another_sentence(self.library, item) or (text, prompt, gap)
         return Filling(text, prompt, gap, given_first=item.step != DONE)
 

@@ -1,7 +1,7 @@
 import datetime as dt
 
 from ..core.model import Item, Memory, Phrase
-from ..core.rules import NEW
+from ..core.rules import NEW, EntryKind, Skill
 from ..core.text import printable
 
 
@@ -33,9 +33,9 @@ def values_of(row):
 
 def as_item(row, step=None, memory=None):
     v = values_of(row)
-    return Item(**{f: v[f] for f in ITEM_FIELDS}, mine=bool(v["mine"]),
+    return Item(**{f: v[f] for f in ITEM_FIELDS} | {"kind": EntryKind(v["kind"])}, mine=bool(v["mine"]),
                 step=step or v.get("step") or NEW, memory=memory)
 
 
 def as_memory(row):
-    return Memory(row["skill"], row["card"], as_time(row["due"]), row["lapses"])
+    return Memory(Skill(row["skill"]), row["card"], as_time(row["due"]), row["lapses"])

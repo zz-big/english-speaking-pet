@@ -1,4 +1,4 @@
-from ..core.rules import ERROR_KINDS, Task
+from ..core.rules import ERROR_KINDS, ErrorKind, Task
 from ..core.text import same
 from .runtime import Runner
 
@@ -29,4 +29,4 @@ def check(run: Runner, sentence):
 
 def explain(run: Runner, original, corrected):
     a = run.ask(Task.EXPLAIN, EXPLAIN_PROMPT, EXPLAIN_INPUT.format(original=original, corrected=corrected), EXPLAIN_SCHEMA)
-    return a["reason_zh"].strip(), a["translation_zh"].strip(), a["kind"]
+    return a["reason_zh"].strip(), a["translation_zh"].strip(), ErrorKind(a["kind"])  # the schema holds it to these

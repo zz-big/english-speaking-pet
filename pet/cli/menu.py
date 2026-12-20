@@ -4,6 +4,7 @@ from . import articles, screens, stats, ui
 from .chat import Chat, confirm
 from .drill import Drill
 from ..core.ports import ModelError
+from ..core.rules import DayStep, Language
 from ..sessions.factory import Sessions
 from ..sessions.memory import Memories
 from ..sessions.settings import LEVELS, MOST_PER_DAY, PER_DAY, SPEEDS, TIMINGS, VOICES, Setting
@@ -34,7 +35,7 @@ def pick_deck(setting: Setting, first=False):
     while True:
         k, at = ui.pick(partial(screens.decks, groups, current, first), len(ids), at)
         if k == "enter":
-            setting.pick_deck(str(at + 1))
+            setting.pick_deck(ids[at])
             return
         if not first and k == "esc":
             return
@@ -125,7 +126,7 @@ def memory(memories: Memories):
 
 
 # Each name is also the Sitting method that runs it.
-MENU = ("study", "test", "translate", "chat", "articles", "settings", "stats")
+MENU = (*DayStep, "articles", "settings", "stats")
 ROWS = (*MENU, "voice", "quit")
 
 
@@ -147,10 +148,10 @@ class Sitting:
         return self.drill().test()
 
     def translate(self):
-        to = choose(Translate.direction, [(d, Translate.directions[d]) for d in ("en", "zh")])
+        to = choose(Translate.direction, [(d, Translate.directions[d]) for d in Language])
         if not to:
             return False
-        return Translation(self.sessions, self.ear, self.speaker, self.silent).run(to_english=to == "en")
+        return Translation(self.sessions, self.ear, self.speaker, self.silent).run(to_english=to == Language.ENGLISH)
 
     def chat(self):
         Chat(self.sessions, self.ear, self.speaker).run()

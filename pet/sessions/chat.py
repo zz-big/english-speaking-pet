@@ -6,7 +6,7 @@ from ..core import coach, context, profile
 from ..core.agenda import Agenda
 from ..core.model import Phrase
 from ..core.ports import ModelError, Profile, SettingsStore
-from ..core.rules import Level, Skill
+from ..core.rules import Activity, Level, Skill, TurnKind
 from ..core.text import contains, words
 from ..agent import assist
 from ..agent import chat as talk
@@ -134,7 +134,7 @@ class Chatting:
             if isinstance(e, Sentence) and first is None:
                 first = time.perf_counter()
         self.before.append(before)
-        turn_id = self.desk.talk.log_turn("chat", text, voice, asr_ms, self.last,
+        turn_id = self.desk.talk.log_turn(TurnKind.CHAT, text, voice, asr_ms, self.last,
                                           round((first - started) * 1000) if first else None)
         self.said.append(LearnerLine(turn_id, text, used=tuple(t.id for t in used), voice=voice))
         if better := self.checker.now(self.said[-1]):
@@ -182,7 +182,7 @@ class Chatting:
         last = self.said[-1]
         last.graded = True
         for entry_id in last.used if last.voice else ():
-            self.desk.progress.log(entry_id, "chat", skill=Skill.SAY, answer=last.text)
+            self.desk.progress.log(entry_id, Activity.CHAT, skill=Skill.SAY, answer=last.text)
 
     def answer(self, text, used=()):
         last = self.last

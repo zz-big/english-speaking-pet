@@ -4,6 +4,7 @@ from . import answer, screens, ui
 from .answer import Quit
 from ..core.model import Item
 from ..core.ports import Voice
+from ..core.rules import EntryKind
 from ..sessions.rounds import Round
 from .ear import Ear
 from .view import Screen
@@ -21,7 +22,7 @@ class Practice:
     def play(self, item: Item, asked=False, phrase=False):
         self.speaker.stop()
         if asked or not self.silent:
-            self.speaker.say(item.use_en if phrase and item.kind == "word" else item.en)
+            self.speaker.say(item.use_en if phrase and item.kind == EntryKind.WORD else item.en)
 
     def key(self, labels=None, item=None, phrase=False, back=True):
         replay = (lambda: self.play(item, asked=True, phrase=phrase)) if item else None

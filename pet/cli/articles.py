@@ -75,19 +75,20 @@ class Page:
         try:
             self.draw()
             for r in rendered:
-                if r.kind == RenderKind.PIECE:
-                    continue
+                # Keys are read between pieces too, so Esc need not wait for a long paragraph to end.
                 if r.kind == RenderKind.FAILED:
                     self.failed.add(r.n)
-                else:
+                elif r.kind == RenderKind.DONE:
                     self.paragraphs[r.n] = replace(self.paragraphs[r.n], target=r.text)
-                self.article = replace(self.article, translated=sum(p.target is not None for p in self.paragraphs))
-                self.draw()
+                if r.kind != RenderKind.PIECE:
+                    self.article = replace(self.article, translated=sum(p.target is not None for p in self.paragraphs))
+                    self.draw()
                 if k := ui.key(timeout=0, echo=False):
                     if not self.handle(k):
                         return False
                     self.draw()
         finally:
+            rendered.close()  # a paragraph left half done stops its model call now
             self.translating = False
         return True
 

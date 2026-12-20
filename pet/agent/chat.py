@@ -2,7 +2,7 @@ import re
 from collections.abc import Iterator
 
 from ..core.ports import Truncated
-from ..core.rules import Level, Task
+from ..core.rules import ErrorKind, Level, Slot, Task
 from .runtime import Runner
 
 PERSONA = """You are a warm, curious friend chatting by voice with an adult Chinese learner of English.
@@ -22,18 +22,19 @@ FOCUS = """
 In this chat, help the learner practise {}. Every question you ask should be one whose natural answer needs
 it, such as "{}".
 Never name or explain the grammar."""
-FOCUS_ON = {"tense": ("the past tense", "What did you do last weekend?"),
-            "agreement": ("talking about another person (he / she does)", "What does your sister do on weekends?"),
-            "plural": ("plurals", "How many friends came?"),
-            "article": ("a / an / the", "What does it look like?"),
-            "verb_form": ("verbs like want to, like to, enjoy", "What do you want to do this weekend?"),
-            "preposition": ("in / on / at for time and place", "Where and when do you usually meet?")}
+FOCUS_ON = {
+    ErrorKind.TENSE: ("the past tense", "What did you do last weekend?"),
+    ErrorKind.AGREEMENT: ("talking about another person (he / she does)", "What does your sister do on weekends?"),
+    ErrorKind.PLURAL: ("plurals", "How many friends came?"),
+    ErrorKind.ARTICLE: ("a / an / the", "What does it look like?"),
+    ErrorKind.VERB_FORM: ("verbs like want to, like to, enjoy", "What do you want to do this weekend?"),
+    ErrorKind.PREPOSITION: ("in / on / at for time and place", "Where and when do you usually meet?")}
 KNOWN = """
 What you remember about the learner from earlier chats. Bring up one of them only when it fits the talk, as a friend
 would; never list them, never ask what you already know.
 - {}"""
-KNOWN_AS = {"job": "works as: {value}", "city": "lives in: {value}", "family": "family: {value}",
-            "hobby": "likes: {value}", "goal": "working towards: {value}", "event": "event: {value}{date}"}
+KNOWN_AS = {Slot.JOB: "works as: {value}", Slot.CITY: "lives in: {value}", Slot.FAMILY: "family: {value}",
+            Slot.HOBBY: "likes: {value}", Slot.GOAL: "working towards: {value}", Slot.EVENT: "event: {value}{date}"}
 EARLIER = "\nEarlier in this chat (your notes): {}"
 OPEN_INPUT = "(Start: greet me briefly and ask one easy question.)"
 OPEN_ON_INPUT = ("(Start: today is {today}. Greet me briefly and ask one easy question about this, which I told you "

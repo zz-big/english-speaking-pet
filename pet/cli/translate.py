@@ -64,6 +64,6 @@ class Translation:
             if v.verdict == Judged.WRONG:
                 ui.bad(T.wrong)
             ui.show(screens.reference_line(q.reference))
-        labels = screens.translated_keys(can_overrule=bool(said) and v.verdict != Judged.RIGHT, heard=turn is not None)
+        labels = screens.translated_keys(can_overrule=session.can_object(v, said), heard=turn is not None)
         k = answer.key(labels, self.reader(q.english))
         session.record(q, v, said, answer.OBJECTIONS.get(k), time.perf_counter() - started)

@@ -12,7 +12,7 @@ from .llama import MALFORMED, LlamaServer, post, post_form, stream
 
 # Separate slots keep the chat prompt cached while corrections run (llama-server started here only).
 CHAT_SLOT, CHECK_SLOT = 0, 1
-LANGUAGE_CODES = {Language.ENGLISH: "en", Language.CHINESE: "zh"}
+LANGUAGE_NAMES = {Language.ENGLISH: "English", Language.CHINESE: "Chinese"}  # as the speech model writes them
 KINDS = ("asr", "llm")
 
 
@@ -115,7 +115,7 @@ class ServerModels:
         asr = self._endpoint("asr")
         if asr.api == "transcriptions":
             r = post_form(asr.base + "/audio/transcriptions",
-                          {**asr.extra, "language": LANGUAGE_CODES[language], "response_format": "json"},
+                          {**asr.extra, "language": language, "response_format": "json"},
                           {"file": ("speech.wav", wav_bytes(samples))}, headers=asr.headers)
             return printable(_text(r, "text"))
         audio = base64.b64encode(wav_bytes(samples)).decode()
@@ -125,7 +125,8 @@ class ServerModels:
                 {"role": "user", "content": [
                     {"type": "input_audio", "input_audio": {"data": audio, "format": "wav"}}]},
                 # Prefill the model's own header to force the language; accented English can be heard as Chinese.
-                {"role": "assistant", "content": f"language {language}<asr_text>"}]), headers=asr.headers)
+                {"role": "assistant", "content": f"language {LANGUAGE_NAMES[language]}<asr_text>"}]),
+            headers=asr.headers)
         return printable(_answer(r).split("<asr_text>")[-1]).strip()
 
     def chat(self, messages, max_tokens=90):

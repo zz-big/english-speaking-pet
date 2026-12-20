@@ -54,7 +54,7 @@
 |---|---|
 | `model.py` | 各层之间传递的不可变值：`Item`、`Memory`、`Settings`、`Deck`、`Phrase`、统计行、文章的 `Article`、`Paragraph` 等。`sqlite3.Row` 和松散的 dict 不会传出存储层 |
 | `ports.py` | 接口和语音格式（`SAMPLE_RATE`）：`Recognizer`、`ChatModel`、`StructuredModel`（合起来是 `Models`）、`Voice`、`Microphone`、`Scheduler`，以及学习者数据 `Records`（其中 `progress` 是三个接口的合集：`Queue` 给日程读要练什么，`Answers` 给练习写作答，`Memories` 给统计页看记忆和“太简单”，`test_layers` 检查各处只用自己那份），分八部分：`library`、`progress`、`settings`、`talk`、`stats`、`articles`、`calls`（模型调用记录）、`profile`（关于学习者的观察和决定、每次聊天的开场话题，都只追加），再加上记录用的 `clock`；模型的回答格式不对时抛出 `MalformedAnswer`，写到长度上限被截断时抛出 `Truncated`（都是 `ModelError` 的一种） |
-| `rules.py` | 学习规则和共用的枚举（`StrEnum`）：练习步骤（`Step`、`PATHS`）、能力（`Skill`）、评分（`Grade`）、判定（`Judged`）、异议（`Objection`）、纠错投票（`Vote`）、设置值（聊天难度 `Level`、语速 `Speed`、纠错时机 `Timing`，`CHAT_LEVELS`）、记忆决定（`DecisionKind`）、识别语言（`Language`）、记忆槽位（`SLOTS`）和错误类型（`ERROR_KINDS`） |
+| `rules.py` | 学习规则和共用的枚举（`StrEnum`，存进数据库或跨层传递的取值都在这里）：词条类型（`EntryKind`）、练习步骤（`Step`、`PATHS`；练习插件可以登记 `Step` 之外的新步骤，所以 `Item.step` 仍是字符串）、作答记录里步骤之外的名字（`Activity`）、对话类型（`TurnKind`）、自己的句子来源（`Origin`）、能力（`Skill`）、评分（`Grade`）、判定（`Judged`）、异议（`Objection`）、纠错投票（`Vote`）、设置值（聊天难度 `Level`、语速 `Speed`、纠错时机 `Timing`，`CHAT_LEVELS`）、记忆槽位（`Slot`）、事实状态（`FactStatus`）、记忆决定（`DecisionKind`）、错误类型（`ErrorKind`）、语言（`Language`：文章的语言、识别时听成哪种语言）、文章视图（`ArticleView`）、当天的下一步（`DayStep`） |
 | `clock.py` | 时间：`Clock` 给出现在（带时区的 UTC）和本地时区，学习日（本地凌晨 4 点切分）和它的起止只在这里算；测试注入 `FixedClock`。时间在各层之间是 `datetime`，只在存储层和 UTC ISO 文本互转 |
 | `profile.py` | 关于学习者的事：`merge(观察, 决定)` 得出当前事实和要确认的改动，`current()` 选出今天还用得上的 |
 | `memory.py` | 基于 `Scheduler` 的评分规则：每项能力每个学习日只评一次，复习顺序 |
@@ -70,7 +70,7 @@
 | `sql.py` | — | 两个建表语句和全部查询，都是具名常量；直接写在查询里的值（如 `'recall_zh'`）必须是应用确实会存的值，由 `test_specs` 检查 |
 | `store.py` | `Records` | SQLite：打开 `user.db`（先按版本迁移，见下文），以只读方式挂上 `content.db`，把下面各部分装成 `Records`；一个连接加一把锁，聊天后台线程记录模型调用时不会插进别的事务 |
 | `rows.py` | — | 行和值之间的转换：时间按 UTC ISO 文本存（`stamp`），读出时转回 `datetime`；文本读出时先变成可打印的 |
-| `learning.py` | `Library`、`Progress`、`SettingsStore` | 词条、学习进度和作答记录、设置（读出时还原成枚举；已不存在的键或值不读，用默认值） |
+| `learning.py` | `Library`、`Progress`、`SettingsStore` | 词条、学习进度和作答记录、设置 |
 | `logs.py` | `TalkLog`、`Statistics`、`CallLog`、`Profile` | 说过的话和纠错、统计、模型调用、关于学习者的观察和决定 |
 | `articles.py` | `Articles` | 文章、段落译文和术语 |
 | `fsrs.py` | `Scheduler` | `fsrs` 包；记忆状态以不透明的 `card` 存进 `skill` 表 |
@@ -178,7 +178,7 @@ deck_entry(deck_id, entry_id)
 
 ### user.db
 
-`user.db` 用 `PRAGMA user_version` 记版本。改动已有的表，是在 `sql.MIGRATIONS` 末尾加一步，同时改 `USER_SCHEMA`，让它描述最后一步之后的样子；已有的步骤不再改动或调换。打开时：新库直接按 `USER_SCHEMA` 建表、记为最新版本；旧库先整个复制成 `user.db.v<旧版本>.bak`（事务只能撤销失败的步骤，撤销不了写错的步骤；备份永不自动删除，同一版本已有备份就不再覆盖），再从缺的那一步起逐步执行，失败就停在上一步；之后再建新加的表。每一步、建表都和写版本号在同一个事务里，所以不会留下“有表没版本”的库（那样下次会被当成旧库，把迁移再执行一遍）。`content.db` 用 `mode=ro` 挂上，应用的连接写不了它。版本比软件还新的库不打开、不改动（`NewerDatabase`）。
+`user.db` 用 `PRAGMA user_version` 记版本。改动已有的表，是在 `sql.MIGRATIONS` 末尾加一步，同时改 `USER_SCHEMA`，让它描述最后一步之后的样子；已有的步骤不再改动或调换。打开时：新库直接按 `USER_SCHEMA` 建表、记为最新版本；旧库先整个复制成 `user.db.v<旧版本>.bak`（事务只能撤销失败的步骤，撤销不了写错的步骤；备份永不自动删除，同一版本已有备份就不再覆盖），再从缺的那一步起逐步执行，失败就停在上一步；之后再建新加的表。每一步、建表都和写版本号在同一个事务里，所以不会留下“有表没版本”的库（那样下次会被当成旧库，把迁移再执行一遍）。`content.db` 用 `mode=ro` 挂上，应用的连接写不了它。读出的值还原成 `core/rules.py` 的枚举；软件已经不认识的值（改名或删掉的设置、记忆槽位、错误类型）当作没有：设置用默认值，那条记忆或纠错不读。版本比软件还新的库不打开、不改动（`NewerDatabase`）。
 
 ```sql
 setting(key, value)              -- deck, chat_level, new_per_day, speed, correct, silent, llm_model, asr_model

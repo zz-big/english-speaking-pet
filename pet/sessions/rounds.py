@@ -4,7 +4,7 @@ from enum import StrEnum
 from ..core.agenda import Agenda
 from ..core.memory import due_today
 from ..core.model import Item
-from ..core.rules import KNOWN, STUDY, Grade, Objection, Result, Skill, next_step
+from ..core.rules import KNOWN, STUDY, Activity, Grade, Objection, Result, Skill, TurnKind, next_step
 from .desk import Desk
 from .exercises import EXERCISES, Score, Known, Reported, Unjudged
 
@@ -74,13 +74,13 @@ class Round:
         return self.desk.progress.confusions(item.id)
 
     def heard(self, text, asr_ms):
-        self.turn = self.desk.talk.log_turn("drill", text, True, asr_ms)
+        self.turn = self.desk.talk.log_turn(TurnKind.DRILL, text, True, asr_ms)
         return self.turn
 
     def credit(self, entry_id, skill):
         """Writing it from Chinese shows it is also recognised."""
         if due_today(self.desk.progress.memory(entry_id, skill), self.desk.clock):
-            self.desk.progress.log(entry_id, "implied", skill=skill)
+            self.desk.progress.log(entry_id, Activity.IMPLIED, skill=skill)
 
 
 class Cards(Round):

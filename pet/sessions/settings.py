@@ -92,12 +92,10 @@ class Setting:
             groups.setdefault(d.shelf, []).append(d)
         return list(groups.items())
 
-    def pick_deck(self, answer):
-        decks = [d for _, group in self.decks() for d in group]
-        if answer.isdigit() and 1 <= int(answer) <= len(decks):
-            self.save(deck=decks[int(answer) - 1].id)
-            return True
-        return False
+    def pick_deck(self, deck_id):
+        if not any(d.id == deck_id for d in self.library.decks()):
+            raise KeyError(deck_id)
+        self.save(deck=deck_id)
 
     def per_day(self, answer):
         if answer.isdigit() and 1 <= int(answer) <= MOST_PER_DAY:

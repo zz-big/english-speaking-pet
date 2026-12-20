@@ -1,6 +1,8 @@
 import re
 import unicodedata
 
+from .rules import Language
+
 NUMBERS = dict(zip("0 1 2 3 4 5 6 7 8 9 10".split(),
                    "zero one two three four five six seven eight nine ten".split(), strict=True))
 SAME = {"ok": "okay", "mr": "mister", "mrs": "missus", "dr": "doctor", "gonna": "going to", "wanna": "want to"}
@@ -42,13 +44,14 @@ LONG_BLOCK = 1500  # characters
 
 def language(text):
     chinese = len(CHINESE.findall(text))
-    return "zh" if chinese and chinese * LETTERS_PER_CHARACTER >= len(LATIN.findall(text)) else "en"
+    return Language.CHINESE if chinese and chinese * LETTERS_PER_CHARACTER >= len(LATIN.findall(text)) \
+        else Language.ENGLISH
 
 
 def split_article(text):
     text = printable(text.replace("\r\n", "\n").replace("\r", "\n")).strip()
     lang = language(text)
-    joiner = "" if lang == "zh" else " "
+    joiner = "" if lang == Language.CHINESE else " "
     blocks = [[line.strip() for line in block.splitlines() if line.strip()] for block in re.split(r"\n\s*\n", text)]
     blocks = [b for block in blocks if block
               for b in ([[line] for line in block] if len(joiner.join(block)) > LONG_BLOCK else [block])]

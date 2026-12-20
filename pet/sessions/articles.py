@@ -5,6 +5,7 @@ from enum import StrEnum
 from ..core import context
 from ..core.model import ARTICLE_VIEWS, Article, Paragraph
 from ..core.ports import Articles, ModelError
+from ..core.rules import Language
 from ..core.text import printable, split_article
 from ..agent import render
 from .background import Background
@@ -24,11 +25,11 @@ class Rendered:
 
 
 def english(article: Article, p: Paragraph):
-    return p.source if article.lang == "en" else p.target
+    return p.source if article.lang == Language.ENGLISH else p.target
 
 
 def chinese(article: Article, p: Paragraph):
-    return p.source if article.lang == "zh" else p.target
+    return p.source if article.lang == Language.CHINESE else p.target
 
 
 class Reading:

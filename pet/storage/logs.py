@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 from ..core.model import CallOutcome, CallStat, CardState, ExerciseStat, Forgotten, Tech
 from ..core.profile import Decision, Observation
-from ..core.rules import KNOWN, DecisionKind, Result
+from ..core.rules import ERROR_KINDS, KNOWN, SLOTS, DecisionKind, ErrorKind, FactStatus, Result, Slot
 from . import sql
 from .rows import as_time, stamp, timed, values_of
 
@@ -26,7 +26,7 @@ class SqlTalkLog:
     def done_since(self, since):
         return {r["kind"]: r["n"] for r in self.db.all(sql.DONE_SINCE, since=stamp(since))}
 
-    def log_correction(self, heard, corrected, vote, kind="", keep=None):
+    def log_correction(self, heard, corrected, vote, kind=None, keep=None):
         with self.db.transaction():
             at = self.db.now()
             correction_id = self.db.run(sql.ADD_CORRECTION, at, heard, corrected, vote).lastrowid
@@ -94,7 +94,10 @@ class SqlProfile:
                             status=o.status, date=o.date, quote=o.quote)
 
     def observations(self):
-        return [Observation(**timed(r, "at")) for r in self.db.all(sql.OBSERVATIONS)]
+        rows = [timed(r, "at") for r in self.db.all(sql.OBSERVATIONS)]
+        # A slot or status no longer known is left out, as if never said.
+        return [Observation(**r | {"slot": Slot(r["slot"]), "status": FactStatus(r["status"])}) for r in rows
+                if r["slot"] in SLOTS and r["status"] in tuple(FactStatus)]
 
     def decide(self, decision):
         self.db.run(sql.ADD_DECISION, self.db.now(), decision.kind, decision.observation_id, decision.slot,
@@ -107,7 +110,8 @@ class SqlProfile:
         self.db.run(sql.ADD_TOPIC, self.db.now(), fact.slot if fact else "", fact.value if fact else "")
 
     def topics(self, n):
-        return [(r["slot"], r["value"]) for r in self.db.all(sql.TOPICS, n)]
+        return [(Slot(r["slot"]), r["value"]) for r in self.db.all(sql.TOPICS, n) if r["slot"] in SLOTS]
 
     def error_kinds(self, since):
-        return [(r["kind"], r["n"]) for r in self.db.all(sql.ERROR_KINDS, stamp(since))]
+        return [(ErrorKind(r["kind"]), r["n"]) for r in self.db.all(sql.ERROR_KINDS, stamp(since))
+                if r["kind"] in ERROR_KINDS]  # a kind no longer known is left out

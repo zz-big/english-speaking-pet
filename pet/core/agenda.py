@@ -4,7 +4,7 @@ from . import coach
 from .clock import Clock
 from .model import Settings, Today
 from .ports import Library, Profile, Queue, Records, SettingsStore, TalkLog
-from .rules import CHAT_LEVELS, Skill
+from .rules import CHAT_LEVELS, Activity, Skill, TurnKind
 
 MISTAKE_DAYS = 30
 
@@ -49,7 +49,7 @@ class Agenda:
 
     def done_today(self):
         done = self.talk.done_since(self.clock.bounds()[0])
-        return done.get("translate", 0), done.get("chat", 0)
+        return done.get(Activity.TRANSLATE, 0), done.get(TurnKind.CHAT, 0)
 
     def translations(self, n):
         level = CHAT_LEVELS[self.settings.load().chat_level]

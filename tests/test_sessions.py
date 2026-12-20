@@ -14,7 +14,7 @@ from pet.core.agenda import Agenda
 from pet.core.model import Item, Memory, Term
 from pet.core.ports import MalformedAnswer, ModelError, Truncated
 from pet.core.clock import FixedClock
-from pet.core.rules import DONE, HARD_AFTER, Judged, Objection, Step
+from pet.core.rules import DONE, HARD_AFTER, Judged, Objection, Slot, Step
 
 from pet.core.text import language, split_article
 from pet.sessions.exercises import EXERCISES, KNOWN, base
@@ -257,6 +257,18 @@ class Chatting(SessionCase):
         for c, vote in zip(s.review().corrections, ("useful", "misheard", "unneeded"), strict=True):
             s.vote(c, vote)
         self.assertEqual(Sessions(self.records).memories().mistakes(), [("agreement", 1)])
+
+    def test_values_no_longer_known_are_left_out(self):
+        at = self.clock.now().isoformat()
+        self.db.conn.execute("INSERT INTO observation (at, slot, value, status) VALUES (?, 'pet', 'a cat', 'now'),"
+                             " (?, 'job', 'nurse', 'maybe'), (?, 'city', 'Wuhan', 'now')", (at, at, at))
+        c = self.db.conn.execute("INSERT INTO correction (at, heard, corrected, vote) VALUES (?, 'a', 'b', 'useful')",
+                                 (at,)).lastrowid
+        self.db.conn.execute("INSERT INTO correction_tag VALUES (?, 'spelling')", (c,))
+        page = Sessions(self.records).memories()
+        self.assertEqual([(f.slot, f.value) for f in page.facts()], [("city", "Wuhan")])
+        self.assertIs(page.facts()[0].slot, Slot.CITY)
+        self.assertEqual(page.mistakes(), [])
 
     def test_review_without_explanations_or_corrections(self):
         self.records.settings.save(correct="end")

@@ -1,5 +1,7 @@
 from dataclasses import dataclass
 
+from ..core.rules import DayStep
+
 
 @dataclass(frozen=True)
 class MenuView:
@@ -14,7 +16,7 @@ class MenuView:
     total: int = 0
     days: int | None = None
     article: str = ""
-    next: str | None = None
+    next: DayStep | None = None
     translated: int = 0
     chatted: int = 0
 

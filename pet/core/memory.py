@@ -9,14 +9,14 @@ from .rules import HARD_AFTER, Grade
 
 @dataclass(frozen=True)
 class Review:
-    grade: str
+    grade: Grade
     card: str
     due: dt.datetime
     lapses: int
     elapsed: float | None  # days
 
 
-def review(scheduler: Scheduler, memory: Memory | None, grade: str, clock: Clock) -> Review | None:
+def review(scheduler: Scheduler, memory: Memory | None, grade: Grade, clock: Clock) -> Review | None:
     at, last = clock.now(), scheduler.last_review(memory.card) if memory else None
     # A retry later the same learning day says nothing new about memory.
     if last and clock.day(last) >= clock.day(at):

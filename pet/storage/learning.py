@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 from ..core import memory as rules_of_memory
 from ..core.model import Confusion, Deck, DeckProgress, Example, Graded, Sense, Sentence, Settings
-from ..core.rules import DONE, KNOWN, NEW, STUDY, Result, grade_of
+from ..core.rules import DONE, KNOWN, NEW, STUDY, Grade, Result, grade_of
 from . import sql
 from .rows import as_item, as_memory, as_phrase, as_time, stamp, values_of
 
@@ -85,7 +85,7 @@ class SqlProgress:
         return [as_memory(r) for r in self.db.all(sql.SKILLS_OF, entry_id)]
 
     def history(self, entry_id, skill):
-        return [Graded(as_time(r["at"]), r["grade"]) for r in self.db.all(sql.HISTORY, entry_id, skill)]
+        return [Graded(as_time(r["at"]), Grade(r["grade"])) for r in self.db.all(sql.HISTORY, entry_id, skill)]
 
     def log(self, entry_id, exercise, mistakes=0, hints=0, seconds=0.0, skill=None, answer=None, slips=1,
             outcome=Result.ANSWERED, step=None):

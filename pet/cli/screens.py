@@ -5,7 +5,7 @@ from ..texts import (Articles, Chat, Common, Detail, Done, Drill, Errors, Exerci
 from .ui import blue, bold, dim, focus, green, keys, red, typed
 from .view import Screen, column, width
 from ..core.model import Article, Paragraph
-from ..core.rules import Grade, Step, Vote
+from ..core.rules import ArticleView, EntryKind, Grade, Language, Step, Vote
 from ..sessions.articles import chinese, english
 from ..sessions.views import MenuView, SettingsView, SkillView, StatsView
 
@@ -133,13 +133,13 @@ def gapped(text, gap):
 
 
 def card_front(item):
-    if item.kind != "word":
+    if item.kind != EntryKind.WORD:
         return (bold(item.en),)
     return (bold(item.en), dim(item.ipa)) if item.ipa else (bold(item.en),)
 
 
 def card_back(item, senses, sentences):
-    if item.kind != "word":
+    if item.kind != EntryKind.WORD:
         return ("", item.zh, *((dim(item.note),) if item.note else ()))
     lines = ["", *(f"{s.pos} {s.zh}".strip() for s in senses)] if senses else ["", item.zh]
     for e in sentences[:1]:
@@ -151,7 +151,7 @@ def card_back(item, senses, sentences):
 
 def correct_answer(item, confusions):
     lines = ["", bold(item.use_en), item.use_zh]
-    if item.kind == "word" and item.use_en != item.en:  # a word practised alone was shown just above
+    if item.kind == EntryKind.WORD and item.use_en != item.en:  # a word practised alone was shown just above
         lines.append(Drill.meaning.format(en=item.en, zh=item.zh))
     if item.note:
         lines.append(dim(item.note))
@@ -176,7 +176,7 @@ def typing(title, progress, prompt, answer_line):
 
 
 def typed_result(title, progress, item, prompt, answer, clean):
-    shown = item.kind == "word" and answer != item.en  # a word spelt alone already shows with its meaning
+    shown = item.kind == EntryKind.WORD and answer != item.en  # a word spelt alone already shows with its meaning
     meaning = dim(Drill.meaning.format(en=item.en, zh=item.zh)) if shown else ""
     again = "" if clean else f"\n{dim(item.note + '  ' + Drill.try_again)}"
     return Screen(title, (f"{bold(prompt)}\n", green(f"{answer} ✓"), meaning, again), progress=progress)
@@ -434,11 +434,11 @@ def article_lines(a: Article, paragraphs: list[Paragraph], columns, failed=(), t
     for p in paragraphs:
         en, zh = english(a, p), chinese(a, p)
         lines = []
-        if a.view in ("both", "en"):
+        if a.view in (ArticleView.BOTH, ArticleView.ENGLISH):
             lines += wrap(en, columns) if en is not None else missing(p)
-        if a.view == "both":
+        if a.view == ArticleView.BOTH:
             lines += [PAD + dim(line) for line in wrap(zh, columns - len(PAD))] if zh is not None else missing(p)
-        if a.view == "zh":
+        if a.view == ArticleView.CHINESE:
             lines += wrap(zh, columns) if zh is not None else missing(p)
         if out:
             out.append((p.n, ""))
@@ -527,7 +527,7 @@ def pasting(preview, text):
         title, lang, paragraphs = parts
         lines = [line.strip() for line in text.splitlines() if line.strip()]
         shown = lines if len(lines) <= PREVIEW_LINES + 1 else [*lines[:PREVIEW_LINES], "…", lines[-1]]
-        size = sum(len(p.split()) if lang == "en" else len(p) for p in paragraphs)
+        size = sum(len(p.split()) if lang == Language.ENGLISH else len(p) for p in paragraphs)
         body += [*(dim(clip(line, PREVIEW_WIDTH)) for line in shown), "",
                  Articles.pasted.format(title=title, lang=Articles.langs[lang], n=len(paragraphs),
                                         size=Articles.sizes[lang].format(n=size))]
