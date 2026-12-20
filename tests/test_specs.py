@@ -156,7 +156,7 @@ class Settled(unittest.TestCase):
     def test_setting_values(self):
         self.assertEqual(Settings(), Settings(deck="", chat_level=rules.Level.INTERMEDIATE, speed=rules.Speed.AUTO,
                                               correct=rules.Timing.END, new_per_day=30, silent=True, llm_model="",
-                                              asr_model=""))
+                                              asr_model="", remind_every=30, pet_at=""))
         self.assertEqual(tuple(rules.Level), ("beginner", "intermediate", "advanced"))
         self.assertEqual(settings.SPEEDS, ("slow", "normal", "fast", "auto"))
         self.assertEqual(settings.TIMINGS, ("end", "now", "off"))
@@ -166,6 +166,7 @@ class Settled(unittest.TestCase):
         self.assertEqual(tuple(rules.DayStep), ("study", "test", "translate", "chat"))
         self.assertEqual((settings.PER_DAY, settings.MOST_PER_DAY), (("10", "20", "30"), 200))
         self.assertEqual(settings.VOICES, (False, True))
+        self.assertEqual(settings.REMINDERS, (15, 30, 60, 0))
         self.assertEqual(settings.KINDS, ("llm", "asr"))
         table = {  # level: (speed when the speed setting is auto, most common rank of unstudied translations)
             "beginner": ("slow", 2000), "intermediate": ("normal", 5000), "advanced": ("fast", 20000),

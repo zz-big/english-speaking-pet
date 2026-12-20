@@ -70,7 +70,10 @@ class App:
     talk = "按住说话"
     listening = "正在听，松开或再点一下结束"
     current = "当前"
-    pin = "置顶"
+    fold = "收起"
+    nudge = "来练 {n} 个？"
+    nudge_step = "该{step}了，点我"
+    resume = "接着学？"
     soon = "{n} 秒后自动开始"
 
 
@@ -101,6 +104,8 @@ class Settings:
     voice_ask = "平时练习时方便出声吗"
     voices = {False: "方便，练习时开口说", True: "不方便，默认不出声"}
     voice_states = {False: "开", True: "关"}
+    remind = "宠物提醒"
+    reminds = {15: "每 15 分钟", 30: "每 30 分钟", 60: "每小时", 0: "不提醒"}
 
 
 class Articles:

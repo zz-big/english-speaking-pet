@@ -1,5 +1,6 @@
-{"frame": {"back": null, "pin": "置顶", "title": "小精灵"}}
-{"frame": {"back": "返回", "pin": "置顶", "title": "小精灵"}}
+{"frame": {"back": null, "fold": "收起", "menu": [{"action": "go", "label": "设置", "value": "settings"}, {"action": "quit", "label": "退出"}], "remind": {"minutes": 0, "resume": "接着学？"}, "title": "小精灵"}}
+{"frame": {"back": "返回", "fold": "收起", "menu": [{"action": "go", "label": "设置", "value": "settings"}, {"action": "quit", "label": "退出"}], "remind": {"minutes": 30, "resume": "接着学？"}, "title": "小精灵"}}
+{"pet": {"done": false, "left": 30, "say": "来练 30 个？"}}
 {"view": {"aside": "", "buttons": [], "deck": {"learned": 2, "line": "已学 2 / 38 · 约 2 天学完", "title": "日常核心词", "total": 38}, "kind": "home", "memory": "牢固 0 · 在学 2 · 快忘 0 · 难点 0", "next": "下一步：学习（新词 28）", "pages": [{"action": "go", "label": "学习", "value": "study"}, {"action": "go", "label": "巩固", "value": "test"}, {"action": "go", "label": "翻译", "value": "translate"}, {"action": "go", "label": "聊天", "value": "chat"}, {"action": "go", "label": "文章", "value": "articles"}, {"action": "go", "label": "统计", "value": "stats"}, {"action": "go", "label": "设置", "value": "settings"}], "progress": null, "title": "12月18日", "today": {"action": "go", "key": "enter", "label": "继续今天", "primary": true, "value": "study"}, "voice": {"button": {"action": "voice", "label": "切换"}, "label": "出声练习"}}}
 > go "test"
 {"view": {"answer": null, "buttons": [{"action": "show", "key": "a", "label": "看答案"}], "choices": null, "feedback": [], "field": null, "gap": null, "kind": "exercise", "mic": {"label": "按住说话", "on": "正在听，松开或再点一下结束"}, "order": null, "play": false, "progress": [0, 2], "prompt": "我同意你的看法。", "sub": "", "title": "说出来"}}
@@ -20,4 +21,5 @@
 > object "misheard"
 {"view": {"buttons": [{"action": "next", "key": "enter", "label": "下一步：学习（新词 28）", "primary": true}, {"action": "back", "key": "esc", "label": "回到菜单", "minor": true}], "kind": "message", "lines": ["这一轮巩固完了。"], "progress": null, "soon": {"seconds": 3, "text": "3 秒后自动开始"}, "title": "巩固"}}
 > back
+{"pet": {"done": false, "left": 28, "say": "来练 28 个？"}}
 {"view": {"aside": "连续 1 天", "buttons": [], "deck": {"learned": 2, "line": "已学 2 / 38 · 约 2 天学完", "title": "日常核心词", "total": 38}, "kind": "home", "memory": "牢固 0 · 在学 2 · 快忘 0 · 难点 0", "next": "下一步：学习（新词 28）", "pages": [{"action": "go", "label": "学习", "value": "study"}, {"action": "go", "label": "巩固", "value": "test"}, {"action": "go", "label": "翻译", "value": "translate"}, {"action": "go", "label": "聊天", "value": "chat"}, {"action": "go", "label": "文章", "value": "articles"}, {"action": "go", "label": "统计", "value": "stats"}, {"action": "go", "label": "设置", "value": "settings"}], "progress": null, "title": "12月18日", "today": {"action": "go", "key": "enter", "label": "继续今天", "primary": true, "value": "study"}, "voice": {"button": {"action": "voice", "label": "切换"}, "label": "出声练习"}}}

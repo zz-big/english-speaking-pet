@@ -41,6 +41,7 @@ class SettingsView:
     silent: bool
     remembered: int = 0
     models: tuple[str, str] | None = None  # "": built in
+    remind_every: int = 30
 
 
 @dataclass(frozen=True)

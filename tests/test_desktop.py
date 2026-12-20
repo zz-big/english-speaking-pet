@@ -97,7 +97,8 @@ class Learner:
 class Played(Page):
     """A page whose learner is a script: each move is (action, value), or a function of the view shown that gives
     one; a Learner, if given, answers practice first. Once the moves run out the window closes. A wait with a time
-    limit takes the script's next move only if it is one of those waited for; otherwise the time is up at once."""
+    limit takes the script's next move if it is one of those waited for, or going to a page; otherwise the
+    time is up at once, unless the script is over."""
 
     def __init__(self, moves, learner=None):
         super().__init__(self.sent)
@@ -121,7 +122,9 @@ class Played(Page):
 
     def wait(self, *names, timeout=None):
         if timeout is not None and self._inputs.empty():
-            if (move := self.scripted()) is None or move[0] not in names:
+            if (move := self.scripted()) is None and not (self.learner and self.learner.answers):
+                raise Closed  # the script is over: nothing more would ever happen
+            if move is None or move[0] not in (*names, "go"):
                 return None
             self.moves.pop(0)
             self.act(move)
@@ -213,11 +216,13 @@ class Desktop(unittest.TestCase):
                  nth(5), ("pick", True),  # practise without speaking
                  nth(6), ("pick", "waiting"), ("answer", True),  # memory: a new job, once the learner says so
                  nth(0), ("back", None), nth(0), ("forget", None), ("back", None),  # forgetting, given a second look
+                 nth(7), ("pick", 60),  # the pet reminds every hour: its frame says so at once
                  ("go", "stats"), ("pick", "w:a1word0"), ("back", None),
                  ("pick", "too_easy"), ("pick", "w:a1word5")]  # brought back: nothing is left there
         self.play("settings", records, moves)
         s = records.settings.load()
-        self.assertEqual((s.deck, s.new_per_day, s.chat_level, s.silent), ("all", 25, "advanced", True))
+        self.assertEqual((s.deck, s.new_per_day, s.chat_level, s.silent, s.remind_every),
+                         ("all", 25, "advanced", True, 60))
         self.assertEqual(records.progress.known(), [])
 
     def test_testing(self):

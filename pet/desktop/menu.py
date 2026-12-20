@@ -10,6 +10,7 @@ from ..sessions.factory import Sessions
 from ..texts import Common
 
 PAGES = ("home", *DayStep, "articles", "stats", "settings")
+REFRESH = 600  # seconds
 
 
 class Sitting:
@@ -34,6 +35,8 @@ class Sitting:
 
     def start(self):
         self.page.frame(views.frame(back=False))
+        if self.sessions.first_run():
+            self.page.open()
         setting = self.sessions.setting()
         for w in setting.leaving():  # before anything is sent
             self.page.note(views.leaving(w))
@@ -42,7 +45,10 @@ class Sitting:
             pick_voice(self.page, setting, first=True)
             self.silent = self.sessions.silent()
         self.speaker.rate = setting.speech_rate()
-        self.page.frame(views.frame())
+        self.frame()
+
+    def frame(self):
+        self.page.frame(views.frame(remind_every=self.sessions.setting().load().remind_every))
 
     # Each page returns the day's step to go to straight after it, or None for the home page.
 
@@ -61,9 +67,12 @@ class Sitting:
 
     def home(self):
         while True:
-            self.page.show(views.home(self.sessions.today(PAGES, self.silent), self.sessions.summary(), PAGES[1:]))
-            self.page.wait("voice")
-            self.silent = not self.silent
+            today = self.sessions.today(PAGES, self.silent)
+            self.page.pet(views.pet(today))
+            self.page.show(views.home(today, self.sessions.summary(), PAGES[1:]))
+            # Looked at again now and then, so the pet's count stays true while the window sits open for hours.
+            if self.page.wait("voice", timeout=REFRESH):
+                self.silent = not self.silent
 
     def drill(self):
         return Drill(self.page, self.sessions, self.ear, self.speaker, self.silent)
@@ -72,8 +81,11 @@ class Sitting:
         return self.drill().study(lambda: self.after(DayStep.STUDY))
 
     def settings(self):
-        settings(self.page, self.sessions.setting(), self.speaker, self.sessions.memories())
-        self.silent = self.sessions.silent()
+        try:
+            settings(self.page, self.sessions.setting(), self.speaker, self.sessions.memories())
+        finally:
+            self.silent = self.sessions.silent()
+            self.frame()
 
     def test(self):
         return self.drill().test(lambda: self.after(DayStep.TEST))

@@ -33,9 +33,19 @@ def view(kind, title, progress=None, buttons=(), **fields):
             "buttons": list(buttons), **fields}
 
 
-def frame(back=True):
-    """The window around every view; until the first run is over there is no way back."""
-    return {"title": Menu.title, "back": Common.back if back else None, "pin": App.pin}
+def frame(back=True, remind_every=0):
+    """Around every view: the bubble's bar, until the first run is over without a way back, and the pet's menu and
+    reminders, every `remind_every` minutes (0: never)."""
+    return {"title": Menu.title, "back": Common.back if back else None, "fold": App.fold,
+            "menu": [button("go", Menu.settings, value="settings"), button("quit", Menu.quit)],
+            "remind": {"minutes": remind_every, "resume": App.resume}}
+
+
+def pet(v: MenuView):
+    """What the pet shows of the day: how much is left, what it says to remind the learner, whether it is done."""
+    left = v.new + v.due + v.tests + v.to_say
+    say = App.nudge.format(n=left) if left else App.nudge_step.format(step=getattr(Menu, v.next)) if v.next else ""
+    return {"left": left, "say": say, "done": v.next is None}
 
 
 def to_study(v: MenuView):
@@ -165,7 +175,8 @@ def settings(v: SettingsView):
             option("speed", Settings.speed, text=Settings.speeds[v.speed]),
             option("correct", Settings.correct, text=Settings.timings[v.timing]),
             option("voice", Settings.voice, text=Settings.voice_states[v.silent]),
-            option("memory", Settings.memory, text=Memory.row.format(n=v.remembered))]
+            option("memory", Settings.memory, text=Memory.row.format(n=v.remembered)),
+            option("remind", Settings.remind, text=Settings.reminds.get(v.remind_every, ""))]
     if v.models:
         rows += [option("llm", Settings.llm, text=model_label("llm", v.models[0])),
                  option("asr", Settings.asr, text=model_label("asr", v.models[1]))]

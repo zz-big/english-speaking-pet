@@ -129,6 +129,8 @@ class Settings:
     silent: bool = True
     llm_model: str = ""
     asr_model: str = ""
+    remind_every: int = 30  # minutes between the desktop pet's reminders; 0: never
+    pet_at: str = ""  # where the desktop pet sits on the screen, "x,y"; "": its corner
 
 
 ARTICLE_VIEWS = tuple(ArticleView)

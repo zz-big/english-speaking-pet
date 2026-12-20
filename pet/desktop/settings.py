@@ -1,7 +1,7 @@
 from . import views
 from .page import Page
 from ..sessions.memory import Memories
-from ..sessions.settings import LEVELS, MOST_PER_DAY, PER_DAY, SPEEDS, TIMINGS, Setting
+from ..sessions.settings import LEVELS, MOST_PER_DAY, PER_DAY, REMINDERS, SPEEDS, TIMINGS, Setting
 from ..texts import Errors, Settings
 
 
@@ -77,6 +77,10 @@ def settings(page: Page, setting: Setting, speaker, memories: Memories):
             pick_voice(page, setting)
         elif pick == "memory":
             memory(page, memories)
+        elif pick == "remind":
+            if (every := choose(page, Settings.remind, [(m, Settings.reminds[m]) for m in REMINDERS],
+                                s.remind_every)) is not None:
+                setting.save(remind_every=every)
         else:
             pick_model(page, setting, pick)
         speaker.rate = setting.speech_rate()

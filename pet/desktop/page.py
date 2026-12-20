@@ -29,7 +29,7 @@ class Page:
     def __init__(self, send):
         self._send = send
         self._inputs = queue.Queue()
-        self.framed = self.shown = None
+        self.framed = self.shown = self.pet_state = None
 
     # The window's side.
 
@@ -38,14 +38,22 @@ class Page:
 
     def replay(self):
         """What a page loaded again needs to show where the learner is."""
-        return [{"frame": self.framed}, {"view": self.shown}]
+        return [{"frame": self.framed}, {"pet": self.pet_state}, {"view": self.shown}]
 
     # The drivers' side.
 
     def frame(self, frame):
-        """The window around the views: its title, and whether it has a way back yet."""
+        """The window around the views: see views.frame."""
         self.framed = frame
         self._send({"frame": frame})
+
+    def open(self):
+        """Opens the bubble, as when the learner clicks the pet."""
+        self._send({"open": True})
+
+    def pet(self, state):
+        self.pet_state = state
+        self._send({"pet": state})
 
     def show(self, view):
         self.shown = view

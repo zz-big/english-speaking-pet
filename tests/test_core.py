@@ -1165,6 +1165,14 @@ class StoreCase(unittest.TestCase):
         self.assertEqual((s.speed, s.correct), (Speed.FAST, Timing.END))
         self.assertIsInstance(s.speed, Speed)
 
+    def test_the_pet_stays_where_it_was_left(self):
+        setting = Sessions(self.records).setting()
+        self.assertIsNone(setting.pet_at())
+        setting.place_pet(-1200, 640.0)  # a screen to the left of the main one
+        self.assertEqual(setting.pet_at(), (-1200, 640))
+        self.records.settings.save(pet_at="left")
+        self.assertIsNone(setting.pet_at())
+
     def test_deck_is_picked_by_its_number_among_all(self):
         answers = iter(["0", "x", "2"])  # not a deck number twice; then the exam deck, after the everyday one
         with mock.patch.object(ui, "key", lambda *a, **k: next(answers)), mock.patch.object(ui, "draw"):

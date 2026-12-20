@@ -1,11 +1,14 @@
 "use strict";
 
-// Draws the views the Python side shows and sends back what the learner does. Every word on screen comes from
-// Python; this page only lays it out.
+// The pet, and the bubble it opens into: draws the views the Python side shows and sends back what the learner does.
+// Every word on screen comes from Python; this page only lays it out.
 const app = (() => {
   let api = null;
   let framed = null;
   let shown = null;
+  let folded = true;
+  let petState = null;
+  let lastActive = Date.now(); // the learner's last touch, for reminders
   let keyHandler = null;   // a view's own keys, tried before its buttons
   let eventHandler = null; // a view's own events
   let listening = false;
@@ -29,6 +32,7 @@ const app = (() => {
   }
 
   function send(name, value = null) {
+    lastActive = Date.now();
     if (api) api.act(name, value);
   }
 
@@ -36,8 +40,9 @@ const app = (() => {
 
   function receive(message) {
     if ("frame" in message) drawFrame(message.frame);
+    if ("pet" in message) takePet(message.pet);
     if ("view" in message) draw(message.view);
-    if ("pinned" in message) document.getElementById("pin").classList.toggle("on", message.pinned);
+    if ("open" in message) open();
     if ("event" in message) take(message.event);
     if ("note" in message) note(message.note);
     if ("busy" in message) document.body.classList.toggle("busy", message.busy);
@@ -50,10 +55,16 @@ const app = (() => {
     back.textContent = "\u2190";
     back.title = frame.back || "";
     back.onclick = () => send("back");
-    const pin = document.getElementById("pin");
-    pin.textContent = "\u{1F4CC}";
-    pin.title = frame.pin;
-    pin.onclick = () => send("pin");
+    const fold = document.getElementById("fold");
+    fold.textContent = "\u25BE";
+    fold.title = frame.fold;
+    fold.onclick = foldUp;
+    document.getElementById("menu").replaceChildren(...frame.menu.map((b) => el("button", { text: b.label,
+      onclick: () => {
+        hideMenu();
+        if (b.action === "go") open(false);
+        send(b.action, b.value ?? null);
+      } })));
     if (shown) showBack(shown);
   }
 
@@ -80,6 +91,7 @@ const app = (() => {
   function take(event) {
     if (event.kind === "listening") {
       listening = event.on;
+      mood();
       for (const mic of document.querySelectorAll(".mic")) {
         mic.classList.toggle("on", listening);
         mic.textContent = listening ? mic.dataset.on : mic.dataset.label;
@@ -90,6 +102,11 @@ const app = (() => {
   }
 
   function note({ text, tone }) {
+    if (tone === "good") cheer();
+    if (folded) {
+      say(text, tone === "bad" ? 7000 : 3500);
+      return;
+    }
     const item = el("div", { class: `note ${tone}`, text });
     document.getElementById("notes").append(item);
     setTimeout(() => item.classList.add("gone"), tone === "bad" ? 7000 : 3500);
@@ -171,10 +188,105 @@ const app = (() => {
     return button;
   }
 
-  // Keys: a view's own first, then its buttons; Esc always goes back.
+  // The pet: click it to open the bubble and go straight on with the day, click again to fold it; drag it anywhere.
+
+  const pet = document.getElementById("pet");
+  let pressedAt = null; // where a press began, so a drag is not taken for a click
+  let cheering = null;
+
+  function open(goOn = true) {
+    hideSay();
+    if (!folded) return;
+    folded = false;
+    document.body.classList.remove("folded");
+    send("open");
+    if (goOn && shown && shown.kind === "home" && shown.today) press(shown.today);
+  }
+
+  function foldUp() {
+    if (folded) return;
+    // A step's end counts down into the next one: folded away, the learner is not going on.
+    const home = shown && shown.soon && shown.buttons.find((b) => b.action === "back");
+    if (home) press(home);
+    folded = true;
+    document.body.classList.add("folded");
+    send("fold");
+  }
+
+  function takePet(state) {
+    const greet = petState === null && state && state.say;
+    petState = state;
+    const badge = document.getElementById("badge");
+    badge.hidden = !(state && state.left);
+    if (state) badge.textContent = state.left > 99 ? "99+" : String(state.left);
+    mood();
+    if (greet && folded) setTimeout(() => folded && say(state.say, 6000), 1500);
+  }
+
+  function mood() {
+    pet.classList.toggle("listening", listening);
+    pet.classList.toggle("happy", cheering !== null && !listening);
+    pet.classList.toggle("sleepy", Boolean(petState && petState.done) && cheering === null && !listening);
+  }
+
+  function cheer() {
+    clearTimeout(cheering);
+    cheering = setTimeout(() => {
+      cheering = null;
+      mood();
+    }, 1600);
+    mood();
+  }
+
+  let saying = null;
+  function say(text, ms) {
+    const bubble = document.getElementById("say");
+    bubble.textContent = text;
+    bubble.hidden = false;
+    clearTimeout(saying);
+    saying = setTimeout(hideSay, ms);
+  }
+
+  function hideSay() {
+    document.getElementById("say").hidden = true;
+  }
+
+  function hideMenu() {
+    document.getElementById("menu").hidden = true;
+  }
+
+  pet.addEventListener("mousedown", (e) => {
+    pressedAt = [e.screenX, e.screenY];
+  });
+  pet.addEventListener("click", (e) => {
+    const moved = pressedAt && Math.hypot(e.screenX - pressedAt[0], e.screenY - pressedAt[1]) > 4;
+    pressedAt = null;
+    hideMenu();
+    if (moved) return;
+    if (folded) open();
+    else foldUp();
+  });
+  pet.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    document.getElementById("menu").hidden = false;
+  });
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest("#menu, #pet")) hideMenu();
+  });
+
+  // Reminders: while folded and left alone, now and then the pet says what is waiting.
+  setInterval(() => {
+    const minutes = framed && framed.remind.minutes;
+    if (!folded || !minutes || Date.now() - lastActive < minutes * 60000) return;
+    lastActive = Date.now();
+    const text = shown && shown.kind !== "home" ? framed.remind.resume : petState && petState.say;
+    if (text) say(text, 10000);
+  }, 30000);
+
+  // Keys: a view's own first, then its buttons; Esc goes back, and on the home page folds the bubble.
 
   document.addEventListener("keydown", (e) => {
-    if (e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (folded || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
     const inField = e.target.matches("input, textarea");
     let key = KEYS[e.key] ?? (e.key.length === 1 ? e.key.toLowerCase() : null);
     if (key === null || (inField && key !== "esc")) return;
@@ -192,7 +304,8 @@ const app = (() => {
       press(b);
       e.preventDefault();
     } else if (key === "esc") {
-      send("back");
+      if (shown && shown.kind === "home") foldUp();
+      else send("back");
       e.preventDefault();
     } else if (key === "tab") {
       e.preventDefault();

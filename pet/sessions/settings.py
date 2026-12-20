@@ -12,6 +12,7 @@ MOST_PER_DAY = 200
 RATES = {Speed.SLOW: 130, Speed.NORMAL: 165, Speed.FAST: 195}  # words a minute
 LEVELS = tuple(CHAT_LEVELS)
 VOICES = (False, True)
+REMINDERS = (15, 30, 60, 0)  # minutes; 0: never
 KINDS = ("llm", "asr")
 
 
@@ -81,7 +82,7 @@ class Setting:
         models = (self.chosen.label("llm"), self.chosen.label("asr")) if self.chosen else None
         remembered = len(profile.merge(self.learner.observations(), self.learner.decisions())[0])
         return SettingsView(deck.title, deck.note, s.new_per_day, s.chat_level, s.speed, s.correct, s.silent,
-                            remembered, models)
+                            remembered, models, s.remind_every)
 
     def deck(self, deck_id):
         return next(d for d in self.library.decks() if d.id == deck_id)
@@ -111,6 +112,14 @@ class Setting:
 
     def switch_model(self, kind, id) -> Switched:
         return self.chosen.switch(kind, id)
+
+    def pet_at(self):
+        """Where the desktop pet was left, or None."""
+        x, _, y = self.load().pet_at.partition(",")
+        return (int(x), int(y)) if x.lstrip("-").isdigit() and y.lstrip("-").isdigit() else None
+
+    def place_pet(self, x, y):
+        self.save(pet_at=f"{int(x)},{int(y)}")
 
     def leaving(self):
         if not self.chosen:

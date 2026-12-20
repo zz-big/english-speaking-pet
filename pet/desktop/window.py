@@ -5,6 +5,7 @@ import threading
 from pathlib import Path
 
 import webview
+from webview.window import FixPoint
 
 from .ear import Ear
 from .menu import Sitting
@@ -13,15 +14,22 @@ from ..sessions.factory import Sessions
 from ..texts import Common, Menu
 
 WEB = Path(__file__).resolve().parent / "web"
+FOLDED = (190, 190)  # the pet, with room above it for what it says
+OPENED = (390, 680)  # the bubble, the pet at its foot
+MARGIN = 24
 
 
 class Desktop:
-    """The app's window: the web page draws what the page drivers show, and its clicks and keys come back as
-    actions. The drivers run on a thread of their own, so the window stays responsive while a model works."""
+    """The app's window: a pet that sits on the desktop, opening into a bubble where the web page draws what the page
+    drivers show; its clicks and keys come back as actions. The drivers run on a thread of their own, so the window
+    stays responsive while a model works. Folding, opening and moving the window are its own business, not the
+    drivers'."""
 
     def __init__(self):
         self.page = Page(self._send)
         self.window = None
+        self.opened = False
+        self.pet_at = None  # where the folded window is, kept as it moves
         self._lock = threading.Lock()  # the drivers' thread and the window's threads both send
         self._ready = self._shut = False
         self._waiting = []  # sent before the page could take it
@@ -31,15 +39,53 @@ class Desktop:
         self.page.note(Common.loading)
 
     def run(self, sessions: Sessions, ear, speaker):
-        self.window = webview.create_window(Menu.title, url=str(WEB / "index.html"), width=420, height=660,
-                                            min_size=(360, 520))
+        setting = sessions.setting()
+        self.pet_at = self._on_screen(setting.pet_at())
+        self.window = webview.create_window(Menu.title, url=str(WEB / "index.html"), width=FOLDED[0],
+                                            height=FOLDED[1], x=self.pet_at[0], y=self.pet_at[1], frameless=True,
+                                            transparent=True, on_top=True, easy_drag=False, resizable=False)
         self.window.expose(self.act)
         self.window.events.closed += self._closed
+        self.window.events.moved += self._moved
         driver = threading.Thread(target=self._drive, args=(sessions, ear, speaker), daemon=True)
         if self._stops is not None:
             threading.Thread(target=self._stop_on_signal, daemon=True).start()
         webview.start(driver.start)
         driver.join(timeout=10)  # its clean-up: the chat's background work, the voice
+        setting.place_pet(*self.pet_at)  # here, on the thread the database was opened on
+
+    @staticmethod
+    def _on_screen(at):
+        """`at` when the pet would be seen there, otherwise the bottom right corner of the main screen."""
+        screens = webview.screens
+        if at and any(s.x <= at[0] <= s.x + s.width - FOLDED[0] and s.y <= at[1] <= s.y + s.height - FOLDED[1]
+                      for s in screens):
+            return at
+        s = screens[0]
+        return s.x + s.width - FOLDED[0] - MARGIN, s.y + s.height - FOLDED[1] - MARGIN * 3
+
+    def _moved(self, x, y):
+        if self.opened:  # the pet is at the window's foot, on the right
+            x, y = x + OPENED[0] - FOLDED[0], y + OPENED[1] - FOLDED[1]
+        self.pet_at = (x, y)
+
+    def _open(self):
+        if self.opened:
+            return
+        self.opened = True
+        x, y = self.pet_at
+        self.window.resize(*OPENED, fix_point=FixPoint.SOUTH | FixPoint.EAST)
+        left, top = x + FOLDED[0] - OPENED[0], y + FOLDED[1] - OPENED[1]
+        s = next((s for s in webview.screens if s.x <= x < s.x + s.width and s.y <= y < s.y + s.height),
+                 webview.screens[0])
+        if left < s.x or top < s.y:  # near the screen's edge the bubble would hang off it: all moves in
+            self.window.move(max(left, s.x), max(top, s.y))
+
+    def _fold(self):
+        if not self.opened:
+            return
+        self.opened = False
+        self.window.resize(*FOLDED, fix_point=FixPoint.SOUTH | FixPoint.EAST)
 
     @staticmethod
     def _take_signals():
@@ -65,9 +111,12 @@ class Desktop:
         """Called by the page: "ready" once it has loaded, otherwise an action for the drivers."""
         if name == "ready":
             self._loaded()
-        elif name == "pin":  # the window's own business: no page driver is asked
-            self.window.on_top = not self.window.on_top
-            self._send({"pinned": self.window.on_top})
+        elif name == "open":
+            self._open()
+        elif name == "fold":
+            self._fold()
+        elif name == "quit":
+            self.window.destroy()
         else:
             self.page.put(name, value)
 
