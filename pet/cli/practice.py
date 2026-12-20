@@ -1,3 +1,4 @@
+import time
 from dataclasses import dataclass
 
 from . import answer, screens, ui
@@ -8,6 +9,9 @@ from ..core.rules import EntryKind
 from ..sessions.rounds import Round
 from .ear import Ear
 from .view import Screen
+
+HEARD_OUT = 5  # seconds, at most
+LISTEN_STEP = 0.05
 
 
 @dataclass
@@ -30,6 +34,17 @@ class Practice:
 
     def screen(self, *body, labels=None):
         return Screen(self.title, body, labels or {}, self.progress)
+
+    def heard_out(self):
+        """The last answer's example is heard to its end before the next item shows; any key goes on at once."""
+        end = time.monotonic() + HEARD_OUT
+        while self.speaker.speaking() and time.monotonic() < end:
+            if not ui.TTY:
+                time.sleep(LISTEN_STEP)
+            elif (k := ui.key(timeout=LISTEN_STEP, echo=False)) == "esc":
+                raise Quit
+            elif k is not None:
+                break
 
     def rest(self, seconds):
         if ui.key(timeout=seconds, echo=False) == "esc":

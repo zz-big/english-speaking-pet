@@ -159,6 +159,9 @@ class Speaker:
         if text.strip():
             self._queue.put((self._turn, text.strip()))
 
+    def speaking(self):
+        return self._queue.unfinished_tasks > 0
+
     def stop(self):
         with self._lock:
             self._turn += 1

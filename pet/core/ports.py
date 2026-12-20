@@ -71,6 +71,9 @@ class Voice(Protocol):
 
     def stop(self) -> None: ...
 
+    def speaking(self) -> bool:
+        """Something is being said, or waits to be."""
+
 
 class Recording(Protocol):
     def stop(self): ...

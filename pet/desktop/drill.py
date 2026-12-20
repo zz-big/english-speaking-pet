@@ -16,6 +16,8 @@ from ..texts import Exercises
 
 PAUSE = 0.35
 PAUSE_NOTE = 3
+HEARD_OUT = 5  # seconds, at most
+LISTEN_STEP = 0.05
 HINT_GRACE = 1.0
 TITLES = {Step.FLASH: (Exercises.study, Exercises.study_review), Step.CHOOSE: (Exercises.choose, ""),
           Step.ORDER: (Exercises.order, ""), Step.FILL: (Exercises.fill, Exercises.fill_review),
@@ -43,6 +45,13 @@ class Practice:
             if item:
                 self.play(item, asked=True, phrase=phrase)
         return a
+
+    def heard_out(self):
+        """The last answer's example is heard to its end before the next item shows; any key goes on at once."""
+        end = time.monotonic() + HEARD_OUT
+        while self.speaker.speaking() and time.monotonic() < end:
+            if self.page.wait(timeout=LISTEN_STEP) is not None:
+                break
 
     def rest(self, seconds):
         """A moment to see the result; Enter goes on at once."""
@@ -185,6 +194,9 @@ class Drill:
         learn, review = TITLES[v.step]
         self.practice.title = {RoundKind.LEARN: learn, RoundKind.STUDY: learn, RoundKind.ONE: T.one}.get(v.kind, review)
         self.practice.round = r
-        while (item := r.next()) is not None:
+        while True:
+            self.practice.heard_out()
+            if (item := r.next()) is None:
+                break
             self.practice.progress = r.view().progress
             r.record(item, VIEWS[v.step](self.practice, item))

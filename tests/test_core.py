@@ -243,6 +243,19 @@ class Speech(unittest.TestCase):
         self.assertTrue(started.acquire(timeout=5))
         self.assertEqual(spoken, ["One.", "Three."])
 
+    def test_speaking_until_the_line_is_said_or_cut(self):
+        voice, spoken, started = self.speaker()
+        self.assertFalse(voice.speaking())
+        voice.say("One.")
+        self.assertTrue(voice.speaking())
+        self.assertTrue(started.acquire(timeout=5))
+        voice.stop()
+        for _ in range(100):
+            if not voice.speaking():
+                break
+            time.sleep(0.01)
+        self.assertFalse(voice.speaking())
+
     @unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg is installed by ./setup")
     def test_a_recording_is_read_from_ffmpeg_into_memory(self):
         recording = FfmpegMicrophone("-re -f lavfi -i sine=frequency=440:sample_rate=16000").start()

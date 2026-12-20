@@ -71,6 +71,9 @@ class Drill:
         learn, review = TITLES[v.step]
         self.practice.title = {RoundKind.LEARN: learn, RoundKind.STUDY: learn, RoundKind.ONE: T.one}.get(v.kind, review)
         view, self.practice.round = VIEWS[v.step], r
-        while (item := r.next()) is not None:
+        while True:
+            self.practice.heard_out()
+            if (item := r.next()) is None:
+                break
             self.practice.progress = r.view().progress
             r.record(item, view(self.practice, item))
