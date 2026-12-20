@@ -242,11 +242,12 @@ const app = (() => {
   }
 
   // The microphone: hold it to talk, or press it once to start and again to stop.
-  function mic({ label, on, hint }) {
+  // Hold it, or press it once (or Enter) to start and again to stop.
+  function mic({ label, on }) {
     let pressedAt = 0;
     let stopOnRelease = false;
     const button = el("button", { class: `mic${listening ? " on" : ""}` },
-      el("span", { class: "say", text: listening ? on : label }), hint ? el("span", { class: "hint", text: hint }) : null);
+      el("span", { class: "say", text: listening ? on : label }), el("kbd", { text: keyName("enter") }));
     button.dataset.label = label;
     button.dataset.on = on;
     button.addEventListener("pointerdown", () => {
@@ -272,15 +273,16 @@ const app = (() => {
   function talkRow(v) {
     const field = el("input", { type: "text", placeholder: v.field, spellcheck: "false", autofocus: !v.mic });
     const row = el("div", { class: "talk" });
+    const box = el("label", { class: "field" }, field, el("kbd", { text: keyName("enter") })); // Enter sends
     let typing = !v.mic || localStorage.getItem("typing") === "1";
     const toggle = v.mic ? el("button", { class: "switch" }) : null;
     const mode = (toTyping) => {
       typing = toTyping;
       localStorage.setItem("typing", typing ? "1" : "0");
-      toggle.replaceChildren(icon(typing ? "mic" : "keyboard"));
+      toggle.replaceChildren(icon(typing ? "mic" : "keyboard"), el("kbd", { text: keyName(typing ? "up" : "e") }));
       toggle.title = typing ? v.mic.voice : v.mic.typing;
       field.autofocus = typing;
-      row.replaceChildren(toggle, typing ? field : mic(v.mic));
+      row.replaceChildren(toggle, typing ? box : mic(v.mic));
       ringAt = -1;
       ringMoved = false;
       if (typing) field.focus();
@@ -290,7 +292,7 @@ const app = (() => {
       toggle.onclick = () => mode(!typing);
       mode(typing);
     } else {
-      row.append(field);
+      row.append(box);
     }
     field.addEventListener("keydown", (e) => {
       if (e.isComposing) return;

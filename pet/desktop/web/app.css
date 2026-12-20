@@ -621,14 +621,16 @@ button.play svg.glyph { width: 16px; height: 16px; }
 
 .talk:has(.switch) { flex-direction: row; gap: 6px; align-items: stretch; }
 button.switch {
-  flex: none; width: 30px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel);
-  color: var(--soft); cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0;
+  flex: none; gap: 3px; padding: 0 6px; border-radius: 15px; border: 1px solid var(--line); background: var(--panel);
+  color: var(--soft); cursor: pointer; display: flex; align-items: center; justify-content: center;
 }
 button.switch:hover { color: var(--ink); }
 .talk:has(.switch) .mic { flex: 1; justify-content: center; padding: 6px 10px; border-radius: 8px; gap: 6px; font-size: 13px; }
 .talk:has(.switch) input { flex: 1; }
-.mic .hint { font-weight: 400; font-size: 11px; opacity: .7; }
-.mic.on .hint { display: none; }
+.talk .field { flex: 1; display: flex; align-items: center; gap: 4px; position: relative; }
+.talk .field input { flex: 1; padding-right: 28px; }
+.talk .field kbd { position: absolute; right: 7px; pointer-events: none; }
+.mic kbd { font-weight: 400; opacity: .8; }
 
 /* Lists in the panel: one box, a row an item, so a page fits without scrolling */
 

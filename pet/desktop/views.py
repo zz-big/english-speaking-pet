@@ -250,7 +250,7 @@ def stats(s: StatsView, min_reviews, target, hard_after):
 
 def too_easy(items):
     return pick(Stats.too_easy_title, [("", [option(i.id, i.en, i.zh, Stats.bring_back) for i in items])],
-                note=Stats.too_easy_how)
+                note=Stats.too_easy_back)
 
 
 GRADE_MARKS = {Grade.GOOD: ("\u2713", "good"), Grade.HARD: ("~", ""), Grade.AGAIN: ("\u2717", "bad")}
@@ -281,7 +281,7 @@ def exercise(title, progress, buttons=(), *, prompt, sub="", play=False, **parts
 
 def mic(label):
     """The microphone button: Enter or a press starts listening; it shows `on` while it listens."""
-    return {"label": label, "on": App.listening, "hint": App.hold, "typing": App.to_typing, "voice": App.to_voice}
+    return {"label": label, "on": App.listening, "typing": App.to_typing, "voice": App.to_voice}
 
 
 def said(text, tone=""):
@@ -386,7 +386,7 @@ def translate_prompt(source, progress, to_english, silent):
                                                 *([] if to_english else [again()]),
                                                 button("switch", switch, minor=True)],
                     prompt=source, play=not to_english,
-                    field=Translate.typing if silent else App.type_here,
+                    field=App.type_here,
                     mic=None if silent else mic(Translate.speak_en if to_english else Translate.speak_zh))
 
 

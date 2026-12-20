@@ -32,7 +32,7 @@ def pick_per_day(page: Page, setting: Setting):
     n = choose(page, Settings.per_day_pick, [*((n, Settings.per_day_option.format(n=n)) for n in PER_DAY),
                                              ("own", Settings.per_day_own)], now if now in PER_DAY else "own")
     while n == "own":
-        page.show(views.ask(Settings.per_day_pick, Settings.per_day_ask.format(most=MOST_PER_DAY), now))
+        page.show(views.ask(Settings.per_day_pick, Settings.per_day_range.format(most=MOST_PER_DAY), now))
         a = page.wait("answer", "back")
         if a.name == "back" or not a.value.strip():
             return

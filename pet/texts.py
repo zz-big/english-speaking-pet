@@ -70,11 +70,10 @@ class App:
     play = "再听"
     to_today = "回今日"
     talk = "按住说话"
-    listening = "正在听，松开或按回车结束"
-    hold = "按住，或按回车"
-    to_typing = "打字（E）"
-    to_voice = "说话（↑）"
-    type_here = "打字，回车发送"
+    listening = "正在听"
+    to_typing = "打字"
+    to_voice = "说话"
+    type_here = "打字"
     current = "当前"
     fold = "收起"
     nudge = "来练 {n} 个？"
@@ -97,6 +96,7 @@ class Settings:
     per_day_option = "{n} 个"
     per_day_own = "自定义"
     per_day_ask = "每天几个新词（1-{most}，回车取消）："
+    per_day_range = "每天几个新词（1-{most}）"
     speeds = {"slow": "慢", "normal": "正常", "fast": "快", "auto": "随聊天难度"}
     chat_level = "聊天难度"
     chat_levels = {"beginner": "简单", "intermediate": "适中", "advanced": "自然"}
@@ -318,6 +318,7 @@ class Stats:
     open = "打开"
     too_easy_title = "太简单的词"
     too_easy_how = "这些词不再出现。回车找回一个，它会重新当作新词来学。"
+    too_easy_back = "这些词不再出现。选一个找回，它会重新当作新词来学。"
     bring_back = "找回"
 
 
