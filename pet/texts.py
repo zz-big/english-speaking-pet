@@ -25,7 +25,7 @@ class Input:
 
 
 class Menu:
-    title = "小精灵"
+    title = "Taotao"
     welcome = "欢迎"
     first_run = "先选一本词书，以后可以在设置里换。"
     study = "学习"
@@ -254,7 +254,7 @@ class Chat:
     end = "结束"
     typing = "打字：  "
     you = "你：    {text}"
-    pet = "小精灵："
+    pet = "Taotao："
     stop = "要结束聊天吗？"
     stop_yes = "结束"
     stop_no = "继续聊"

@@ -1,17 +1,17 @@
 #!/bin/sh
 # Install or update the app on macOS or Linux, from the source folder this script is in: the tools it needs, a copy
 # of the code in one fixed place, the models and the word library (./setup), and a way to open it (on macOS
-# 小精灵.app, everywhere the `talk` command). Running it again updates the code and keeps the learner's data, the
+# Taotao.app, everywhere the `talk` command). Running it again updates the code and keeps the learner's data, the
 # models and config.toml. PET_HOME, PET_APPS and PET_BIN change where it installs, for trying it out.
 set -eu
 
-name=english-speaking-pet
-title=小精灵
+name=taotao
+title=Taotao
 fail() { echo "安装没有完成：$*" >&2; exit 1; }
 step() { printf '\n==> %s\n' "$1"; }
 
 case $(uname -s) in
-Darwin) os=mac; home="$HOME/Library/Application Support/$name" ;;
+Darwin) os=mac; home="$HOME/Library/Application Support/$title" ;;
 Linux) os=linux; home="${XDG_DATA_HOME:-$HOME/.local/share}/$name" ;;
 *) fail "这个系统不支持；Windows 请运行 scripts\\windows\\install.ps1" ;;
 esac

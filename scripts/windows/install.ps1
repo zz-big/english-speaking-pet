@@ -5,8 +5,8 @@
 # Run: powershell -ExecutionPolicy Bypass -File scripts\windows\install.ps1
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-$name = 'english-speaking-pet'
-$title = '小精灵'
+$name = 'taotao'
+$title = 'Taotao'
 function Step($text) { Write-Host "`n==> $text" }
 function Fail($text) { Write-Host "安装没有完成：$text"; exit 1 }
 function Refresh-Path {
@@ -15,7 +15,7 @@ function Refresh-Path {
 
 $source = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 if (-not (Test-Path (Join-Path $source 'pet\app.py'))) { Fail '请在源码目录里运行 scripts\windows\install.ps1' }
-$dest = if ($env:PET_HOME) { $env:PET_HOME } else { Join-Path $env:LOCALAPPDATA "Programs\$name" }
+$dest = if ($env:PET_HOME) { $env:PET_HOME } else { Join-Path $env:LOCALAPPDATA "Programs\$title" }
 $menu = if ($env:PET_MENU) { $env:PET_MENU } else { [Environment]::GetFolderPath('Programs') }
 New-Item -ItemType Directory -Force -Path $dest | Out-Null
 $dest = (Resolve-Path $dest).Path

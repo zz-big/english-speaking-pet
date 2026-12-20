@@ -1,10 +1,11 @@
 <img src="assets/icon.png" width="96" align="right" alt="">
 
-# english-speaking-pet
+# Taotao
 
 [中文](README.zh-CN.md)
 
-An offline English speaking partner for Chinese adult learners, in the macOS terminal (on Linux too, typed only). Learn words and sentences from
+Taotao is an offline English speaking partner for Chinese adult learners: a pixel cat that lives in the menu bar, or
+in the terminal (Windows too; on Linux the terminal only, typed). Learn words and sentences from
 a word list, practise them, then use them in a chat that corrects you afterwards. Speech recognition and the
 conversation model run on your Mac by default; recordings stay in memory and are never written to disk.
 
@@ -19,15 +20,15 @@ sh scripts/install.sh                                              # macOS, Linu
 powershell -ExecutionPolicy Bypass -File scripts\windows\install.ps1   # Windows
 ```
 
-- macOS: about 6 GB; missing uv, llama.cpp and ffmpeg come from Homebrew. Open 小精灵 from `~/Applications`: it lives
+- macOS: about 6 GB; missing uv, llama.cpp and ffmpeg come from Homebrew. Open Taotao from `~/Applications`: it lives
   in the menu bar. The first time you record, allow it to use the microphone.
-- Windows: missing tools come from winget; open 小精灵 from the Start menu. Not yet tried on Windows.
+- Windows: missing tools come from winget; open Taotao from the Start menu. Not yet tried on Windows.
 - Linux: typed only, no recording or speech, about 3 GB. Install
   [uv](https://docs.astral.sh/uv/getting-started/installation/) and llama.cpp's `llama-server` first (prebuilt Linux
   builds are on its [releases page](https://github.com/ggml-org/llama.cpp/releases)).
 
-The app goes to `~/Library/Application Support/english-speaking-pet` (Linux: `~/.local/share/english-speaking-pet`,
-Windows: `%LOCALAPPDATA%\Programs\english-speaking-pet`), with a `talk` command in `~/.local/bin`. To update, run it
+The app goes to `~/Library/Application Support/Taotao` (Linux: `~/.local/share/taotao`, Windows:
+`%LOCALAPPDATA%\Programs\Taotao`), with a `talk` command in `~/.local/bin`. To update, run it
 again from newer source: learning records, models and `config.toml` are kept. Models and learning records already in
 the source folder are copied over (the originals are left alone). To uninstall, delete the install folder, the app or
 Start menu entry, and the `talk` command.

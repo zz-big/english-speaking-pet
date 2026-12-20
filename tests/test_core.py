@@ -331,7 +331,7 @@ class FillIn(unittest.TestCase):
 
     def test_filled_in_above_what_followed(self):
         def steps():
-            ui.transcript("小精灵：How was your weekend?")
+            ui.transcript("Taotao：How was your weekend?")
             spot = ui.reserve()
             ui._out("[回车说话] ", end="")  # the chat prompt
             ui._out()  # the key's echo

@@ -2,15 +2,15 @@
   聊天
 
 
-小精灵：Hi! How was your day? 
+Taotao：Hi! How was your day? 
         你今天过得怎么样？
 [回车] 说话  [a] 中文  [r] 提示  [e] 打字  [Tab] 再听  [q] 听错了  [Esc] 结束<enter>
 你：    It was fun.
-小精灵：Hi! How was your day? 
+Taotao：Hi! How was your day? 
         你今天过得怎么样？
 [回车] 说话  [a] 中文  [r] 提示  [e] 打字  [Tab] 再听  [q] 听错了  [Esc] 结束<enter>
 你：    I goes home.
-小精灵：Hi! How was your day? 
+Taotao：Hi! How was your day? 
         你今天过得怎么样？
   更好的说法：I go home.
 [回车] 说话  [a] 中文  [r] 提示  [e] 打字  [Tab] 再听  [q] 听错了  [Esc] 结束<?>

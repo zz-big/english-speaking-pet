@@ -2,11 +2,11 @@
   聊天
 
 
-小精灵：Hi! How was your day? 
+Taotao：Hi! How was your day? 
         你今天过得怎么样？
 [回车] 说话  [a] 中文  [r] 提示  [e] 打字  [Tab] 再听  [q] 听错了  [Esc] 结束<enter>
 你：    I goes home.
-小精灵：Hi! How was your day? 
+Taotao：Hi! How was your day? 
         你今天过得怎么样？
 [回车] 说话  [a] 中文  [r] 提示  [e] 打字  [Tab] 再听  [q] 听错了  [Esc] 结束<r>
   可以说：我去了公园。
@@ -15,12 +15,12 @@
 [回车] 说话  [a] 中文  [r] 提示  [e] 打字  [Tab] 再听  [q] 听错了  [Esc] 结束<a>
 [回车] 说话  [a] 中文  [r] 提示  [e] 打字  [Tab] 再听  [q] 听错了  [Esc] 结束<enter>
 你：    I have a cat.
-小精灵：Hi! How was your day? 
+Taotao：Hi! How was your day? 
         你今天过得怎么样？
 [回车] 说话  [a] 中文  [r] 提示  [e] 打字  [Tab] 再听  [q] 听错了  [Esc] 结束<e>
 打字：  
 <I goes to school.>
-小精灵：Hi! How was your day? 
+Taotao：Hi! How was your day? 
         你今天过得怎么样？
 [回车] 说话  [a] 中文  [r] 提示  [e] 打字  [Tab] 再听  [q] 听错了  [Esc] 结束<q>
   已撤回“I goes to school.”，再说一次吧。它问的是：
