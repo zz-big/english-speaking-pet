@@ -76,13 +76,9 @@ const app = (() => {
     framed = frame;
     document.title = frame.title;
     const back = document.getElementById("back");
-    back.replaceChildren(icon("back"));
+    back.replaceChildren(icon("back"), el("kbd", { text: keyName("esc") }));
     back.title = frame.back || "";
-    back.onclick = () => send("back");
-    const home = document.getElementById("home");
-    home.replaceChildren(icon("home"));
-    home.title = frame.home ? frame.home.label : "";
-    home.onclick = () => press(frame.home);
+    back.onclick = goBack;
     const fold = document.getElementById("fold");
     fold.replaceChildren(icon("fold"));
     fold.title = frame.fold;
@@ -98,8 +94,18 @@ const app = (() => {
   }
 
   function showBack(view) {
-    document.getElementById("back").hidden = !(framed && framed.back) || view.kind === "home" || STRIP(view);
-    document.getElementById("home").hidden = !(framed && framed.home) || !STRIP(view);
+    const back = document.getElementById("back");
+    back.hidden = !(framed && framed.back);
+    back.classList.toggle("bare", view.buttons.some((b) => b.key === "esc")); // a button already shows Esc
+  }
+
+  // Back a level, by the arrow or Esc alike: a button the view gives Esc, else up to the home page, and from there
+  // down to the cat.
+  function goBack() {
+    const own = shown && shown.buttons.find((b) => b.key === "esc");
+    if (own) press(own);
+    else if (shown && shown.kind === "home") foldUp();
+    else send("back");
   }
 
   function draw(view) {
@@ -563,8 +569,7 @@ const app = (() => {
       press(b);
       e.preventDefault();
     } else if (key === "esc") {
-      if (shown && shown.kind === "home") foldUp();
-      else send("back");
+      goBack();
       e.preventDefault();
     } else if ((key === "up" || key === "down") && moveRing(key === "down" ? 1 : -1)) {
       e.preventDefault();
