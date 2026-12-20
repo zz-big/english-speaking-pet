@@ -1,4 +1,5 @@
 """Audio stays in memory, never on disk."""
+import contextlib
 import queue
 import shlex
 import subprocess
@@ -39,6 +40,7 @@ class Recording:
         if not self._chunks:
             self._proc.kill()
             error = self._proc.stderr.read().decode(errors="replace").strip()
+            self._end()
             raise MicrophoneError(error)
 
     def _read(self):
@@ -57,14 +59,22 @@ class Recording:
         try:
             self._proc.wait(3)
         except subprocess.TimeoutExpired:
-            self.cancel()
-        self._thread.join(3)
-        data = b"".join(self._chunks)
-        return np.frombuffer(data[:len(data) // 2 * 2], np.int16)
+            self._proc.kill()
+        return self._end()
 
     def cancel(self):
         self._proc.kill()
+        self._end()
+
+    def _end(self):
+        """However a recording ends: ffmpeg reaped, the reader done, every pipe closed."""
         self._proc.wait()
+        self._thread.join(3)
+        for pipe in (self._proc.stdin, self._proc.stdout, self._proc.stderr):
+            with contextlib.suppress(OSError):
+                pipe.close()
+        data = b"".join(self._chunks)
+        return np.frombuffer(data[:len(data) // 2 * 2], np.int16)
 
 
 def quality(samples):
@@ -97,8 +107,11 @@ class SayVoice:
                         continue
                     if self.mute:
                         continue
-                    self._proc = subprocess.Popen(["say", "-v", self.voice, "-r", str(self.rate), "--", text],
-                                                  stdin=subprocess.DEVNULL, start_new_session=True)
+                    try:
+                        self._proc = subprocess.Popen(["say", "-v", self.voice, "-r", str(self.rate), "--", text],
+                                                      stdin=subprocess.DEVNULL, start_new_session=True)
+                    except OSError:  # this line goes unspoken; the thread lives on for the next one
+                        continue
                 self._proc.wait()
             finally:
                 self._queue.task_done()
@@ -112,6 +125,3 @@ class SayVoice:
             self._turn += 1
             if self._proc and self._proc.poll() is None:
                 self._proc.kill()
-
-    def wait(self):
-        self._queue.join()
