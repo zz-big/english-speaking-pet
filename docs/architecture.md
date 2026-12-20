@@ -125,10 +125,10 @@
 | `desk.py` | `Desk`：练习、翻译和聊天读写的那几部分学习记录（`library`、`progress`、`talk`、`clock`） |
 | `stats.py` | `Stats`：统计页数据 `summary()`、单个内容 `detail()`、遗忘曲线 `curve()`、技术数据 `tech()` |
 | `settings.py` | `Setting`：设置页数据 `view()`、各项选项、保存、语速、按目标列词书；`ModelChoice`：配置里有哪些模型、当前用哪个、缺哪些文件、数据会不会发到别处（`Leaving`）、切换（`Switched`） |
-| `today.py` | 主菜单 / 首页数据 `today()`、默认是否静音、是否第一次运行 |
+| `today.py` | 主菜单 / 首页数据 `today()`、一步练完后接着做哪一步 `after()`（刚离开的那一步还有事要做时回菜单）、默认是否静音、是否第一次运行 |
 | `background.py` | `Background`：后台模型任务的唯一入口，`submit()` 和 `close()`；`Inline` 是测试用的同步版本 |
 | `factory.py` | `Sessions`：把学习记录拆开，每个会话只拿它用到的接口（`Desk`、`Agenda` 或单个接口），再加上模型；是界面拿到的唯一东西。整份 `Records` 只在这里和各个 `of()` 里拆开（`test_layers` 检查） |
-| `views.py` | 各页面的数据结构：`MenuView`、`SettingsView`、`StatsView`、`SkillView` |
+| `views.py` | 各页面的数据结构：`MenuView`、`Ahead`（一步练完后的下一步）、`SettingsView`、`StatsView`、`SkillView` |
 | `articles.py` | `Reading`：文章列表 `all()`、粘贴前预览 `preview()` 和粘贴 `paste()`、打开 `open()`、`translate()` 逐段翻译还没有译文的段落（以 `Rendered` 事件给出片段、译好、失败；每段译好就写回，失败即停，下次从这里接着翻；每段译好后在后台提取术语，供后面的段落用）、`retranslate()`、`next_view()`、`rename()`、`delete()`、`close()` |
 
 耗时的结果以生成器交给界面：聊天的一轮是事件流，回复逐句 `yield`，界面边收边显示、边朗读；模型失败也是一个事件，会话自己把这一轮撤出对话。中文翻译、语法检查、前情提要、提取学习者信息和文章术语都交给会话的 `Background`（`sessions/background.py`，一次只跑一件，给前台留出另一个模型槽位），界面在需要时取结果；测试里换成 `Inline`，提交即执行，不用等线程。界面只把按键翻译成动作（比如 `q` → `Objection.MISHEARD`），一轮要调用什么、出错后怎么收拾都由会话决定。

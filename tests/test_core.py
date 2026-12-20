@@ -26,6 +26,7 @@ from pet.sessions import factory
 from pet.sessions.background import Inline
 from pet.sessions.conversation import Conversation
 from pet.sessions.stats import Stats
+from pet.sessions.views import Ahead
 from pet.agent import judge as agent_judge
 from pet.agent import memory as agent_memory
 from pet.agent.runtime import Runner
@@ -818,7 +819,7 @@ class StoreCase(unittest.TestCase):
              mock.patch("builtins.print"):
             if item:
                 return d.practise_one(item)
-            d.study()
+            d.study(lambda: Ahead(None, False, None))  # no day around the drill: back to the menu
             return d.test()
 
     def q(self, sql, *args):

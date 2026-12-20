@@ -51,6 +51,9 @@ class Sessions:
     def today(self, items, silent):
         return today.today(self._agenda, self._records.library, self._records.articles, items, silent)
 
+    def after(self, left, items, silent):
+        return today.after(self.today(items, silent), left)
+
     def first_run(self):
         return today.first_run(self._records.settings, self._records.library)
 

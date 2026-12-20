@@ -14,7 +14,7 @@ from pet.core.agenda import Agenda
 from pet.core.model import Item, Memory, Term
 from pet.core.ports import MalformedAnswer, ModelError, Truncated
 from pet.core.clock import FixedClock
-from pet.core.rules import DONE, HARD_AFTER, Judged, Objection, Slot, Step
+from pet.core.rules import DONE, HARD_AFTER, DayStep, Judged, Objection, Slot, Step
 
 from pet.core.text import language, split_article
 from pet.sessions.exercises import EXERCISES, KNOWN, base
@@ -352,6 +352,24 @@ class Planning(SessionCase):
         self.assertEqual(today(("study",), True).next, "chat")
         self.records.talk.log_turn("chat", "Hi.", False)
         self.assertIsNone(today(("study",), True).next)
+
+    def test_what_follows_a_step(self):
+        after = Sessions(self.records, models()).after
+        table = [  # (step left, new per day): (step to offer, day done)
+            (DayStep.TEST, 30, (DayStep.STUDY, False)),
+            (DayStep.STUDY, 30, (None, False)),  # left with new words still to learn: back to the menu
+            (DayStep.STUDY, 0, (DayStep.TRANSLATE, False)),
+            (DayStep.TRANSLATE, 0, (None, False)),
+        ]
+        for left, per_day, expected in table:
+            self.records.settings.save(new_per_day=per_day)
+            a = after(left, ("study",), True)
+            self.assertEqual((a.step, a.day_done), expected, (left, per_day))
+        for i in range(10):
+            self.records.progress.log(f"w:aterm{i % 6}", "translate")
+        self.records.talk.log_turn("chat", "Hi.", False)
+        a = after(DayStep.CHAT, ("study",), True)
+        self.assertEqual((a.step, a.day_done), (None, True))
 
 
 class TooEasy(SessionCase):

@@ -22,6 +22,13 @@ class MenuView:
 
 
 @dataclass(frozen=True)
+class Ahead:
+    step: DayStep | None  # None when the step just left still has something to do, or the day is done
+    day_done: bool
+    day: MenuView
+
+
+@dataclass(frozen=True)
 class SettingsView:
     deck: str
     deck_note: str

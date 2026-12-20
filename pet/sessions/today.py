@@ -1,7 +1,8 @@
 from ..core import coach
 from ..core.agenda import Agenda
 from ..core.ports import Articles, Library, SettingsStore
-from .views import MenuView
+from ..core.rules import DayStep
+from .views import Ahead, MenuView
 
 
 def today(agenda: Agenda, library: Library, articles: Articles, items, silent) -> MenuView:
@@ -15,6 +16,10 @@ def today(agenda: Agenda, library: Library, articles: Articles, items, silent) -
                     silent=silent, learned=progress.learned, total=progress.total, days=days,
                     article=last.title if last else "", next=coach.next_step(todo, silent, translated, chatted),
                     translated=translated, chatted=chatted)
+
+
+def after(day: MenuView, left: DayStep) -> Ahead:
+    return Ahead(day.next if day.next != left else None, day.next is None, day)
 
 
 def first_run(settings: SettingsStore, library: Library):

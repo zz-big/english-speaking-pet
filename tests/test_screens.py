@@ -317,6 +317,20 @@ api = "transcriptions"
         records.progress.set_step("w:abeyance", "fill")
         self.check("alone-testing", lambda: menu.run(Sessions(records, None), None, SayVoice(mute=True)), Keys(["2"]))
 
+    def test_the_days_next_step(self):
+        """Studying past the goal offers the next step before more words; the last step says the day is done."""
+        records, _ = self.records()
+        records.settings.save(deck="daily", new_per_day=1)
+        self.check("next-study", lambda: menu.run(Sessions(records, None), None, SayVoice(mute=True)),
+                   Keys(["1", "enter", "enter"]))
+        records, _ = self.records("done.db")
+        records.settings.save(deck="daily", new_per_day=0, correct="off")
+        for i in range(10):
+            records.progress.log(f"w:a1word{i % 5}", "translate")
+        ear = types.SimpleNamespace(listen=lambda: Heard("I like tea.", asr_ms=5, released_at=0.0))
+        self.check("next-day-done", lambda: menu.run(Sessions(records, chat_models()), ear, SayVoice(mute=True)),
+                   Keys(["4", "enter", "esc", "enter", "esc", "enter"]))
+
     def test_testing(self):
         records, conn = self.records()
         records.settings.save(deck="daily")

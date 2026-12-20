@@ -135,63 +135,56 @@ class Sitting:
         self.sessions, self.ear, self.speaker = sessions, ear, speaker
         self.silent = sessions.silent()
 
-    # An item returns True when it ended with something to read, so the menu waits for a key.
+    # Each item returns the day's step to run straight after it, or None to go back to the menu.
 
     def go(self, pick):
-        """Runs one item and returns the day's step to run straight after it, if the learner goes on."""
         try:
-            ended = getattr(self, pick)()
+            return getattr(self, pick)()
         except ModelError:
             self.speaker.stop()
             ui.bad(Common.no_model)
-            ended = True
-        if isinstance(ended, DayStep) or not ended:
-            return ended or None
-        ahead = None
-        if pick in DayStep:
-            v = self.sessions.today(MENU, self.silent)
-            ahead = self.ahead(pick, v)
-            if not v.next:
-                ui.show("", Menu.day_done)
-        k = ui.press(screens.step_keys(ahead), gap=True)
-        return ahead.next if ahead and k == "enter" else None
+            ui.press({"enter": Common.to_menu}, gap=True)
+            return None
 
-    def ahead(self, after, v=None):
-        """The day's next step, unless it is the one just left, which then still has something to do."""
-        v = v or self.sessions.today(MENU, self.silent)
-        return v if v.next and v.next != after else None
+    def after(self, step):
+        return self.sessions.after(step, MENU, self.silent)
+
+    def then(self, step):
+        ahead = self.after(step)
+        if ahead.day_done:
+            ui.show("", Menu.day_done)
+        k = ui.press(screens.step_keys(ahead), gap=True)
+        return ahead.step if k == "enter" else None
 
     def drill(self):
         return Drill(self.sessions, self.ear, self.speaker, self.silent)
 
     def study(self):
-        return self.drill().study(lambda: self.ahead(DayStep.STUDY))
+        return self.drill().study(lambda: self.after(DayStep.STUDY))
 
     def test(self):
-        return self.drill().test()
+        return self.then(DayStep.TEST) if self.drill().test() else None
 
     def translate(self):
         to = choose(Translate.direction, [(d, Translate.directions[d]) for d in Language])
         if not to:
-            return False
-        return Translation(self.sessions, self.ear, self.speaker, self.silent).run(to_english=to == Language.ENGLISH)
+            return None
+        translation = Translation(self.sessions, self.ear, self.speaker, self.silent)
+        return self.then(DayStep.TRANSLATE) if translation.run(to_english=to == Language.ENGLISH) else None
 
     def chat(self):
         Chat(self.sessions, self.ear, self.speaker).run()
-        return True
+        return self.then(DayStep.CHAT)
 
     def articles(self):
         articles.run(self.sessions, self.speaker)
-        return False
 
     def settings(self):
         settings(self.sessions.setting(), self.speaker, self.sessions.memories())
         self.silent = self.sessions.silent()
-        return False
 
     def stats(self):
         stats.show(self.sessions, self.drill)
-        return False
 
 
 def menu(sessions: Sessions, silent):
