@@ -3,7 +3,7 @@ import datetime as dt
 from . import coach
 from .clock import Clock
 from .model import Settings, Today
-from .ports import Library, Profile, Progress, Records, SettingsStore, TalkLog
+from .ports import Library, Profile, Queue, Records, SettingsStore, TalkLog
 from .rules import CHAT_LEVELS, Skill
 
 MISTAKE_DAYS = 30
@@ -12,7 +12,7 @@ MISTAKE_DAYS = 30
 class Agenda:
     """What there is to do, read from the learning records when asked."""
 
-    def __init__(self, library: Library, progress: Progress, settings: SettingsStore, talk: TalkLog,
+    def __init__(self, library: Library, progress: Queue, settings: SettingsStore, talk: TalkLog,
                  profile: Profile, clock: Clock):
         self.library, self.progress, self.settings = library, progress, settings
         self.talk, self.profile, self.clock = talk, profile, clock
@@ -29,6 +29,10 @@ class Agenda:
         s = settings or self.settings.load()
         p = self.library.deck_progress(s.deck)
         return p, (-(-p.left // max(1, s.new_per_day)) if p.left else None)
+
+    def untested(self):
+        """Read again each time: answering moves entries on."""
+        return self.progress.untested()
 
     def learned_today(self) -> int:
         return self.progress.learned_since(self.clock.bounds()[0])

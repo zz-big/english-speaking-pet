@@ -19,7 +19,7 @@ class Testing:
         for step in test_steps():
             if step not in EXERCISES:
                 continue
-            items = [i for i in self.desk.progress.untested() if i.step == step]
+            items = [i for i in self.agenda.untested() if i.step == step]
             if self.voiceless(step):
                 for item in items:  # left for when there is a voice: it waits among the items to say
                     self.desk.progress.set_step(item.id, self.step_after(item))

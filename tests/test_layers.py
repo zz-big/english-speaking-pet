@@ -113,6 +113,25 @@ class Layers(unittest.TestCase):
                         isinstance(node.value, ast.Attribute) and node.value.attr == "round")):
                     self.assertTrue(callable(getattr(Round, node.attr, None)), f"{name}:{node.lineno} {node.attr}")
 
+    def test_each_part_of_progress_is_used_where_it_is_given(self):
+        """Progress is three ports in one store: the agenda reads the queue, practice the answers, the stats page
+        the memories. Calls on `progress` and `memories` stay within the part each file is given."""
+        from pet.core import ports
+
+        def methods(port):
+            return {n for n in vars(port) if not n.startswith("_")}
+        queue, answers, memories = methods(ports.Queue), methods(ports.Answers), methods(ports.Memories)
+        self.assertEqual(queue | answers | memories, {n for n in dir(ports.Progress) if not n.startswith("_")})
+        self.assertFalse(queue & answers or queue & memories or answers & memories)
+        files = [PET / "core/agenda.py", *(p for p in (PET / "sessions").rglob("*.py") if p.name != "factory.py")]
+        for path in files:
+            allowed = {"progress": queue if path.name == "agenda.py" else answers, "memories": memories}
+            for node in ast.walk(ast.parse(path.read_text())):
+                if isinstance(node, ast.Call) and isinstance(f := node.func, ast.Attribute):
+                    receiver = f.value.attr if isinstance(f.value, ast.Attribute) else getattr(f.value, "id", "")
+                    if receiver in allowed:
+                        self.assertIn(f.attr, allowed[receiver], f"{path.relative_to(PET)}:{node.lineno}")
+
     def test_wording_needs_nothing(self):
         self.check([PET / "texts.py"], set())
 

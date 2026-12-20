@@ -112,10 +112,8 @@ class Library(Protocol):
         """One sentence of each entry that has one, in the order asked."""
 
 
-class Progress(Protocol):
-    """Grading a skill and logging the answer happen together, so the log can always rebuild the memory."""
-
-    def set_step(self, entry_id: str, step: str) -> None: ...
+class Queue(Protocol):
+    """What there is to practise; read by the agenda."""
 
     def untested(self) -> list[Item]: ...
 
@@ -126,16 +124,17 @@ class Progress(Protocol):
     def learned_since(self, at: dt.datetime) -> int:
         """Entries first seen since then, less those found too easy."""
 
-    def known(self) -> list[Item]: ...
+    def recent_phrases(self, n: int = 5) -> list[Phrase]: ...
 
-    def bring_back(self, entry_id: str) -> None:
-        """A too easy entry becomes new again."""
+    def phrases(self, entry_ids: list[str]) -> list[Phrase]: ...
 
-    def memory(self, entry_id: str, skill: str) -> Memory | None: ...
+    def missed_translations(self, n: int, before: dt.datetime) -> list[str]:
+        """Entries whose last translation was wrong and made before `before`, the latest first."""
 
-    def memories(self, entry_id: str) -> list[Memory]: ...
 
-    def history(self, entry_id: str, skill: str) -> list[Graded]: ...
+class Answers(Protocol):
+    """What practising writes, and reads while the learner answers. Grading a skill and logging the answer happen
+    together, so the log can always rebuild the memory."""
 
     def log(self, entry_id: str, exercise: str, mistakes: int = 0, hints: int = 0, seconds: float = 0.0,
             skill: str | None = None, answer: str | None = None, slips: int = 1, outcome: Result = Result.ANSWERED,
@@ -143,16 +142,30 @@ class Progress(Protocol):
         """One answer, all it changes in one transaction: the skill's memory if graded, the step if given, a report
         if reported. Returns the grade given, if any."""
 
+    def set_step(self, entry_id: str, step: str) -> None: ...
+
+    def memory(self, entry_id: str, skill: str) -> Memory | None: ...
+
     def confused(self, entry_id: str, other_id: str) -> None: ...
 
     def confusions(self, entry_id: str) -> list[Confusion]: ...
 
-    def recent_phrases(self, n: int = 5) -> list[Phrase]: ...
 
-    def phrases(self, entry_ids: list[str]) -> list[Phrase]: ...
+class Memories(Protocol):
+    """What is known of each entry, for looking at it; and the entries found too easy."""
 
-    def missed_translations(self, n: int, before: dt.datetime) -> list[str]:
-        """Entries whose last translation was wrong and made before `before`, the latest first."""
+    def memories(self, entry_id: str) -> list[Memory]: ...
+
+    def history(self, entry_id: str, skill: str) -> list[Graded]: ...
+
+    def known(self) -> list[Item]: ...
+
+    def bring_back(self, entry_id: str) -> None:
+        """A too easy entry becomes new again."""
+
+
+class Progress(Queue, Answers, Memories, Protocol):
+    """The learning records of each entry, as one store keeps them."""
 
 
 class SettingsStore(Protocol):

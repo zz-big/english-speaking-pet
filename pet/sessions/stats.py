@@ -2,7 +2,7 @@ import datetime as dt
 import statistics
 
 from ..core.agenda import Agenda
-from ..core.ports import Records, Scheduler, SettingsStore, Statistics
+from ..core.ports import Memories, Records, Scheduler, SettingsStore, Statistics
 from ..core.rules import DONE, HARD_AFTER, STRONG_DAYS, Grade, Step
 from .desk import Desk
 from .views import SkillView, StatsView
@@ -14,13 +14,15 @@ FORGOTTEN = 9
 
 
 class Stats:
-    def __init__(self, stats: Statistics, desk: Desk, agenda: Agenda, settings: SettingsStore, scheduler: Scheduler):
-        self.stats, self.desk, self.agenda, self.settings, self.scheduler = stats, desk, agenda, settings, scheduler
-        self.clock = desk.clock
+    def __init__(self, stats: Statistics, memories: Memories, desk: Desk, agenda: Agenda, settings: SettingsStore,
+                 scheduler: Scheduler):
+        self.stats, self.memories, self.desk, self.agenda = stats, memories, desk, agenda
+        self.settings, self.scheduler, self.clock = settings, scheduler, desk.clock
 
     @classmethod
     def of(cls, records: Records):
-        return cls(records.stats, Desk.of(records), Agenda.of(records), records.settings, records.scheduler)
+        return cls(records.stats, records.progress, Desk.of(records), Agenda.of(records), records.settings,
+                   records.scheduler)
 
     def days_ago(self, n):
         return self.clock.now() - dt.timedelta(days=n)
@@ -55,7 +57,7 @@ class Stats:
                          recalled=sum(g != Grade.AGAIN for g in graded), graded=len(graded),
                          spent=self.stats.minutes_spent(self.days_ago(7)),
                          forgotten=tuple(self.stats.forgotten(FORGOTTEN)),
-                         too_easy=len(self.desk.progress.known()))
+                         too_easy=len(self.memories.known()))
 
     def memory(self):
         buckets = {"strong": [], "learning": [], "fading": [], "weak": []}
@@ -84,15 +86,15 @@ class Stats:
         return line, list(zip(days, values, strict=True))
 
     def detail(self, entry_id):
-        progress, skills = self.desk.progress, []
-        for m in progress.memories(entry_id):
+        skills = []
+        for m in self.memories.memories(entry_id):
             line, points = self.curve(m.card)
-            history = progress.history(entry_id, m.skill)[-8:]
+            history = self.memories.history(entry_id, m.skill)[-8:]
             skills.append(SkillView(skill=m.skill, lapses=m.lapses, curve=line, points=tuple(points),
                                     due=m.due.astimezone(self.clock.zone()),
                                     grades=tuple((self.clock.day(h.at).strftime("%m-%d"), h.grade)
                                                  for h in history)))
-        return self.desk.library.item(entry_id), progress.confusions(entry_id), skills
+        return self.desk.library.item(entry_id), self.desk.progress.confusions(entry_id), skills
 
     def tech(self):
         t = self.stats.tech()

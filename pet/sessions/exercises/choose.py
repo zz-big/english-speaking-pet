@@ -1,13 +1,13 @@
 import random
 
 from ...core.model import Item
-from ...core.ports import Library, Progress
+from ...core.ports import Answers, Library
 from ...core.rules import Skill, Step
 from ...core.text import words
 from .base import MISSED, RIGHT, Exercise, register
 
 
-def options(library: Library, progress: Progress, item: Item):
+def options(library: Library, progress: Answers, item: Item):
     wrong = [c.item for c in progress.confusions(item.id) if c.item.zh != item.zh][:1]
     mine = set(words(item.en))
     similar_first = sorted(library.neighbours(item), key=lambda o: -len(mine & set(words(o.en))))
