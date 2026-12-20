@@ -16,7 +16,8 @@ from pet.llm.models import ServerModels  # noqa: E402
 from pet.storage.store import Database  # noqa: E402
 from pet.cli.chat import Chat  # noqa: E402
 from pet.config import Config  # noqa: E402
-from pet.core.rules import DONE  # noqa: E402
+from pet.core.model import OwnEntry  # noqa: E402
+from pet.core.rules import DONE, Step  # noqa: E402
 from pet.cli.drill import Drill  # noqa: E402
 from pet.cli.ear import Ear  # noqa: E402
 from pet.voice import ear as voice_ear  # noqa: E402
@@ -64,15 +65,20 @@ with tempfile.TemporaryDirectory() as tmp:
         records.progress.set_step(entry, DONE)
         records.progress.log(entry, "fill", skill="recall_en")
         records.progress.log(entry, "choose", skill="recall_zh")
+    # Only sentences are said, and the dictionary has none: these are the learner's own, learned up to saying.
+    own = (("Would you like more coffee?", "你还要咖啡吗？"), ("Don't you think so?", "你不这么认为吗？"),
+           ("Have a good weekend!", "周末愉快！"))
+    for en, zh in own:
+        records.talk.log_correction(en, en, "useful", keep=OwnEntry(en, zh, "chat"))
+    for (n,) in db.conn.execute("SELECT id FROM my_entry ORDER BY id"):
+        records.progress.set_step(f"m:{n}", Step.SAY)
     with ServerModels(config.asr, config.llm, config.logs) as models:
         ear, speaker = Ear(voice_ear.Ear(models, mic)), SayVoice(mute=True)
         script(tmp, [
-            speak("A cup of tea."), "enter",
+            speak("A cup of tea."), "enter",  # wrong: it comes back after the next two
             speak("I believe."), "enter",
-            "s", "enter",
-            # the wrong ones come back in the same order; now said right
-            speak('"More coffee?" "No, thanks."'), speak("Don't you think so?"), speak("Have a good weekend!"),
-            "esc", "esc"])
+            speak("Have a good weekend!"),
+            speak("Would you like more coffee?"), speak("Don't you think so?")])
         Drill(Sessions(records, models), ear, speaker).test()
         script(tmp, [
             speak("I am good. Yesterday I go to the park with my friends."), "r",
