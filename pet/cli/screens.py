@@ -5,7 +5,7 @@ from ..texts import (Articles, Chat, Common, Detail, Done, Drill, Errors, Exerci
 from .ui import blue, bold, dim, focus, green, keys, red, typed
 from .view import Screen, column, width
 from ..core.model import Article, Paragraph
-from ..core.rules import ArticleView, EntryKind, Grade, Language, Step, Vote
+from ..core.rules import ArticleView, DayStep, EntryKind, Grade, Language, Step, Vote
 from ..sessions.articles import chinese, english
 from ..sessions.views import MenuView, SettingsView, SkillView, StatsView
 
@@ -43,16 +43,34 @@ def fill_keys(given):
     return {Exercises.letters: Exercises.type_it_given if given else Exercises.type_it, "enter": Exercises.hint_one}
 
 
-def finish_keys(more):
+def finish_keys(more, ahead: MenuView | None = None):
+    if ahead:
+        return {"enter": next_step(ahead), **({"more": Done.more.format(n=more)} if more else {}), "esc": Common.back}
     labels = {"enter": Done.more.format(n=more) if more else Common.to_menu}
     if more:
         labels["esc"] = Common.back
     return labels
 
 
+def to_study(v: MenuView):
+    return Menu.joiner.join(text.format(n=n) for n, text in ((v.new, Menu.new), (v.due, Menu.review)) if n)
+
+
+def to_test(v: MenuView):
+    return Menu.joiner.join(text.format(n=n) for n, text in ((v.tests, Menu.tests), (v.to_say, Menu.to_say)) if n)
+
+
+def next_step(v: MenuView):
+    note = {DayStep.STUDY: to_study, DayStep.TEST: to_test}.get(v.next, lambda _: "")(v)
+    return Menu.next_step.format(step=getattr(Menu, v.next)) + (Menu.next_note.format(note=note) if note else "")
+
+
+def step_keys(ahead: MenuView | None):
+    return {"enter": next_step(ahead), "esc": Common.to_menu} if ahead else {"enter": Common.to_menu}
+
+
 def main_menu(v: MenuView, at):
-    study = Menu.joiner.join(text.format(n=n) for n, text in ((v.new, Menu.new), (v.due, Menu.review)) if n)
-    tests = Menu.joiner.join(text.format(n=n) for n, text in ((v.tests, Menu.tests), (v.to_say, Menu.to_say)) if n)
+    study, tests = to_study(v), to_test(v)
     notes = {"study": dim(study or Menu.all_done), "test": dim(tests),
              "translate": dim(Menu.translated.format(n=v.translated)) if v.translated else "",
              "chat": dim(Menu.chatted.format(n=v.chatted)) if v.chatted else "",

@@ -137,12 +137,35 @@ class Sitting:
 
     # An item returns True when it ended with something to read, so the menu waits for a key.
 
+    def go(self, pick):
+        """Runs one item and returns the day's step to run straight after it, if the learner goes on."""
+        try:
+            ended = getattr(self, pick)()
+        except ModelError:
+            self.speaker.stop()
+            ui.bad(Common.no_model)
+            ended = True
+        if isinstance(ended, DayStep) or not ended:
+            return ended or None
+        ahead = None
+        if pick in DayStep:
+            v = self.sessions.today(MENU, self.silent)
+            ahead = self.ahead(pick, v)
+            if not v.next:
+                ui.show("", Menu.day_done)
+        k = ui.press(screens.step_keys(ahead), gap=True)
+        return ahead.next if ahead and k == "enter" else None
+
+    def ahead(self, after, v=None):
+        """The day's next step, unless it is the one just left, which then still has something to do."""
+        v = v or self.sessions.today(MENU, self.silent)
+        return v if v.next and v.next != after else None
+
     def drill(self):
         return Drill(self.sessions, self.ear, self.speaker, self.silent)
 
     def study(self):
-        self.drill().study()
-        return False
+        return self.drill().study(lambda: self.ahead(DayStep.STUDY))
 
     def test(self):
         return self.drill().test()
@@ -198,15 +221,8 @@ def run(sessions: Sessions, ear, speaker):
             if pick == "voice":
                 sitting.silent = not sitting.silent
                 continue
-            if pick not in MENU:
-                continue
-            try:
-                if not getattr(sitting, pick)():
-                    continue
-            except ModelError:
-                speaker.stop()
-                ui.bad(Common.no_model)
-            ui.press({"enter": Common.to_menu}, gap=True)
+            while pick in MENU:
+                pick = sitting.go(pick)
     except (KeyboardInterrupt, EOFError):
         ui.show("")
     finally:

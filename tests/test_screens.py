@@ -107,10 +107,10 @@ class Keys:
                 self.answers.insert(0, wrong)
             return real_type_out(practice, item, task, prompt, answer, render, hint)
 
-        def finish(drill_, studying, more):
+        def finish(drill_, studying, more, ahead=None):
             self.finished = True
             self.answers = ["esc"]
-            return real_finish(drill_, studying, more)
+            return real_finish(drill_, studying, more, ahead)
         self.patches = [mock.patch.object(choose, "options", options),
                         mock.patch.object(exercises, "type_out", type_out),
                         mock.patch.object(drill.Drill, "finish", finish),
@@ -348,9 +348,9 @@ api = "transcriptions"
                      "enter", "enter",  # said with a slip: the meaning is right
                      "enter", "w",  # said wrong, but the learner says it is fine
                      "e", "enter",  # typed, right as typed
-                     "enter",
+                     "enter", "esc",  # on to the day's next step, and straight back out of it
                      "3", "2", "enter", "enter",  # English to Chinese, said in Chinese
-                     "esc", "enter",  # left after one: what was done is shown
+                     "esc", "esc",  # left after one: what was done is shown, then back to the menu
                      "esc", "enter"], lines=["We need it today."])
         with mock.patch("pet.sessions.translate.ROUND", 3):
             self.check("translating",
@@ -400,8 +400,8 @@ api = "transcriptions"
         ear = types.SimpleNamespace(listen=lambda: Heard(next(said), asr_ms=5, released_at=0.0))
         records.talk.log_correction("I goes home.", "I go home.", "useful", "agreement")
         records.talk.log_correction("She go out.", "She goes out.", "useful", "agreement")  # twice: practised
-        keys = Keys(["4", "enter", "enter", "esc", "enter",  # first chat: two facts learned
-                     "4", "enter", "enter", "esc", "enter", "enter",  # second: a new job, once the learner says so
+        keys = Keys(["4", "enter", "enter", "esc", "esc",  # first chat: two facts learned
+                     "4", "enter", "enter", "esc", "enter", "esc",  # second: a new job, once the learner says so
                      "6", "7", "3", "right", "enter",  # settings, memory: forget cooking
                      "esc", "esc", "esc", "enter"])
         self.check("memory", lambda: menu.run(Sessions(records, models), ear, SayVoice(mute=True)), keys)

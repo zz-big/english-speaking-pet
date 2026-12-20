@@ -20,17 +20,21 @@ class Drill:
     def silent(self):
         return self.practice.silent
 
-    def study(self):
+    def study(self, ahead=lambda: None):
+        """Returns the day's next step when the learner goes on to it."""
         studying = self.sessions.studying()
         try:
             while True:
                 for r in studying.rounds():
                     self.run(r)
-                more = studying.more()
-                if self.finish(studying, more) != "enter" or not more:
-                    return
+                more, next_up = studying.more(), ahead()
+                k = self.finish(studying, more, next_up)
+                if next_up and k == "enter":
+                    return next_up.next
+                if k not in ("enter", "more") or not more:
+                    return None
         except Quit:  # progress is saved after every answer
-            pass
+            return None
         finally:
             self.practice.speaker.stop()
 
@@ -57,9 +61,9 @@ class Drill:
         finally:
             self.practice.speaker.stop()
 
-    def finish(self, studying, more):
+    def finish(self, studying, more, ahead=None):
         ui.draw(screens.finish(studying.learned_today(), deck_done=not more))
-        options = screens.finish_keys(more)
+        options = screens.finish_keys(more, ahead)
         while (k := self.practice.key(options, back=False)) not in options:
             pass
         return k

@@ -52,6 +52,8 @@ class Menu:
     translated = "今天练了 {n} 句"
     chatted = "今天聊了 {n} 句"
     day_done = "今天的计划都完成了"
+    next_step = "下一步：{step}"
+    next_note = "（{note}）"
     joiner = "，"
 
 
