@@ -2,6 +2,7 @@ import json
 import re
 from collections.abc import Iterator
 
+from ..core.ports import Truncated
 from .runtime import Runner
 
 SYSTEM = """You are a warm, curious friend chatting by voice with an adult Chinese learner of English.
@@ -94,7 +95,15 @@ def easier(line):
 
 
 def reply(run: Runner, task, system, messages) -> Iterator[str]:
-    return sentences(run.chat(task, [{"role": "system", "content": system}, *messages]))
+    return sentences(cut_short(run.chat(task, [{"role": "system", "content": system}, *messages])))
+
+
+def cut_short(pieces):
+    """A reply is kept short by its token limit: one that reaches it still stands as far as it got."""
+    try:
+        yield from pieces
+    except Truncated:
+        pass
 
 
 def chinese(run: Runner, text):

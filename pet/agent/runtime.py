@@ -3,7 +3,7 @@ import time
 from collections.abc import Callable, Iterator
 
 from ..core.model import ModelCall
-from ..core.ports import CallLog, MalformedAnswer, ModelError, Models
+from ..core.ports import CallLog, MalformedAnswer, ModelError, Models, Truncated
 
 ATTEMPTS = 2  # a malformed or invalid answer is asked once more; an unreachable model is not
 
@@ -47,6 +47,9 @@ class Runner:
                 received += len(piece)
                 yield piece
             outcome = "ok"
+        except Truncated:
+            outcome = "truncated"
+            raise
         except ModelError:
             outcome = "failed"
             raise

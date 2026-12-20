@@ -13,6 +13,10 @@ class ModelError(RuntimeError): ...
 class MalformedAnswer(ModelError): ...
 
 
+class Truncated(ModelError):
+    """The answer reached its token limit: what came before is only part of it."""
+
+
 class MicrophoneError(RuntimeError): ...
 
 

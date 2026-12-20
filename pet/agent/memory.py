@@ -33,7 +33,7 @@ def extract(run: Runner, today, remembered, lines):
     user = json.dumps({"today": f"{day:%A} {today}", "remembered": [{"slot": s, "value": v} for s, v in remembered],
                        "lines": lines}, ensure_ascii=False)
     found = []
-    for f in run.ask("extract", EXTRACT, user, SCHEMA, max_tokens=500)["facts"]:
+    for f in run.ask("extract", EXTRACT, user, SCHEMA, max_tokens=700)["facts"]:
         quote = " ".join(words(f["quote"]))
         line = next((i for i, text in said.items() if quote and quote in text), None)
         if line is not None and f["value"].strip():

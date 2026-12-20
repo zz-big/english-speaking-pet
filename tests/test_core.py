@@ -2,6 +2,7 @@
 import contextlib
 import datetime as dt
 import io
+import json
 import os
 import sqlite3
 import tempfile
@@ -26,7 +27,7 @@ from pet.cli import exercises
 from pet.sessions.exercises import EXERCISES, base, choose, say
 from pet.sessions.rounds import Round
 from pet.voice.audio import SayVoice, quality
-from pet.llm.llama import LlamaServer, form, post, stream
+from pet.llm.llama import LlamaServer, form, pieces_of, post, stream
 from pet.llm.models import Endpoint, ServerModels, unlike
 from pet.config import Config, ConfigError, Model
 from pet.storage.store import Database
@@ -34,7 +35,7 @@ from pet.cli.chat import Chat
 from pet.agent.chat import sentences
 from pet.sessions.chat import Said, changed
 from pet.storage.sql import CONTENT_SCHEMA
-from pet.core.ports import ModelError
+from pet.core.ports import ModelError, Truncated
 from pet.core import agenda, rules
 from pet.core import memory as core_memory
 from pet.core.model import Item, Memory, Settings
@@ -229,6 +230,18 @@ class ModelFailures(unittest.TestCase):
             post(url, {}, timeout=2)
         with self.assertRaises(ModelError):
             list(stream(url, {}, timeout=2))
+
+    def test_an_answer_cut_at_its_token_limit_is_truncated(self):
+        def sse(content, finish=None):
+            event = {"choices": [{"delta": {"content": content}, "finish_reason": finish}]}
+            return f"data: {json.dumps(event)}\n".encode()
+        whole = [sse("Hello "), sse("there.", "stop"), b"data: [DONE]\n"]
+        self.assertEqual(list(pieces_of(whole)), ["Hello ", "there."])
+        got = []
+        with self.assertRaises(Truncated):
+            for piece in pieces_of([sse("Hello "), sse("the", "length"), b"data: [DONE]\n"]):
+                got.append(piece)
+        self.assertEqual(got, ["Hello ", "the"])  # the pieces come first, the cut at the end
 
     def fake_servers(self):
         """A stand-in for LlamaServer that records what started and what stopped."""

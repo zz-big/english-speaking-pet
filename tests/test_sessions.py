@@ -11,7 +11,7 @@ from pet.agent.runtime import Runner
 from pet.storage.store import Database
 from pet.core import agenda, context, profile
 from pet.core.model import Item, Memory, Term
-from pet.core.ports import MalformedAnswer, ModelError
+from pet.core.ports import MalformedAnswer, ModelError, Truncated
 from pet.core.rules import FINE, HARD_AFTER, MISHEARD, now
 from pet.core.text import language, split_article
 from pet.sessions.exercises import EXERCISES, KNOWN, base
@@ -70,6 +70,19 @@ class SessionCase(unittest.TestCase):
 
 
 class Chatting(SessionCase):
+    def test_a_reply_cut_at_its_token_limit_stands(self):
+        m = models()
+
+        def cut(messages, max_tokens=90):
+            yield "Hi! How was "
+            raise Truncated("length")
+        m.chat = cut
+        s = Sessions(self.records, m).chatting()
+        self.addCleanup(s.close)
+        self.assertEqual([e for e in self.kinds(s.open()) if e[0] == "sentence"], [("sentence", "Hi!"),
+                                                                                  ("sentence", "How was")])
+        self.assertEqual(s.last, "Hi! How was")
+
     def kinds(self, events):
         return [(e.kind, e.text) for e in events]
 
@@ -417,6 +430,10 @@ class Articles(SessionCase):
                          ("第一段接着。", "zh", ["第一段接着。", "第二段 with IELTS"]))
         self.assertEqual(split_article("Just one paragraph."), ("Just one paragraph.", "en", ["Just one paragraph."]))
         self.assertIsNone(split_article(" \n\n "))
+        line = "A line of an article copied from a web page, its paragraphs broken by single newlines."
+        long = split_article("Title\n" + "\n".join([line] * 20))  # longer than LONG_BLOCK: each line a paragraph
+        self.assertEqual((long[0], len(long[2])), ("Title", 20))
+        self.assertEqual(len(split_article("Title\n\n" + "\n".join([line] * 5))[2]), 1)  # short: wrapped lines
         self.assertEqual((language("我们 need IELTS 口语"), language("an English text with 一个 word")), ("zh", "en"))
 
     def test_each_paragraph_is_translated_with_the_one_before(self):
@@ -430,6 +447,17 @@ class Articles(SessionCase):
         self.assertTrue(article.done and article.read_at)
         self.assertEqual([(p.source, p.target, p.model) for p in paragraphs],
                          [("One.", "<One.>", "builtin"), ("Two.", "<Two.>", "builtin")])
+
+    def test_a_paragraph_cut_at_the_token_limit_is_not_kept(self):
+        def cut(messages, max_tokens=90):
+            yield "<half"
+            raise Truncated("length")
+        r = Reading(self.records, Runner(types.SimpleNamespace(chat=cut), self.records.calls), "builtin")
+        self.addCleanup(r.close)
+        article_id = r.paste("T\n\nOne.\n\nTwo.")
+        self.assertEqual([(e.kind, e.n) for e in r.translate(article_id) if e.kind != "piece"], [("failed", 0)])
+        self.assertEqual([p.target for p in r.open(article_id)[1]], [None, None])
+        self.assertEqual(self.q("SELECT task, outcome FROM model_call"), [("render", "truncated")])
 
     def test_a_stopped_translation_carries_on(self):
         article_id = self.reading(fail_on="Two").paste("T\n\nOne.\n\nTwo.\n\nThree.")

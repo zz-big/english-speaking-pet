@@ -7,7 +7,7 @@ import urllib.request
 import uuid
 from pathlib import Path
 
-from ..core.ports import ModelError
+from ..core.ports import ModelError, Truncated
 
 
 # Only the request and the reading of the reply are guarded with these, so a bug of our own still shows as one.
@@ -54,22 +54,30 @@ def stream(url, body, timeout=120, headers=None):
     except UNREACHABLE as e:
         raise ModelError(f"{url}: {e}") from e
     with reply:
-        lines = iter(reply)
-        while True:
-            try:
-                line = next(lines)
-            except StopIteration:
-                return
-            except UNREACHABLE as e:
-                raise ModelError(f"{url}: {e}") from e
-            try:
-                line = line.decode().strip()
-                if not line.startswith("data: ") or line == "data: [DONE]":
-                    continue
-                pieces = [choice["delta"].get("content") for choice in json.loads(line[6:]).get("choices", [])]
-            except MALFORMED as e:
-                raise ModelError(f"{url}: unexpected stream: {e}") from e
-            yield from (piece for piece in pieces if piece)
+        yield from pieces_of(reply, url)
+
+
+def pieces_of(reply, url=""):
+    lines, cut = iter(reply), False
+    while True:
+        try:
+            line = next(lines)
+        except StopIteration:
+            break
+        except UNREACHABLE as e:
+            raise ModelError(f"{url}: {e}") from e
+        try:
+            line = line.decode().strip()
+            if not line.startswith("data: ") or line == "data: [DONE]":
+                continue
+            choices = json.loads(line[6:]).get("choices", [])
+            pieces = [choice["delta"].get("content") for choice in choices]
+            cut = cut or any(choice.get("finish_reason") == "length" for choice in choices)
+        except MALFORMED as e:
+            raise ModelError(f"{url}: unexpected stream: {e}") from e
+        yield from (piece for piece in pieces if piece)
+    if cut:
+        raise Truncated(f"{url}: stopped at the token limit")
 
 
 class LlamaServer:

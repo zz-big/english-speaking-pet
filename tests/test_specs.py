@@ -444,7 +444,7 @@ class Stored(unittest.TestCase):
         assigned = literals("agent/runtime.py", lambda n: n.value if isinstance(n, ast.Assign)
                             and getattr(n.targets[0], "id", "") == "outcome" else None)
         self.assertEqual(assigned | literals("agent/runtime.py", call_arg("_log", 1)),
-                         {"ok", "malformed", "invalid", "failed", "stopped"})
+                         {"ok", "malformed", "invalid", "failed", "stopped", "truncated"})
 
     def test_own_entry_origin(self):
         origins = set().union(*(literals(p.relative_to(PET), call_arg("add_item", 2))

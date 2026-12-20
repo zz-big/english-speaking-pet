@@ -53,7 +53,7 @@
 | 模块 | 职责 |
 |---|---|
 | `model.py` | 各层之间传递的不可变值：`Item`、`Memory`、`Settings`、`Deck`、`Phrase`、统计行、文章的 `Article`、`Paragraph` 等。`sqlite3.Row` 和松散的 dict 不会传出存储层 |
-| `ports.py` | 接口和语音格式（`SAMPLE_RATE`）：`Recognizer`、`ChatModel`、`StructuredModel`（合起来是 `Models`）、`Voice`、`Microphone`、`Scheduler`，以及学习者数据 `Records`，分八部分：`library`、`progress`、`settings`、`talk`、`stats`、`articles`、`calls`（模型调用记录）、`profile`（关于学习者的观察和决定、每次聊天的开场话题，都只追加）；模型的回答格式不对时抛出 `MalformedAnswer`（`ModelError` 的一种） |
+| `ports.py` | 接口和语音格式（`SAMPLE_RATE`）：`Recognizer`、`ChatModel`、`StructuredModel`（合起来是 `Models`）、`Voice`、`Microphone`、`Scheduler`，以及学习者数据 `Records`，分八部分：`library`、`progress`、`settings`、`talk`、`stats`、`articles`、`calls`（模型调用记录）、`profile`（关于学习者的观察和决定、每次聊天的开场话题，都只追加）；模型的回答格式不对时抛出 `MalformedAnswer`，写到长度上限被截断时抛出 `Truncated`（都是 `ModelError` 的一种） |
 | `rules.py` | 学习规则：练习步骤（`PATHS`）、能力、评分、学习日、`CHAT_LEVELS`、记忆槽位（`SLOTS`）和错误类型（`ERROR_KINDS`） |
 | `profile.py` | 关于学习者的事：`merge(观察, 决定)` 得出当前事实和要确认的改动，`current()` 选出今天还用得上的 |
 | `memory.py` | 基于 `Scheduler` 的评分规则：每项能力每个学习日只评一次，复习顺序 |
@@ -75,7 +75,7 @@
 | 模块 | 实现 | 依靠 |
 |---|---|---|
 | `llama.py` | — | 启动、等待、停止 llama-server 进程；HTTP 请求和流式读取 |
-| `models.py` | `Models` | 自己启动的 llama-server，或任何 OpenAI 兼容服务；两个通道（聊天、检查）；结构化回答按 schema 检查字段、类型和枚举，不合格抛 `MalformedAnswer`；把录音打包成 wav 发给语音识别 |
+| `models.py` | `Models` | 自己启动的 llama-server，或任何 OpenAI 兼容服务；两个通道（聊天、检查）；结构化回答按 schema 检查字段、类型和枚举，不合格抛 `MalformedAnswer`；流式回答写满长度上限时，给完已有的部分后抛 `Truncated`；把录音打包成 wav 发给语音识别 |
 
 ### 语音（`pet/voice/`）
 

@@ -35,6 +35,9 @@ CHINESE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff]")
 LATIN = re.compile(r"[A-Za-z]")
 LETTERS_PER_CHARACTER = 3  # a Chinese character says about as much as this many English letters
 TITLE_MOST = 60  # characters
+# Text copied from web pages often breaks paragraphs with single newlines; a block this long is split at them,
+# while a short one is joined, being lines wrapped at a fixed width.
+LONG_BLOCK = 1500  # characters
 
 
 def language(text):
@@ -47,7 +50,8 @@ def split_article(text):
     lang = language(text)
     joiner = "" if lang == "zh" else " "
     blocks = [[line.strip() for line in block.splitlines() if line.strip()] for block in re.split(r"\n\s*\n", text)]
-    blocks = [b for b in blocks if b]
+    blocks = [b for block in blocks if block
+              for b in ([[line] for line in block] if len(joiner.join(block)) > LONG_BLOCK else [block])]
     if not blocks:
         return None
     paragraphs = [joiner.join(b) for b in blocks]
