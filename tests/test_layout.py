@@ -58,7 +58,8 @@ class Layout(unittest.TestCase):
         """Code, comments, scripts and config are English. Chinese belongs to what the learner reads (texts.py,
         the setup scripts, README.zh-CN.md, the dictionary) and to test data. Docs may be either."""
         names = ("talk", "talk.cmd", "setup.cmd", "config.example.toml", "pyproject.toml", "AGENTS.md")
-        files = [*PET.rglob("*.py"), *SCRIPTS.rglob("*.py"), *(ROOT / f for f in names)]
+        files = [*PET.rglob("*.py"), *(PET / "desktop" / "web").iterdir(), *SCRIPTS.rglob("*.py"),
+                 *(ROOT / f for f in names)]
         for path in files:
             if path.name == "texts.py":
                 continue
@@ -74,7 +75,7 @@ class Layout(unittest.TestCase):
                         and node.func.id in ("print", "input"):
                     self.fail(f"{path.relative_to(ROOT)}:{node.lineno} calls {node.func.id}; use ui")
                 if isinstance(node, ast.Attribute) and node.attr in ("stdout", "frame", "bar") \
-                        and not {"llm", "voice"} & set(path.parts):  # these read process pipes, not the terminal
+                        and not {"llm", "voice", "desktop"} & set(path.parts):  # pipes and the window, not the terminal
                     self.fail(f"{path.relative_to(ROOT)}:{node.lineno} uses .{node.attr}; use ui.draw")
 
     def test_only_screens_style_and_arrange(self):

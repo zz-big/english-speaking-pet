@@ -57,6 +57,24 @@ class Menu:
     joiner = "，"
 
 
+
+class App:
+    """Wording only the desktop app uses; the rest is shared with the terminal."""
+    home = "今日"
+    date = "{month}月{day}日"
+    streak = "连续 {n} 天"
+    start = "开始"
+    deck_left = "已学 {learned} / {total} · {left}"
+    memory = "记忆"
+    articles = "最近文章"
+    voice = {False: "出声练习", True: "不出声"}
+    voice_switch = "切换"
+    play = "朗读"
+    talk = "按住说话"
+    listening = "正在听，松开或再点一下结束"
+    current = "当前"
+
+
 class Settings:
     title = "设置"
     deck = "词书"
@@ -341,3 +359,4 @@ class Errors:
     sent_text = "对话、答案、粘贴的文章，以及它记得的关于你的事"
     mute = "不朗读，只显示文字"
     tech = "只显示技术数据：识别和延迟、纠错投票、各题用时"
+    app = "打开桌面窗口，不在终端里练"

@@ -2,7 +2,7 @@
 
 软件是怎么搭起来的。它为学习者做什么见 [product.md](product.md)，词典格式见 [dictionary.md](dictionary.md)。
 
-两个界面共用一个核心：终端 CLI（macOS 上已可用）和桌面 App（尚未实现，需要新增依赖 `pywebview`）。两者都正式支持 macOS 和 Windows；CLI 的 Windows 部分已写好，还没在 Windows 上验证，平台差别见第 8 节。标着"尚未实现"的模块是已定的设计。
+两个界面共用一个核心：终端 CLI（macOS 上已可用）和桌面 App（用 `pywebview`，已有首页和学习页，其他页面在做）。两者都正式支持 macOS 和 Windows；CLI 的 Windows 部分已写好，还没在 Windows 上验证，平台差别见第 8 节。标着"尚未实现"的模块是已定的设计。
 
 ## 1. 原则
 
@@ -139,18 +139,20 @@
 |---|---|
 | `pet/texts.py` | 两个界面共用的所有文案，用具名 `{字段}` 填充；代码里唯一出现中文的地方 |
 | `pet/cli/` | `console.py`（按平台读原始按键、切换按键模式），`ui.py`（唯一的终端输入输出，包括 ↑↓ 选择的列表 `pick` 和 ←→ 选择的按钮栏 `press`）、`view.py` 和 `screens.py`（排版）、`menu.py`（主菜单和设置）、`exercises.py`（每种练习的显示，按名字登记在 `VIEWS`，轮次标题在 `TITLES`）、`drill.py`、`translate.py`、`chat.py`、`articles.py`、`stats.py`（各功能的驱动：读按键 → 调会话 → 画出来）、`ear.py`（按键结束录音、显示录音问题）、`practice.py` 和 `answer.py`（练习界面共用的按键和朗读） |
-| `pet/desktop/window.py` | 用 pywebview 打开窗口（macOS 用自带的 WKWebView，Windows 用 WebView2，都不打包浏览器），快捷键和菜单栏（尚未实现） |
-| `pet/desktop/bridge.py` | 网页和会话之间的桥：把会话的方法暴露给 JavaScript，把逐句回复等推回网页；所有会话调用在同一个工作线程里排队执行（尚未实现） |
-| `pet/desktop/web/` | `index.html`、`app.css`、`app.js`：左侧导航 + 各页面，按 [product.md](product.md) 第 4 节的布局；文案从桥拿，不写在网页里（尚未实现） |
+| `pet/desktop/window.py` | 用 pywebview 打开窗口（macOS 用自带的 WKWebView，Windows 用 WebView2，都不打包浏览器）。网页只暴露一个 `act(name, value)`；Python 用 `app.receive(消息)` 推回去，网页没加载好时先攒着，重新加载时重放当前页。会话在一个驱动线程里跑，窗口的事件循环占着主线程，所以 SIGHUP / SIGTERM / Ctrl+C 经信号管道交给一个线程去关窗口 |
+| `pet/desktop/page.py` | `Page`：驱动线程和网页之间的队列。进来的是动作（`Action`），出去的是消息：`frame`（标题和导航）、`at`（当前页）、`view`（整页视图）、`event`（流式事件，如录音开关）、`note`（提示）、`busy`。`wait(*动作)` 阻塞到其中之一，点导航抛 `Leave`，关窗抛 `Closed`，Esc 在没人等它时回首页 |
+| `pet/desktop/views.py` | 把会话给的数据和 `texts` 的文案拼成网页画的视图字典（`kind`、`title`、`progress`、`buttons` 加各页字段）；网页里没有一个字的文案 |
+| `pet/desktop/menu.py`、`drill.py`、`ear.py` | 和 CLI 同名模块对应的驱动：`Sitting` 管首次运行、页面切换和模型失败，`Drill` 跑学习卡片，`Ear` 把麦克风按钮变成 `Ear.listen` 的 `wait` |
+| `pet/desktop/web/` | `index.html`、`app.css`、`app.js`：左侧导航 + 按 `kind` 画各页，按 [product.md](product.md) 第 4 节的布局；文字一律 `textContent`。按钮带 `key` 就有快捷键，空格同回车，Esc 回首页 |
 
-界面从 `app.py` 拿到 `Sessions`、录音和朗读对象，不导入也不调用学习记录和模型（`tests/test_layers.py` 检查）。模型名、外发提示这些文字由界面自己根据会话给的数据写出来，比如内置模型的标签是空串，由界面显示成"内置 …"。App 的麦克风按钮按下时在后台线程调 `Ear.listen(wait)`，`wait` 等到按钮松开才返回。
+界面从 `app.py` 拿到 `Sessions`、录音和朗读对象，不导入也不调用学习记录和模型（`tests/test_layers.py` 检查）。模型名、外发提示这些文字由界面自己根据会话给的数据写出来，比如内置模型的标签是空串，由界面显示成"内置 …"。App 的驱动和 CLI 一样是阻塞的：等动作、调会话、发视图。麦克风按钮按下发 `talk`，在驱动线程里调 `Ear.listen(wait)`，`wait` 等到 `stop`（按住超过 0.4 秒后松开，或再点一下，或回车）才返回。
 
 ### 组装和工具
 
 | 模块 | 职责 |
 |---|---|
 | `pet/config.py` | 唯一读取环境变量和 `config.toml` 的地方 |
-| `pet/app.py` | 构建存储、模型、语音、`ModelChoice` 和 `Sessions`，检查模型文件，把模型加载提示接到界面上，然后启动界面。`./talk` 启动 CLI；`./talk --app` 打开桌面窗口（尚未实现） |
+| `pet/app.py` | 构建存储、模型、语音、`ModelChoice` 和 `Sessions`，检查模型文件，把模型加载提示接到界面上，然后启动界面。`./talk` 启动 CLI；`./talk --app` 打开桌面窗口 |
 | `scripts/content/check.py` | 词典格式，以校验器的形式 |
 | `scripts/content/build.py` | 校验通过后，把词典生成 `content.db` |
 | `scripts/content/review.py` | 确认、修改（立即校验）或删除草稿词 |
@@ -239,11 +241,11 @@ memory_decision(id, at, kind, observation_id, slot, value)       -- append only;
 | `tests/test_screens.py` | CLI 的每个界面和 `tests/snapshots/` 比对 |
 | `ruff` | 代码风格和常见错误 |
 | `tests/e2e.py` | 用真实模型完整跑一遍 |
-| App 界面（尚未实现） | 桥有单元测试；网页本身用浏览器手动检查各页面 |
+| `tests/test_desktop.py` | App 的驱动由脚本扮演学习者，发给网页的每条消息和 `tests/snapshots/desktop-*.txt` 比对；网页本身用浏览器手动检查各页 |
 
 ## 8. 平台
 
-macOS 和 Windows 都正式支持，功能和数据一致。CLI 的 Windows 部分已经写好，但还没在 Windows 上验证；桌面 App 两个平台都尚未实现。平台差别只出现在下表这几处；`core`、`storage`、`agent`、`sessions`、网页界面和词典不知道自己跑在哪个系统上。按平台选实现或默认值的只有 `app.py`、`config.py` 和 `cli/console.py`。
+macOS 和 Windows 都正式支持，功能和数据一致。CLI 的 Windows 部分已经写好，但还没在 Windows 上验证；桌面 App 已在 macOS 上打开过，还没在 Windows 上试。平台差别只出现在下表这几处；`core`、`storage`、`agent`、`sessions`、网页界面和词典不知道自己跑在哪个系统上。按平台选实现或默认值的只有 `app.py`、`config.py` 和 `cli/console.py`。
 
 | 差别 | macOS | Windows | 在哪 |
 |---|---|---|---|
@@ -256,7 +258,7 @@ macOS 和 Windows 都正式支持，功能和数据一致。CLI 的 Windows 部�
 | 安装和启动 | `setup`、`talk`（sh），brew 装 uv、llama.cpp、ffmpeg | `.\setup.cmd`（调用 `scripts/windows/setup.ps1`，带 BOM，Windows PowerShell 5.1 才读得对中文）、`.\talk.cmd`；缺工具时列出 winget 命令（`astral-sh.uv`、`ggml.llamacpp`、`Gyan.FFmpeg`），没有英文语音时提示去系统设置添加。`.cmd` 和 `.ps1` 在 git 里固定为 CRLF | 仓库根目录 |
 | 模型加速 | llama.cpp 用 Metal | winget 的 llama.cpp 是 Vulkan 版，N 卡、A 卡和核显都能用；只有 CPU 时的速度、以及评测和耗时都要在 Windows 上单独跑，结果分平台记在 [agent.md](agent.md) | — |
 | 词典审校的编辑器 | 没设 `EDITOR` 时用 `vi` | 用记事本 | `scripts/content/review.py` |
-| 桌面窗口 | pywebview → WKWebView | pywebview → WebView2（Windows 11 自带） | `desktop/window.py`（尚未实现） |
+| 桌面窗口 | pywebview → WKWebView | pywebview → WebView2（Windows 11 自带） | `desktop/window.py` |
 | 麦克风权限 | 系统设置里允许终端（以后是 App）使用麦克风 | 设置 → 隐私和安全性 → 麦克风里允许桌面应用使用 | 安装说明 |
 
 检查：单元测试（包括快照）和 `ruff` 在两个平台上都要通过；`tests/test_core.Windows` 在 macOS 上测 Windows 代码里不依赖系统的部分（麦克风列表、语速换算、按键文字、朗读进程）。录音、朗读、按键、退出清理和桌面窗口只能在真机上手动检查，再跑一遍 `tests/e2e.py`。

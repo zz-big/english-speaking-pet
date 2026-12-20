@@ -21,6 +21,7 @@ def main():
     ap = argparse.ArgumentParser(prog="talk", description=__doc__)
     ap.add_argument("--mute", action="store_true", help=Errors.mute)
     ap.add_argument("--tech", action="store_true", help=Errors.tech)
+    ap.add_argument("--app", action="store_true", help=Errors.app)
     args = ap.parse_args()
     # Closing the terminal window must also stop the model servers: exiting runs the `with models` cleanup.
     for name in ("SIGHUP", "SIGTERM"):
@@ -42,7 +43,10 @@ def main():
     if args.tech:
         return stats.tech(Sessions(records))
     voice = SapiVoice(mute=args.mute) if WINDOWS else SayVoice(mute=args.mute, voice=config.voice)
-    models = ServerModels(config.asr, config.llm, config.logs, on_load=menu.loading)
+    if args.app:
+        from .desktop.window import Desktop  # only the app needs the window toolkit
+        desktop = Desktop()
+    models = ServerModels(config.asr, config.llm, config.logs, on_load=desktop.loading if args.app else menu.loading)
     chosen = ModelChoice(config, records.settings, models)
     current = {kind: chosen.current(kind).model for kind in KINDS}
     if missing := [p for m in current.values() for p in chosen.missing(m)]:
@@ -50,7 +54,11 @@ def main():
     models.use(**current)
     with models:
         models.start()
-        menu.run(Sessions(records, models, chosen), Ear(ear.Ear(models, FfmpegMicrophone(config.mic_input))), voice)
+        sessions, listener = Sessions(records, models, chosen), ear.Ear(models, FfmpegMicrophone(config.mic_input))
+        if args.app:
+            desktop.run(sessions, listener, voice)
+        else:
+            menu.run(sessions, Ear(listener), voice)
 
 
 def _end_children_with_us():

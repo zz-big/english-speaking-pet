@@ -15,7 +15,7 @@ def today(agenda: Agenda, library: Library, articles: Articles, items, silent) -
                     to_say=0 if silent else todo.to_say(), deck=deck.title,
                     silent=silent, learned=progress.learned, total=progress.total, days=days,
                     article=last.title if last else "", next=coach.next_step(todo, silent, translated, chatted),
-                    translated=translated, chatted=chatted)
+                    translated=translated, chatted=chatted, day=agenda.clock.day())
 
 
 def after(day: MenuView, left: DayStep) -> Ahead:

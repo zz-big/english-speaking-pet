@@ -1,17 +1,17 @@
 # AGENTS.md
 
-Offline English speaking partner for Chinese adults, in the terminal, on macOS and Windows. Read `docs/` first:
-`product.md` (features, page designs), `architecture.md` (layers, modules, data, platforms; the desktop app is agreed
-design, not built yet; Windows support is written but not yet tried on Windows), `dictionary.md` (dictionary format).
+Offline English speaking partner for Chinese adults, in the terminal and a desktop window, on macOS and Windows. Read `docs/` first:
+`product.md` (features, page designs), `architecture.md` (layers, modules, data, platforms; the desktop app has its
+home and study pages so far; Windows support is written but not yet tried on Windows), `dictionary.md` (dictionary format).
 
 ## Commands
 
 ```bash
 ./setup                                   # first time: packages, built-in models, data/content.db
-./talk                                    # run (--mute: no speech; --tech: technical data only)
+./talk                                    # run (--app: the desktop window; --mute: no speech; --tech: technical data only)
 uv run python -m unittest discover tests  # no models or mic; after every change
 uv run --group dev ruff check .           # after every change
-UPDATE_SNAPSHOTS=1 uv run python -m unittest tests.test_screens   # after an intended screen change; review the diff
+UPDATE_SNAPSHOTS=1 uv run python -m unittest discover tests -k test_screens -k test_desktop   # then review the diff
 uv run python tests/e2e.py                # real models, takes minutes; after changing a prompt or the chat flow
 uv run python tests/eval.py [task ...]    # each model task on its labelled cases; after changing a prompt or model
 uv run python scripts/content/build.py    # check the dictionary and rebuild data/content.db
@@ -28,7 +28,7 @@ On Windows: `.\setup.cmd`, `.\talk.cmd`, and `$env:PYTHONUTF8 = '1'` before runn
 - Layers (`tests/test_layers.py`): `core` (values, ports, rules) imports nothing else. `storage` (SQLite, FSRS),
   `llm` (the local model runtime) and `voice` (microphone, speech, recognition) implement core's ports and import
   only `core`. `agent` holds every prompt, schema and parse of a model's answer, over core's model ports only.
-  `sessions` import only `core` and `agent`. Interfaces (`cli`, later `mac`) import only `sessions`, `core` and
+  `sessions` import only `core` and `agent`. Interfaces (`cli`, `desktop`) import only `sessions`, `core` and
   `texts`, and get only `Sessions` (`sessions/factory.py`), which hands each session only the ports it uses (never
   the whole `Records`, `tests/test_layers.py`). Only `app.py` wires the layers; only `config.py` reads
   the environment.
@@ -36,7 +36,8 @@ On Windows: `.\setup.cmd`, `.\talk.cmd`, and `$env:PYTHONUTF8 = '1'` before runn
   once, in `sessions/`. Long work reaches the interface as a generator of events (`chat.Event`,
   `articles.Rendered`); the interface shows them and turns keys into actions (e.g. `Objection.MISHEARD`), nothing more.
 - One home each (`tests/test_layout.py`): SQL in `storage/sql.py` as named queries; prompts in `agent/`; wording
-  in `texts.py`; terminal layout in `cli/screens.py`; terminal output in `cli/ui.py`.
+  in `texts.py`; terminal layout in `cli/screens.py`; terminal output in `cli/ui.py`; the window's views in
+  `desktop/views.py` (the page in `desktop/web/` lays them out and holds no wording).
 - Every model call can raise `ModelError`: degrade on the current screen, never exit. The prompts were measured on
   the built-in 4B; after changing one, try it on that model.
 
@@ -65,7 +66,7 @@ On Windows: `.\setup.cmd`, `.\talk.cmd`, and `$env:PYTHONUTF8 = '1'` before runn
   `datetime.now()`. Times are aware `datetime`s between layers and UTC ISO text only inside `storage`; tests
   inject a `FixedClock` instead of patching `now`.
 - A session's flow is tested without an interface in `tests/test_sessions.py`; every screen is a snapshot in
-  `tests/snapshots/`.
+  `tests/snapshots/`, and so is what each desktop page sends the window (`tests/test_desktop.py`).
 - English in code, comments and commits. Chinese only in `texts.py`, `setup`, `README.zh-CN.md`, the dictionary,
   test data and `docs/`.
 - Ask before adding a dependency (`uv add`); prefer the standard library.

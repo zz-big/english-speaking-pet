@@ -8,6 +8,7 @@ license-files = ["LICENSE"]
 dependencies = [
     "fsrs>=6.3.4,<7",
     "numpy>=2.5.5,<3",
+    "pywebview>=6.2.1,<7",
 ]
 
 [dependency-groups]

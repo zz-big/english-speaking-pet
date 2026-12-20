@@ -1,0 +1,32 @@
+from ..core.ports import Heard, Problem
+from ..texts import Common, Input
+from .page import Page
+
+
+class Ear:
+    """Listening from the page's microphone button: recording runs until the learner lets go of it or presses it again
+    (the page sends "stop"); the view shown hears "listening" on and off."""
+
+    def __init__(self, ear, page: Page):
+        self.ear, self.page = ear, page
+
+    def listen(self, chinese=False) -> Heard:
+        def wait():
+            self.page.add({"kind": "listening", "on": True})
+            self.page.wait("stop")
+        try:
+            heard = self.ear.listen(wait, chinese)
+        finally:
+            self.page.add({"kind": "listening", "on": False})
+        return self.report(heard)
+
+    def report(self, heard: Heard):
+        if heard.noisy:
+            self.page.note(Input.noisy)
+        if heard.problem == Problem.NO_MODEL:
+            self.page.note(Common.no_model, "bad")
+        elif heard.problem == Problem.NO_MICROPHONE:
+            self.page.note(Input.no_microphone + (f"\n{heard.detail}" if heard.detail else ""), "bad")
+        elif heard.problem == Problem.NOT_HEARD:
+            self.page.note(Input.not_heard)
+        return heard

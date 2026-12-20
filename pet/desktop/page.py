@@ -1,0 +1,87 @@
+import queue
+import time
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Action:
+    name: str
+    value: object = None
+
+
+class Leave(Exception):
+    """The learner went to another page, or pressed Esc where nothing else takes it."""
+
+    def __init__(self, to):
+        super().__init__(to)
+        self.to = to
+
+
+class Closed(Exception):
+    """The window was closed: every page unwinds, running its clean-up."""
+
+
+class Page:
+    """The window as the page drivers see it. They show views and add events to the view shown; the learner's actions
+    come back in order. The drivers run on one thread and wait for actions there, as the terminal's drivers wait for
+    keys; the window's side only puts actions in and takes messages out."""
+
+    def __init__(self, send):
+        self._send = send
+        self._inputs = queue.Queue()
+        self.framed = self.place = self.shown = None
+
+    # The window's side.
+
+    def put(self, name, value=None):
+        self._inputs.put(Action(name, value))
+
+    def replay(self):
+        """What a page loaded again needs to show where the learner is."""
+        return [{"frame": self.framed}, {"at": self.place}, {"view": self.shown}]
+
+    # The drivers' side.
+
+    def frame(self, frame):
+        """The window around the views: its pages."""
+        self.framed = frame
+        self._send({"frame": frame})
+
+    def at(self, place):
+        self.place = place
+        self._send({"at": place})
+
+    def show(self, view):
+        self.shown = view
+        self._send({"view": view})
+
+    def add(self, event):
+        self._send({"event": event})
+
+    def note(self, text, tone=""):
+        self._send({"note": {"text": text, "tone": tone}})
+
+    def busy(self):
+        """Until the next view: the app is thinking, e.g. a model is judging."""
+        self._send({"busy": True})
+
+    def wait(self, *names, timeout=None) -> Action | None:
+        """The next of the actions named (any, when none are), or None once `timeout` seconds pass. Going to a page
+        raises Leave, closing the window Closed; Esc raises Leave home unless "back" is named."""
+        end = None if timeout is None else time.monotonic() + timeout
+        while True:
+            try:
+                action = self._inputs.get(timeout=None if end is None else max(0.0, end - time.monotonic()))
+            except queue.Empty:
+                return None
+            if action.name == "closed":
+                raise Closed
+            if action.name == "go":
+                raise Leave(action.value)
+            if action.name == "back" and "back" not in names:
+                raise Leave("home")
+            if not names or action.name in names:
+                return action
+
+    def poll(self, *names) -> Action | None:
+        return self.wait(*names, timeout=0) if not self._inputs.empty() else None

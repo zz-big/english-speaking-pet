@@ -1,3 +1,4 @@
+import datetime as dt
 from dataclasses import dataclass
 
 from ..core.rules import DayStep
@@ -19,6 +20,7 @@ class MenuView:
     next: DayStep | None = None
     translated: int = 0
     chatted: int = 0
+    day: dt.date | None = None  # the learning day
 
 
 @dataclass(frozen=True)
