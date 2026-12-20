@@ -321,6 +321,15 @@ class Planning(SessionCase):
         list(self.chat(fail=("chat",)).open())
         self.assertEqual(self.q("SELECT COUNT(*) FROM chat_topic"), before)  # an opening not heard uses nothing up
 
+    def test_a_model_that_cannot_start_is_told_on_opening(self):
+        s = self.chat()
+
+        def down():
+            raise ModelError("llama-server did not start")
+        s.models.models.ensure = down
+        with self.assertRaises(ModelError):
+            s.open()  # at once, so the interface can say so and close the chat
+
     def test_the_next_step(self):
         today = Sessions(self.records, models()).today
         self.assertEqual(today(("study",), True).next, "study")

@@ -102,7 +102,10 @@ class Chatting:
                         len(self.said), self.talk.last if self.talk.lines else "")
 
     def open(self):
-        self.models.ensure()
+        self.models.ensure()  # here, not in the events: a model that cannot start is told before the chat shows
+        return self._opening()
+
+    def _opening(self):
         failed = False
         for e in self.reply(talk.open(self.models, self.persona(), self.topic, self.desk.clock.day().isoformat())):
             failed = failed or isinstance(e, Failed)
