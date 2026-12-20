@@ -655,3 +655,24 @@ body.ringing .group .option.lit { border-color: transparent transparent var(--li
 #view:has(.chat) button.minor { padding: 1px 2px; gap: 2px; font-size: 11px; white-space: nowrap; }
 #view:has(.chat) button.minor kbd { font-size: 9px; padding: 0 3px; }
 #view:has(.chat) .buttons .small { gap: 2px; flex-wrap: nowrap; justify-content: space-between; }
+
+/* A question from a panel page: the panel only as tall as the question */
+body.short #bubble { height: auto; max-height: 400px; }
+body.short #view { min-height: 0; }
+
+/* In the panel the actions stay in sight while the page above them scrolls */
+body:not(.strip) .buttons { position: sticky; bottom: -10px; padding: 10px 0; margin-bottom: -10px; background: var(--bg); }
+
+/* Narrow rows: a long note moves under its label rather than breaking up */
+.group .option { flex-wrap: wrap; row-gap: 0; }
+.group .option .label { flex: 1 1 auto; min-width: 0; }
+.group .option .text { white-space: nowrap; }
+
+/* The forgetting curve in a narrow panel */
+.skill h3 { font-size: 13px; margin-bottom: 8px; }
+.curve { gap: 4px; }
+.point { font-size: 10px; gap: 3px; line-height: 1.3; text-align: center; word-break: keep-all; min-width: 0; }
+.column { height: 56px; }
+
+/* Pasting: room for the text, and the buttons still in sight */
+.body textarea { flex: 1; min-height: 120px; height: 0; resize: none; }

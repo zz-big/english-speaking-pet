@@ -338,7 +338,9 @@ const app = (() => {
   // is a strip beside it for study and practice, one item at a time, and a small panel for every other page.
 
   const pet = document.getElementById("pet");
-  const STRIP = (view) => view.kind === "card" || view.kind === "exercise" || (view.kind === "message" && view.soon);
+  // Steps of a study flow go in the strip; a question from a panel page stays in the panel, only as tall as it needs.
+  const STRIP = (view) => view.kind === "card" || view.kind === "exercise"
+    || (view.kind === "message" && Boolean(view.soon || view.progress));
   let pressedAt = null; // where a press began, so a drag is not taken for a click
   let cheering = null;
 
@@ -411,6 +413,7 @@ const app = (() => {
 
   function shape(view) {
     document.body.classList.toggle("strip", STRIP(view));
+    document.body.classList.toggle("short", view.kind === "message" && !STRIP(view));
     fit();
   }
 
