@@ -1,6 +1,8 @@
 from fsrs import Card, Rating, Scheduler
 
-GRADES = {"good": Rating.Good, "hard": Rating.Hard, "again": Rating.Again}
+from ..core.rules import Grade
+
+GRADES = {Grade.GOOD: Rating.Good, Grade.HARD: Rating.Hard, Grade.AGAIN: Rating.Again}
 
 
 class FsrsScheduler:

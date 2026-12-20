@@ -1,6 +1,6 @@
 from ..core import agenda
 from ..core.ports import Records
-from .rounds import Cards
+from .rounds import Cards, RoundKind
 
 BATCH = 5
 
@@ -14,8 +14,8 @@ class Studying:
             self.new = agenda.more(records, BATCH)  # the goal is met, but the learner came to learn
 
     def rounds(self):
-        yield Cards(self.records, self.due, "study_review")
-        yield Cards(self.records, self.new, "study")
+        yield Cards(self.records, self.due, RoundKind.STUDY_REVIEW)
+        yield Cards(self.records, self.new, RoundKind.STUDY)
 
     def more(self):
         self.due, self.new = [], agenda.more(self.records, BATCH)

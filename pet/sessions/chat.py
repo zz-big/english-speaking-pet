@@ -4,10 +4,11 @@ import time
 from collections.abc import Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
+from enum import StrEnum
 
 from ..core import agenda, coach, context, profile
 from ..core.ports import ModelError, Records
-from ..core.rules import learning_day, now
+from ..core.rules import Skill, Vote, learning_day, now
 from ..core.text import contains, words
 from ..agent import chat as talk
 from ..agent import memory
@@ -20,9 +21,20 @@ LOST = re.compile(r"(don't|do not|didn't|can't|cannot) (really )?(understand|get
 MAX_CORRECTIONS = 3
 
 
+class EventKind(StrEnum):
+    """In the order an interface shows them within a turn."""
+    CHINESE = "chinese"  # the Chinese of the friend's line before
+    USED = "used"  # a target the learner just said
+    REPLY = "reply"  # the friend starts to answer
+    SENTENCE = "sentence"
+    DONE = "done"  # text: what to say instead when nothing came
+    FAILED = "failed"  # the model did not answer; the turn is taken back
+    BETTER = "better"  # a correction given straight away
+
+
 @dataclass(frozen=True)
 class Event:
-    kind: str
+    kind: EventKind
     text: str = ""
 
 
@@ -92,7 +104,7 @@ class Chatting:
         self.models.ensure()
         failed = False
         for e in self.reply(talk.opening(self.topic, learning_day().isoformat()), task="open"):
-            failed = failed or e.kind == "failed"
+            failed = failed or e.kind == EventKind.FAILED
             yield e
         if not failed:  # a topic is used up only by an opening that was heard
             self.records.profile.opened_with(self.topic)
@@ -102,41 +114,41 @@ class Chatting:
         self.start_check()  # already under way if the interface said when the learner began to answer
         self.settle()
         if zh := self.answered_chinese():
-            yield Event("chinese", zh)
+            yield Event(EventKind.CHINESE, zh)
         used = self.notice(text)
         for t in used:
-            yield Event("used", t.en)
+            yield Event(EventKind.USED, t.en)
         messages, at_once = self.answer(text)
         first = None
         for e in self.reply(messages, at_once, "easier" if at_once else "reply"):
-            if e.kind == "failed":
+            if e.kind == EventKind.FAILED:
                 self.unanswered()
                 self.used -= {t.id for t in used}
             yield e
-            if e.kind == "sentence" and first is None:
+            if e.kind == EventKind.SENTENCE and first is None:
                 first = time.perf_counter()
-            if e.kind == "failed":
+            if e.kind == EventKind.FAILED:
                 return
         if better := self.log(text, voice, asr_ms, round((first - started) * 1000) if first else None,
                               tuple(t.id for t in used)):
-            yield Event("better", better)
+            yield Event(EventKind.BETTER, better)
 
     def reply(self, messages, translate=False, task="reply"):
-        yield Event("reply")
+        yield Event(EventKind.REPLY)
         self.parts = []
         try:
             for s in talk.reply(self.models, task, talk.with_notes(self.system, self.notes), messages):
                 self.parts.append(s)
-                yield Event("sentence", s)
+                yield Event(EventKind.SENTENCE, s)
         except ModelError:
-            yield Event("failed")
+            yield Event(EventKind.FAILED)
             return
         fallback, at_once = self.replied(translate)
-        yield Event("done", fallback or "")
+        yield Event(EventKind.DONE, fallback or "")
         if at_once:
             try:
                 if (zh := self.chinese_of_last()) is not None:
-                    yield Event("chinese", zh)
+                    yield Event(EventKind.CHINESE, zh)
             except ModelError:
                 pass  # the answer itself came through; the translation is only a help
 
@@ -194,7 +206,7 @@ class Chatting:
         last = self.said[-1]
         last.graded = True
         for entry_id in last.used if last.voice else ():
-            self.records.progress.log(entry_id, "chat", skill="say", answer=last.text)
+            self.records.progress.log(entry_id, "chat", skill=Skill.SAY, answer=last.text)
 
     def answer(self, text):
         lost = bool(LOST.search(text))
@@ -312,7 +324,7 @@ class Chatting:
 
     def vote(self, c: Correction, vote):
         self.records.talk.log_correction(c.heard, c.better, vote, c.kind)
-        if vote == "useful":
+        if vote == Vote.USEFUL:
             return self.records.library.add_item(c.better, c.zh, "chat", changed(c.heard, c.better), c.reason or "")
         return None
 

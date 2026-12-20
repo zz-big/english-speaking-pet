@@ -6,6 +6,7 @@ from ..texts import (Articles, Chat, Common, Detail, Done, Drill, Errors, Exerci
 from .ui import blue, bold, dim, focus, green, keys, red, typed
 from .view import Screen, column, width
 from ..core.model import Article, Paragraph
+from ..core.rules import Grade, Step, Vote
 from ..sessions.articles import chinese, english
 from ..sessions.views import MenuView, SettingsView, SkillView, StatsView
 
@@ -339,7 +340,7 @@ def detail(item, confusions, skills: list[SkillView]):
     if item.use_en != item.en:
         lines.append(dim(f"{item.use_en}  {item.use_zh}"))
     lines += [dim(Detail.confused.format(en=c.item.en, zh=c.item.zh, n=c.n)) for c in confusions[:2]]
-    marks = {"good": green("✓"), "hard": blue("~"), "again": red("✗")}
+    marks = {Grade.GOOD: green("✓"), Grade.HARD: blue("~"), Grade.AGAIN: red("✗")}
     for s in skills:
         chances = "  ".join(Detail.chance.format(days=d, chance=v) for d, v in s.points)
         lines += ["", Detail.skill.format(name=Detail.skills[s.skill], lapses=s.lapses, due=s.due),
@@ -357,11 +358,11 @@ def tech(t, exercises, median):
     if first_sound:
         lines.append(Tech.latency.format(median=median / 1000, slowest=first_sound[-1] / 1000))
     if votes:
-        lines.append(Tech.votes.format(useful=votes.get("useful", 0), misheard=votes.get("misheard", 0),
-                                       unneeded=votes.get("unneeded", 0)))
+        lines.append(Tech.votes.format(useful=votes.get(Vote.USEFUL, 0), misheard=votes.get(Vote.MISHEARD, 0),
+                                       unneeded=votes.get(Vote.UNNEEDED, 0)))
     for r in exercises:
         line = Tech.exercise.format(name=Tech.names.get(r.exercise, r.exercise), n=r.n, seconds=r.ms / 1000)
-        lines.append(line if r.exercise == "flash" else line + Tech.clean.format(rate=r.clean))
+        lines.append(line if r.exercise == Step.FLASH else line + Tech.clean.format(rate=r.clean))
     for c in t.calls:
         lines.append(Tech.call.format(task=c.task, n=c.n, failed=c.failed, seconds=c.median_ms / 1000))
     return Screen(Tech.title, tuple(lines))

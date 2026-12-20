@@ -1,9 +1,19 @@
+from enum import StrEnum
+
 from ..core import agenda
 from ..core.memory import due_today
 from ..core.model import Item
 from ..core.ports import Records
-from ..core.rules import KNOWN, MISHEARD, STUDY, UNJUDGED_ANSWER, next_step
+from ..core.rules import KNOWN, STUDY, Grade, Judged, Objection, Skill, next_step
 from .exercises import EXERCISES, Graded, Known, Reported, Unjudged
+
+
+class RoundKind(StrEnum):
+    STUDY = "study"  # new cards
+    STUDY_REVIEW = "study_review"  # cards due
+    LEARN = "learn"  # a learning step: each answer moves the item on
+    REVIEW = "review"
+    ONE = "one"  # one item practised on its own
 
 
 class Round:
@@ -24,16 +34,16 @@ class Round:
     def record(self, item, outcome, seconds):
         progress, exercise = self.records.progress, self.exercise
         if isinstance(outcome, Unjudged):  # nothing is known about memory, and asking again would fail again
-            progress.log(item.id, exercise.name, seconds=seconds, answer=UNJUDGED_ANSWER)
+            progress.log(item.id, exercise.name, seconds=seconds, answer=Judged.UNJUDGED)
             return
         assert isinstance(outcome, Graded), outcome
         grade = progress.log(item.id, exercise.name, outcome.mistakes, outcome.hints, seconds, exercise.skill,
                              slips=outcome.slips)
-        if exercise.skill == "recall_en" and grade in ("good", "hard"):
-            self.credit(item.id, "recall_zh")
-        if outcome.grade == "again":
+        if exercise.skill == Skill.RECALL_EN and grade in (Grade.GOOD, Grade.HARD):
+            self.credit(item.id, Skill.RECALL_ZH)
+        if outcome.grade == Grade.AGAIN:
             self.queue.insert(min(2, len(self.queue)), item)
-        elif self.kind == "learn":
+        elif self.kind == RoundKind.LEARN:
             self.advance(item)
 
     def confusions(self, item):
@@ -44,7 +54,7 @@ class Round:
         return self.turn
 
     def settle(self, judged, objection=None):
-        if objection == MISHEARD and self.turn is not None:
+        if objection == Objection.MISHEARD and self.turn is not None:
             self.records.talk.mark_misheard(self.turn)
         self.turn = None
         return self.exercise.outcome(judged, objection)
@@ -69,13 +79,13 @@ class Cards(Round):
         if isinstance(outcome, Known):
             progress.set_step(item.id, KNOWN)
             progress.log(item.id, STUDY, seconds=seconds, answer=KNOWN)
-            if self.kind == "study":
+            if self.kind == RoundKind.STUDY:
                 self.take_another()
             return
         progress.log(item.id, STUDY, outcome.mistakes, outcome.hints, seconds, self.exercise.skill)
-        if self.kind == "study" and item.id not in self.again:
+        if self.kind == RoundKind.STUDY and item.id not in self.again:
             progress.set_step(item.id, next_step(item.kind, STUDY))
-        if outcome.grade != "good" and item.id not in self.again:
+        if outcome.grade != Grade.GOOD and item.id not in self.again:
             self.again.add(item.id)
             self.queue.insert(min(3, len(self.queue)), item)
 

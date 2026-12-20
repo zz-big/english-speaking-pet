@@ -2,6 +2,7 @@ import time
 
 from . import answer, screens, ui
 from .answer import Quit
+from ..core.rules import Judged
 from ..sessions.factory import Sessions
 from ..texts import Translate as T
 
@@ -53,16 +54,16 @@ class Translation:
                 if said:
                     break
         v = session.judge(q, said)
-        if v.verdict == "unjudged":
+        if v.verdict == Judged.UNJUDGED:
             ui.bad(T.unjudged)
-        if v.verdict == "right":
+        if v.verdict == Judged.RIGHT:
             ui.good(T.right if not v.better else T.meaning_right)
             if v.better:
                 ui.show(screens.better_line(v.better, v.changed))
         else:
-            if v.verdict == "wrong":
+            if v.verdict == Judged.WRONG:
                 ui.bad(T.wrong)
             ui.show(screens.reference_line(q.reference))
-        labels = screens.translated_keys(can_overrule=bool(said) and v.verdict != "right", heard=turn is not None)
+        labels = screens.translated_keys(can_overrule=bool(said) and v.verdict != Judged.RIGHT, heard=turn is not None)
         k = answer.key(labels, self.reader(q.english))
         session.record(q, v, said, answer.OBJECTIONS.get(k), time.perf_counter() - started)

@@ -1,3 +1,4 @@
+from ...core.rules import Skill, Step
 from .base import Exercise, Graded, register
 
 # knew it, unsure, forgot: as mistakes, so that one slip is hard and two are again.
@@ -6,9 +7,9 @@ RATINGS = {"knew": 0, "unsure": 1, "forgot": 2}
 
 @register
 class Flash(Exercise):
-    name = "flash"
+    name = Step.FLASH
     reviews = True
-    skill = "recall_zh"
+    skill = Skill.RECALL_ZH
     study = True
 
     def back(self, item):

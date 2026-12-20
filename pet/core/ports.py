@@ -1,5 +1,6 @@
 import datetime as dt
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import Iterator, Protocol, runtime_checkable
 
 from .profile import Decision, Fact, Observation
@@ -18,6 +19,13 @@ class Truncated(ModelError):
 
 
 class MicrophoneError(RuntimeError): ...
+
+
+class Problem(StrEnum):
+    """Why nothing came of a recording."""
+    NO_MODEL = "no_model"
+    NO_MICROPHONE = "no_microphone"
+    NOT_HEARD = "not_heard"
 
 
 SAMPLE_RATE = 16000  # speech is mono int16 samples at this rate, from the microphone to the recogniser

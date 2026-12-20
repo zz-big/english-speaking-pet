@@ -1,4 +1,5 @@
 from . import screens, ui
+from ..core.ports import Problem
 from ..texts import Common, Input
 
 
@@ -29,12 +30,12 @@ class Ear:
 def report(heard):
     if heard.noisy:
         ui.note(Input.noisy)
-    if heard.problem == "no_model":
+    if heard.problem == Problem.NO_MODEL:
         ui.bad(Common.no_model)
-    elif heard.problem == "no_microphone":
+    elif heard.problem == Problem.NO_MICROPHONE:
         ui.bad(Input.no_microphone)
         if heard.detail:
             ui.note(heard.detail)
-    elif heard.problem == "not_heard":
+    elif heard.problem == Problem.NOT_HEARD:
         ui.show(Input.not_heard)
     return heard.text

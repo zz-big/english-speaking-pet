@@ -3,7 +3,7 @@ from dataclasses import dataclass
 
 from .model import Item, Memory
 from .ports import Scheduler
-from .rules import HARD_AFTER, day_bounds
+from .rules import HARD_AFTER, Grade, day_bounds
 
 
 @dataclass(frozen=True)
@@ -21,7 +21,7 @@ def review(scheduler: Scheduler, memory: Memory | None, grade: str, at: dt.datet
     if last and last.isoformat() >= day_bounds(at.astimezone())[0]:
         return None
     card, due = scheduler.review(memory.card if memory else None, grade, at)
-    lapses = (memory.lapses if memory else 0) + (grade == "again" and memory is not None)
+    lapses = (memory.lapses if memory else 0) + (grade == Grade.AGAIN and memory is not None)
     elapsed = (at - last).total_seconds() / 86400 if last else None
     return Review(grade, card, due.isoformat(), lapses, elapsed)
 

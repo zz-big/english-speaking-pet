@@ -2,6 +2,7 @@
 only its corrected sentence."""
 import difflib
 
+from ..core.rules import Judged
 from ..core.text import same, words
 from .runtime import Runner
 
@@ -30,15 +31,15 @@ SCHEMA = {"type": "object", "required": ["problem_zh", "verdict", "better"],
 
 def judge(run: Runner, to_english, source, reference, answer):
     if to_english and same(reference, answer) or not to_english and plain(reference) == plain(answer):
-        return "right", None
+        return Judged.RIGHT, None
     a = run.ask("judge_to_en" if to_english else "judge_to_zh", TO_ENGLISH if to_english else TO_CHINESE,
                    INPUT.format(source_language="Chinese" if to_english else "English", source=source,
                                 reference=reference, answer=answer), SCHEMA)
     if a["verdict"] == "wrong":
-        return "wrong", None
+        return Judged.WRONG, None
     better = a["better"].strip()
     unchanged = same(better, answer) if to_english else plain(better) == plain(answer)
-    return "right", None if unchanged or not better else better
+    return Judged.RIGHT, None if unchanged or not better else better
 
 
 def plain(chinese):

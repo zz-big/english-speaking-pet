@@ -8,10 +8,10 @@ from pathlib import Path
 
 from ..core import memory as rules_of_memory
 from ..core.model import (Article, CallStat, CardState, Confusion, Deck, DeckProgress, Example, ExerciseStat, Forgotten,
-                          Graded, Item, Memory, Paragraph, Phrase, Sense, Sentence, Settings, Tech, Term)
+                          Graded, Item, Memory, Outcome, Paragraph, Phrase, Sense, Sentence, Settings, Tech, Term)
 from ..core.ports import Records
 from ..core.profile import Decision, Observation
-from ..core.rules import DONE, KNOWN, NEW, STUDY, UNJUDGED_ANSWER, grade_of, now
+from ..core.rules import DONE, KNOWN, NEW, STUDY, Judged, grade_of, now
 from ..core.text import printable
 from . import sql
 from .fsrs import FsrsScheduler
@@ -195,7 +195,7 @@ class SqlProgress:
         return [found[i] for i in entry_ids if i in found]
 
     def missed_translations(self, n, before):
-        rows = self.db.all(sql.MISSED_TRANSLATIONS, n=n, before=before, unjudged=UNJUDGED_ANSWER)
+        rows = self.db.all(sql.MISSED_TRANSLATIONS, n=n, before=before, unjudged=Judged.UNJUDGED)
         return [r["entry_id"] for r in rows]
 
 
@@ -280,7 +280,7 @@ class SqlStatistics:
         by_task = {}
         for r in self.db.all(sql.MODEL_CALLS):
             by_task.setdefault(r["task"], []).append(r)
-        return tuple(CallStat(task, len(rows), sum(r["outcome"] != "ok" for r in rows),
+        return tuple(CallStat(task, len(rows), sum(r["outcome"] != Outcome.OK for r in rows),
                               statistics.median_low([r["ms"] for r in rows])) for task, rows in by_task.items())
 
 

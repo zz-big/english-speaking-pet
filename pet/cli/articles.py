@@ -2,7 +2,7 @@ from dataclasses import replace
 from functools import partial
 
 from . import screens, ui
-from ..sessions.articles import Reading, english
+from ..sessions.articles import Reading, RenderKind, english
 from ..sessions.factory import Sessions
 from ..texts import Articles as T
 from ..texts import Common
@@ -75,9 +75,9 @@ class Page:
         try:
             self.draw()
             for r in rendered:
-                if r.kind == "piece":
+                if r.kind == RenderKind.PIECE:
                     continue
-                if r.kind == "failed":
+                if r.kind == RenderKind.FAILED:
                     self.failed.add(r.n)
                 else:
                     self.paragraphs[r.n] = replace(self.paragraphs[r.n], target=r.text)

@@ -3,7 +3,7 @@ import statistics
 
 from ..core import agenda
 from ..core.ports import Records
-from ..core.rules import DONE, HARD_AFTER, STRONG_DAYS, learning_day, now
+from ..core.rules import DONE, HARD_AFTER, STRONG_DAYS, Grade, Step, learning_day, now
 from .views import SkillView, StatsView
 
 SPARK = "▁▂▃▄▅▆▇█"
@@ -22,8 +22,8 @@ def days_ago(n):
 
 def minutes_left(records: Records, due, new):
     pace = records.stats.pace(days_ago(30))
-    per_new = sum(pace.get(e, default) for e, default in (("flash", 4000), ("fill", 10000)))
-    return (due * pace.get("fill", 10000) + new * per_new) / 60000
+    per_new = sum(pace.get(e, default) for e, default in ((Step.FLASH, 4000), (Step.FILL, 10000)))
+    return (due * pace.get(Step.FILL, 10000) + new * per_new) / 60000
 
 
 def streak(records: Records):
@@ -49,7 +49,7 @@ def summary(records: Records) -> StatsView:
     return StatsView(deck=deck, learned=progress.learned, total=progress.total, days=days, per_day=s.new_per_day,
                      due=due, new=new, minutes=minutes_left(records, due, new), streak=streak(records),
                      memory={k: len(v) for k, v in memory(records).items()},
-                     recalled=sum(g != "again" for g in graded), graded=len(graded),
+                     recalled=sum(g != Grade.AGAIN for g in graded), graded=len(graded),
                      spent=records.stats.minutes_spent(days_ago(7)),
                      forgotten=tuple(records.stats.forgotten(FORGOTTEN)), too_easy=len(records.progress.known()))
 

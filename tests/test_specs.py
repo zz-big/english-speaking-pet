@@ -12,14 +12,19 @@ from pet.cli import exercises as cli_exercises
 from pet.cli import screens
 from pet.texts import Articles, Chat, Exercises, Summary, Translate
 from pet.core import coach, context, profile, rules
+from pet.core.model import Outcome
+from pet.core.ports import Problem
+from pet.core.rules import Grade, Judged, Objection, Skill, Step, Vote
 from pet.core.model import ARTICLE_VIEWS, Article, Sentence, Settings, Term, Today
 from pet.core.text import language
 from pet.sessions import settings
-from pet.sessions.articles import Reading
+from pet.sessions.articles import Reading, RenderKind
+from pet.sessions.chat import EventKind
 from pet.sessions.exercises import EXERCISES, MISSED, RIGHT, UNJUDGED
 from pet.sessions.exercises.base import slips_for
 from pet.sessions.exercises.flash import Flash
 from pet.sessions.exercises.say import Said, Say
+from pet.sessions.rounds import RoundKind
 from pet.sessions.translate import Translating, Verdict
 
 PET = Path(__file__).resolve().parent.parent / "pet"
@@ -45,13 +50,10 @@ def call_arg(name, index):
     return test
 
 
-def compared_with(attr):
-    """The constant in comparisons like `x.attr == "..."`."""
-    def test(node):
-        if isinstance(node, ast.Compare) and isinstance(node.left, ast.Attribute) and node.left.attr == attr:
-            return node.comparators[0]
-        return None
-    return test
+def members(path, enum):
+    """Members of `enum` named in a file, as `Enum.MEMBER`."""
+    return {enum[n.attr] for n in ast.walk(ast.parse((PET / path).read_text()))
+            if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == enum.__name__}
 
 
 class Learning(unittest.TestCase):
@@ -62,7 +64,8 @@ class Learning(unittest.TestCase):
         }
         for (mistakes, hints, slips), grade in table.items():
             self.assertEqual(rules.grade_of(mistakes, hints, slips), grade, (mistakes, hints, slips))
-        self.assertEqual(set(GRADES), {"good", "hard", "again"})
+        self.assertEqual(tuple(Grade), ("good", "hard", "again"))
+        self.assertEqual(set(GRADES), set(Grade))
 
     def test_learning_paths(self):
         self.assertEqual(rules.PATHS, {"word": ("flash", "fill"),
@@ -75,8 +78,8 @@ class Learning(unittest.TestCase):
         for (kind, step), after in table.items():
             self.assertEqual(rules.next_step(kind, step), after, (kind, step))
         self.assertEqual(rules.path("mine"), rules.PATHS["sentence"])
+        self.assertEqual(tuple(Step), ("new", "flash", "choose", "order", "fill", "say", "done", "known"))
         self.assertEqual((rules.NEW, rules.DONE, rules.STUDY, rules.KNOWN), ("new", "done", "flash", "known"))
-        self.assertEqual(rules.UNJUDGED_ANSWER, "unjudged")
         self.assertEqual(rules.steps_in_order(), ["flash", "choose", "order", "fill", "say"])
 
     def test_exercises(self):
@@ -89,7 +92,7 @@ class Learning(unittest.TestCase):
         }
         self.assertEqual({name: (e.reviews, e.rank, e.skill, e.needs_voice, e.study) for name, e in EXERCISES.items()},
                          table)
-        self.assertEqual(rules.SKILLS, ("recall_zh", "recall_en", "say"))
+        self.assertEqual(tuple(Skill), ("recall_zh", "recall_en", "say"))
         self.assertEqual(set(cli_exercises.VIEWS), set(EXERCISES))
 
     def test_slips_allowed(self):
@@ -98,8 +101,8 @@ class Learning(unittest.TestCase):
 
     def test_round_kinds(self):
         table = {"study", "study_review", "learn", "review", "one"}
-        self.assertEqual(literals("sessions/study.py", call_arg("Cards", 2))
-                         | literals("sessions/test.py", call_arg("Round", 3)), table)
+        self.assertEqual(set(RoundKind), table)
+        self.assertEqual(members("sessions/study.py", RoundKind) | members("sessions/test.py", RoundKind), table)
 
     def test_memory_buckets(self):
         buckets = ast.parse((PET / "sessions/stats.py").read_text())
@@ -115,7 +118,7 @@ class Learning(unittest.TestCase):
 
 class Judging(unittest.TestCase):
     def test_objections(self):
-        self.assertEqual((rules.MISHEARD, rules.FINE), ("misheard", "fine"))
+        self.assertEqual(tuple(Objection), ("misheard", "fine"))
         self.assertEqual(cli_answer.OBJECTIONS, {"q": "misheard", "w": "fine"})
 
     def test_a_letter_means_one_thing_on_every_page(self):
@@ -141,8 +144,9 @@ class Judging(unittest.TestCase):
             ("unjudged", None): UNJUDGED, ("unjudged", "misheard"): RIGHT, ("unjudged", "fine"): RIGHT,
             ("none", None): MISSED, ("none", "misheard"): MISSED, ("none", "fine"): MISSED,
         }
+        self.assertEqual(set(Judged), {v for v, _ in table})
         for (verdict, objection), outcome in table.items():
-            self.assertIs(Say.outcome(Said(verdict), objection), outcome, (verdict, objection))
+            self.assertIs(Say.outcome(Said(Judged(verdict)), objection), outcome, (verdict, objection))
 
     def test_translation_counts_right(self):
         table = {  # (verdict, something said, objection): counts as right
@@ -159,7 +163,7 @@ class Judging(unittest.TestCase):
         t = Translating(None, records, to_english=True)
         q = types.SimpleNamespace(entry_id="s:x")
         for (verdict, said, objection), ok in table.items():
-            self.assertIs(t.record(q, Verdict(verdict), "x" if said else None, objection, 1.0), ok,
+            self.assertIs(t.record(q, Verdict(Judged(verdict)), "x" if said else None, objection, 1.0), ok,
                           (verdict, said, objection))
 
 
@@ -199,21 +203,22 @@ class Settled(unittest.TestCase):
 
 class Events(unittest.TestCase):
     def test_chat_events_are_all_shown(self):
-        table = {"chinese", "used", "reply", "sentence", "done", "failed", "better"}
-        self.assertEqual(literals("sessions/chat.py", call_arg("Event", 0)), table)
-        self.assertEqual(literals("cli/chat.py", compared_with("kind")), table)
+        table = ("chinese", "used", "reply", "sentence", "done", "failed", "better")
+        self.assertEqual(tuple(EventKind), table)
+        self.assertEqual(members("sessions/chat.py", EventKind), set(table))
+        self.assertEqual(members("cli/chat.py", EventKind), set(table))
 
     def test_listening_problems_are_all_shown(self):
         table = {"no_model", "no_microphone", "not_heard"}
-        problems = literals("voice/ear.py", lambda n: next((k.value for k in n.keywords if k.arg == "problem"), None)
-                            if isinstance(n, ast.Call) else None)
-        self.assertEqual(problems, table)
-        self.assertEqual(literals("cli/ear.py", compared_with("problem")), table)
+        self.assertEqual(set(Problem), table)
+        self.assertEqual(members("voice/ear.py", Problem), table)
+        self.assertEqual(members("cli/ear.py", Problem), table)
 
     def test_article_translation_steps(self):
         table = {"piece", "done", "failed"}
-        self.assertEqual(literals("sessions/articles.py", call_arg("Rendered", 0)), table)
-        self.assertLessEqual(literals("cli/articles.py", compared_with("kind")), table)
+        self.assertEqual(set(RenderKind), table)
+        self.assertEqual(members("sessions/articles.py", RenderKind), table)
+        self.assertLessEqual(members("cli/articles.py", RenderKind), table)
 
 
 class Context(unittest.TestCase):
@@ -422,7 +427,8 @@ class Stored(unittest.TestCase):
         self.assertEqual(kinds, {"chat", "drill", "translate"})
 
     def test_correction_vote(self):
-        self.assertEqual(set(cli_chat.VOTES.values()), {"useful", "misheard", "unneeded"})
+        self.assertEqual(set(Vote), {"useful", "misheard", "unneeded"})
+        self.assertEqual(set(cli_chat.VOTES.values()), set(Vote))
 
     def test_model_call_task(self):
         def tasks(node):
@@ -441,10 +447,9 @@ class Stored(unittest.TestCase):
                                  "reply", "easier", "summarize", "render", "terms", "extract"})
 
     def test_model_call_outcome(self):
-        assigned = literals("agent/runtime.py", lambda n: n.value if isinstance(n, ast.Assign)
-                            and getattr(n.targets[0], "id", "") == "outcome" else None)
-        self.assertEqual(assigned | literals("agent/runtime.py", call_arg("_log", 1)),
-                         {"ok", "malformed", "invalid", "failed", "stopped", "truncated"})
+        table = {"ok", "malformed", "invalid", "failed", "stopped", "truncated"}
+        self.assertEqual(set(Outcome), table)
+        self.assertEqual(members("agent/runtime.py", Outcome), table)
 
     def test_own_entry_origin(self):
         origins = set().union(*(literals(p.relative_to(PET), call_arg("add_item", 2))

@@ -1,8 +1,8 @@
 from . import ui
-from ..core.rules import FINE, MISHEARD
+from ..core.rules import Objection
 from ..texts import Common
 
-OBJECTIONS = {"q": MISHEARD, "w": FINE}
+OBJECTIONS = {"q": Objection.MISHEARD, "w": Objection.FINE}
 
 
 class Quit(Exception):

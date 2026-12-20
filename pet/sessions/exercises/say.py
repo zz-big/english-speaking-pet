@@ -2,6 +2,7 @@ import difflib
 from dataclasses import dataclass
 
 from ...core.ports import ModelError
+from ...core.rules import Judged, Skill, Step
 from ...core.text import same, words
 from ...agent.judge import changed_words, judge
 from .base import MISSED, RIGHT, UNJUDGED, Exercise, register
@@ -15,7 +16,7 @@ def unheard(reference, heard):
 
 @dataclass(frozen=True)
 class Said:
-    verdict: str
+    verdict: Judged
     better: str | None = None
     changed: frozenset = frozenset()
     unheard: tuple = ()
@@ -23,28 +24,28 @@ class Said:
 
 @register
 class Say(Exercise):
-    name = "say"
+    name = Step.SAY
     reviews = True
     rank = 2
-    skill = "say"
+    skill = Skill.SAY
     needs_voice = True
 
     def judge(self, item, answer) -> Said:
         if not answer:
-            return Said("none")
+            return Said(Judged.NONE)
         try:
             verdict, better = judge(self.models, True, item.use_zh, item.use_en, answer)
         except ModelError:
-            return Said("unjudged", unheard=tuple(unheard(item.use_en, answer)))
-        if verdict == "right" and same(item.use_en, answer):
-            return Said("right")
-        if verdict == "right":
-            return Said("also_right", better, frozenset(changed_words(answer, better)) if better else frozenset())
-        return Said("wrong", unheard=tuple(unheard(item.use_en, answer)))
+            return Said(Judged.UNJUDGED, unheard=tuple(unheard(item.use_en, answer)))
+        if verdict == Judged.RIGHT and same(item.use_en, answer):
+            return Said(Judged.RIGHT)
+        if verdict == Judged.RIGHT:
+            return Said(Judged.ALSO_RIGHT, better, frozenset(changed_words(answer, better)) if better else frozenset())
+        return Said(Judged.WRONG, unheard=tuple(unheard(item.use_en, answer)))
 
     @staticmethod
     def outcome(said: Said, objection=None):
         """A model that did not answer must not move a review."""
-        if said.verdict in ("right", "also_right") or objection and said.verdict != "none":
+        if said.verdict in (Judged.RIGHT, Judged.ALSO_RIGHT) or objection and said.verdict != Judged.NONE:
             return RIGHT
-        return UNJUDGED if said.verdict == "unjudged" else MISSED
+        return UNJUDGED if said.verdict == Judged.UNJUDGED else MISSED

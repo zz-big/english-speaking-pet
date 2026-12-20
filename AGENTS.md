@@ -31,7 +31,7 @@ uv run python scripts/content/review.py   # confirm, edit or reject draft words
   the environment.
 - A feature's flow (what to ask, how it grades, what is logged, what comes next, how a failure is undone) is written
   once, in `sessions/`. Long work reaches the interface as a generator of events (`chat.Event`,
-  `articles.Rendered`); the interface shows them and turns keys into actions (e.g. `rules.MISHEARD`), nothing more.
+  `articles.Rendered`); the interface shows them and turns keys into actions (e.g. `Objection.MISHEARD`), nothing more.
 - One home each (`tests/test_layout.py`): SQL in `storage/sql.py` as named queries; prompts in `agent/`; wording
   in `texts.py`; terminal layout in `cli/screens.py`; terminal output in `cli/ui.py`.
 - Every model call can raise `ModelError`: degrade on the current screen, never exit. The prompts were measured on
@@ -54,8 +54,9 @@ uv run python scripts/content/review.py   # confirm, edit or reject draft words
 - The code is the truth about logic. Comments: none or few, only what the code cannot say (why a non-obvious choice,
   a constraint from a model, server or the terminal). No docstrings that restate a name, no module overviews (they
   belong in `docs/`), no lists of allowed values.
-- States and enumerations (steps, grades, verdicts, objections, event kinds, settings, enum columns) are pinned by
-  table tests in `tests/test_specs.py`; change a value and its table together.
+- States and enumerations (steps, grades, verdicts, objections, event kinds, settings, enum columns) are `StrEnum`s,
+  shared ones in `core/rules.py`, and pinned by table tests in `tests/test_specs.py`; change a value and its table
+  together. Compare with members, never with string literals.
 - A session's flow is tested without an interface in `tests/test_sessions.py`; every screen is a snapshot in
   `tests/snapshots/`.
 - English in code, comments and commits. Chinese only in `texts.py`, `setup`, `README.zh-CN.md`, the dictionary,

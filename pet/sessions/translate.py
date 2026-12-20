@@ -3,7 +3,7 @@ from dataclasses import dataclass
 
 from ..core import agenda, coach
 from ..core.ports import ModelError, Records
-from ..core.rules import MISHEARD, UNJUDGED_ANSWER
+from ..core.rules import Judged, Objection
 from ..agent.judge import changed_words, judge
 
 ROUND = coach.TRANSLATIONS
@@ -19,7 +19,7 @@ class Question:
 
 @dataclass(frozen=True)
 class Verdict:
-    verdict: str
+    verdict: Judged
     better: str | None = None
     changed: frozenset = frozenset()
 
@@ -34,26 +34,26 @@ class Translating:
 
     def judge(self, q: Question, said) -> Verdict:
         if not said:
-            return Verdict("wrong")
+            return Verdict(Judged.WRONG)
         try:
             verdict, better = judge(self.models, self.to_english, q.source, q.reference, said)
         except ModelError:
-            return Verdict("unjudged")
-        if verdict != "right" or not better:
+            return Verdict(Judged.UNJUDGED)
+        if verdict != Judged.RIGHT or not better:
             return Verdict(verdict)
-        return Verdict("right", better, frozenset(changed_words(said, better)) if self.to_english else frozenset())
+        return Verdict(Judged.RIGHT, better, frozenset(changed_words(said, better)) if self.to_english else frozenset())
 
     def heard(self, text, asr_ms):
         self.turn = self.records.talk.log_turn("translate", text, True, asr_ms)
         return self.turn
 
     def record(self, q: Question, v: Verdict, said, objection, seconds):
-        if objection == MISHEARD and self.turn is not None:
+        if objection == Objection.MISHEARD and self.turn is not None:
             self.records.talk.mark_misheard(self.turn)
         self.turn = None
-        ok = v.verdict == "right" or bool(said) and objection is not None
-        if v.verdict == "unjudged" and not ok:  # the model did not answer: not a missed translation to bring back
-            self.records.progress.log(q.entry_id, "translate", seconds=seconds, answer=UNJUDGED_ANSWER)
+        ok = v.verdict == Judged.RIGHT or bool(said) and objection is not None
+        if v.verdict == Judged.UNJUDGED and not ok:  # the model did not answer: not a missed translation to bring back
+            self.records.progress.log(q.entry_id, "translate", seconds=seconds, answer=Judged.UNJUDGED)
         else:
             self.records.progress.log(q.entry_id, "translate", mistakes=0 if ok else 2, seconds=seconds, answer=said)
         self.done, self.right = self.done + 1, self.right + ok

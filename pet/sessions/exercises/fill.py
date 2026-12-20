@@ -1,6 +1,6 @@
 import random
 
-from ...core.rules import DONE
+from ...core.rules import DONE, Grade, Skill, Step
 from .base import EXERCISES, Exercise, Graded, Typing, gap_of, register
 
 
@@ -23,22 +23,22 @@ class Filling(Typing):
 
 @register
 class Fill(Exercise):
-    name = "fill"
+    name = Step.FILL
     reviews = True
     rank = 1
-    skill = "recall_en"
+    skill = Skill.RECALL_EN
 
     @staticmethod
     def rebuild(item):
         """A sentence often forgotten is put in order first; None: straight to filling in."""
-        if item.kind == "sentence" and item.weak and "order" in EXERCISES:
-            return EXERCISES["order"].task(item)
+        if item.kind == "sentence" and item.weak and Step.ORDER in EXERCISES:
+            return EXERCISES[Step.ORDER].task(item)
         return None
 
     @staticmethod
     def goes_on(rebuilt: Graded) -> bool:
         """Not put back together: filling in is skipped and the rebuilding is the grade."""
-        return rebuilt.grade != "again"
+        return rebuilt.grade != Grade.AGAIN
 
     def task(self, item):
         text, prompt, gap = item.use_en, item.use_zh, gap_of(item)

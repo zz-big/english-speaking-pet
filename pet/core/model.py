@@ -1,6 +1,7 @@
 from dataclasses import dataclass, field
+from enum import StrEnum
 
-from .rules import HARD_AFTER, NEW, SKILLS
+from .rules import HARD_AFTER, NEW, Skill
 
 
 @dataclass(frozen=True)
@@ -92,8 +93,7 @@ class Today:
     say: tuple[Item, ...] = ()
 
     def due(self, skill):
-        assert skill in SKILLS, skill
-        return getattr(self, skill)
+        return getattr(self, Skill(skill))
 
     def tests(self, silent):
         return self.to_write() + (0 if silent else self.to_say())
@@ -185,11 +185,20 @@ class Term:
     target: str
 
 
+class Outcome(StrEnum):
+    OK = "ok"
+    MALFORMED = "malformed"  # asked twice, never in the shape asked for
+    INVALID = "invalid"  # in shape, but failed the task's own check twice
+    FAILED = "failed"
+    STOPPED = "stopped"  # a stream left before its end
+    TRUNCATED = "truncated"  # stopped at the token limit
+
+
 @dataclass(frozen=True)
 class ModelCall:
     task: str
     model: str
-    outcome: str
+    outcome: Outcome
     ms: int
     attempts: int = 1
     first_ms: int | None = None

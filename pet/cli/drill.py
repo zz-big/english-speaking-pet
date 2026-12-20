@@ -5,6 +5,7 @@ from .answer import Quit
 from .exercises import TITLES, VIEWS
 from .practice import Practice
 from ..sessions.factory import Sessions
+from ..sessions.rounds import RoundKind
 from ..texts import Drill as T
 from .view import Screen
 
@@ -65,7 +66,7 @@ class Drill:
 
     def run(self, r):
         learn, review = TITLES[r.exercise.name]
-        self.practice.title = {"learn": learn, "study": learn, "one": T.one}.get(r.kind, review)
+        self.practice.title = {RoundKind.LEARN: learn, RoundKind.STUDY: learn, RoundKind.ONE: T.one}.get(r.kind, review)
         view, self.practice.round = VIEWS[r.exercise.name], r
         while (item := r.next()) is not None:
             self.practice.progress = r.progress

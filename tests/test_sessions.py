@@ -12,7 +12,8 @@ from pet.storage.store import Database
 from pet.core import agenda, context, profile
 from pet.core.model import Item, Memory, Term
 from pet.core.ports import MalformedAnswer, ModelError, Truncated
-from pet.core.rules import FINE, HARD_AFTER, MISHEARD, now
+from pet.core.rules import HARD_AFTER, Judged, Objection, now
+
 from pet.core.text import language, split_article
 from pet.sessions.exercises import EXERCISES, KNOWN, base
 from pet.sessions.exercises.say import Said
@@ -381,7 +382,7 @@ class Objections(SessionCase):
         q = t.questions[0]
         t.heard("This is sentence nought", 5)
         v = t.judge(q, "This is sentence nought")
-        self.assertTrue(t.record(q, v, "This is sentence nought", MISHEARD, 1.0))
+        self.assertTrue(t.record(q, v, "This is sentence nought", Objection.MISHEARD, 1.0))
         self.assertFalse(t.record(q, v, "A cat.", None, 1.0))
         self.assertEqual((t.done, t.right), (2, 1))
         self.assertEqual(self.q("SELECT misheard FROM turn"), [(1,)])
@@ -397,13 +398,13 @@ class Objections(SessionCase):
     def test_spoken_answer_settled(self):
         r = Round(self.records, EXERCISES["say"], [], "review", models=Runner(models()))
         r.heard("I like it", 5)
-        self.assertIs(r.settle(Said("wrong"), FINE), base.RIGHT)
+        self.assertIs(r.settle(Said(Judged.WRONG), Objection.FINE), base.RIGHT)
         self.assertEqual(self.q("SELECT misheard FROM turn"), [(0,)])
         r.heard("I like it", 5)
         self.assertIs(r.settle(Said("wrong")), base.MISSED)
         self.assertIs(r.settle(Said("unjudged")), base.UNJUDGED)
         r.heard("I like it", 5)
-        self.assertIs(r.settle(Said("none"), MISHEARD), base.MISSED)  # nothing said: nothing to dispute
+        self.assertIs(r.settle(Said(Judged.NONE), Objection.MISHEARD), base.MISSED)  # nothing said: nothing to dispute
         self.assertEqual(self.q("SELECT misheard FROM turn ORDER BY id"), [(0,), (0,), (1,)])
 
 

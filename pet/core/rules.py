@@ -1,5 +1,6 @@
 import datetime as dt
 from dataclasses import dataclass
+from enum import StrEnum
 
 
 @dataclass(frozen=True)
@@ -13,14 +14,55 @@ CHAT_LEVELS = {
     "intermediate": ChatLevel("normal", 5000),
     "advanced": ChatLevel("fast", 20000),
 }
+
+
+class Skill(StrEnum):
+    RECALL_ZH = "recall_zh"
+    RECALL_EN = "recall_en"
+    SAY = "say"
+
+
+class Step(StrEnum):
+    """Where an entry is on its path; each step between new and done is the exercise of that name."""
+    NEW = "new"
+    FLASH = "flash"
+    CHOOSE = "choose"
+    ORDER = "order"
+    FILL = "fill"
+    SAY = "say"
+    DONE = "done"
+    KNOWN = "known"  # too easy: never practised again, until brought back
+
+
+class Grade(StrEnum):
+    GOOD = "good"
+    HARD = "hard"
+    AGAIN = "again"
+
+
+class Objection(StrEnum):
+    MISHEARD = "misheard"
+    FINE = "fine"
+
+
+class Judged(StrEnum):
+    RIGHT = "right"
+    ALSO_RIGHT = "also_right"  # said another way that is also right
+    WRONG = "wrong"
+    UNJUDGED = "unjudged"  # the model could not judge it
+    NONE = "none"  # nothing was said
+
+
+class Vote(StrEnum):
+    USEFUL = "useful"
+    UNNEEDED = "unneeded"
+    MISHEARD = "misheard"
+
+
 DAY_STARTS = 4
-NEW, DONE, STUDY = "new", "done", "flash"
-KNOWN = "known"  # too easy: never practised again, until brought back
-UNJUDGED_ANSWER = "unjudged"  # logged as the answer when the model could not judge it
+NEW, DONE, STUDY, KNOWN = Step.NEW, Step.DONE, Step.FLASH, Step.KNOWN
 # A word's only test is writing it: choosing its meaning would only repeat what studying rated.
-PATHS = {"word": (STUDY, "fill"), "sentence": (STUDY, "choose", "order", "fill", "say")}
-SKILLS = ("recall_zh", "recall_en", "say")
-MISHEARD, FINE = "misheard", "fine"
+PATHS = {"word": (Step.FLASH, Step.FILL), "sentence": (Step.FLASH, Step.CHOOSE, Step.ORDER, Step.FILL, Step.SAY)}
 # What the app may remember about the learner; anything else they say (health, money, beliefs, other people's
 # lives) has no slot and is never kept. A single slot holds one value at a time.
 SLOTS = ("job", "city", "family", "hobby", "goal", "event")
@@ -49,7 +91,7 @@ def day_bounds(at=None):
 
 
 def grade_of(mistakes, hints, slips=1):
-    return "good" if mistakes + hints == 0 else "hard" if mistakes + hints <= slips else "again"
+    return Grade.GOOD if mistakes + hints == 0 else Grade.HARD if mistakes + hints <= slips else Grade.AGAIN
 
 
 def path(kind):

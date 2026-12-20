@@ -2,6 +2,7 @@ import random
 
 from ...core.model import Item
 from ...core.ports import Records
+from ...core.rules import Skill, Step
 from ...core.text import words
 from .base import MISSED, RIGHT, Exercise, register
 
@@ -22,8 +23,8 @@ def options(records: Records, item: Item):
 
 @register
 class Choose(Exercise):
-    name = "choose"  # recognition is reviewed by studying cards (flash), so choosing is only a first test
-    skill = "recall_zh"
+    name = Step.CHOOSE  # recognition is reviewed by studying cards (flash), so choosing is only a first test
+    skill = Skill.RECALL_ZH
 
     def options(self, item):
         return options(self.records, item)

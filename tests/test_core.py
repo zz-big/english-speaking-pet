@@ -833,7 +833,7 @@ class StoreCase(unittest.TestCase):
         self.assertEqual(missed(5, today[0]), [])  # not again the same day
         self.assertEqual(missed(5, tomorrow[0]), ["w:aterm0"])
         with mock.patch("pet.storage.store.now", return_value=start + dt.timedelta(days=1)):
-            log("w:aterm0", "translate", answer=rules.UNJUDGED_ANSWER)
+            log("w:aterm0", "translate", answer=rules.Judged.UNJUDGED)
         later = rules.day_bounds(start + dt.timedelta(days=3))
         self.assertEqual(missed(5, later[0]), ["w:aterm0"])  # the model could not judge the try: still missed
 

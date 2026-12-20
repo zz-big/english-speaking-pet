@@ -1,5 +1,7 @@
 from . import screens, ui
 from ..core.ports import ModelError
+from ..core.rules import Vote
+from ..sessions.chat import EventKind
 from ..sessions.factory import Sessions
 from ..texts import Chat as T
 from ..texts import Common, Memory, Summary
@@ -81,28 +83,28 @@ class Chat:
 
     def show(self, events):
         for e in events:
-            if e.kind == "chinese":
+            if e.kind == EventKind.CHINESE:
                 self.put_chinese(e.text)
-            elif e.kind == "used":
+            elif e.kind == EventKind.USED:
                 ui.show(screens.target_used(e.text))
-            elif e.kind == "reply":
+            elif e.kind == EventKind.REPLY:
                 self.speaker.stop()
                 ui.transcript(screens.pet(), end="")
-            elif e.kind == "sentence":
+            elif e.kind == EventKind.SENTENCE:
                 ui.transcript(e.text, end=" ")
                 self.speaker.say(e.text)
-            elif e.kind == "done":
+            elif e.kind == EventKind.DONE:
                 ui.transcript()
                 if e.text:
                     ui.show(e.text)
                     self.speaker.say(e.text)
                 self.slot = ui.reserve()
-            elif e.kind == "failed":
+            elif e.kind == EventKind.FAILED:
                 ui.transcript()
                 self.speaker.stop()
                 ui.bad(Common.no_model)
                 return False
-            elif e.kind == "better":
+            elif e.kind == EventKind.BETTER:
                 ui.show(screens.better_now(e.text))
         return True
 
@@ -140,13 +142,13 @@ class Chat:
             ui.show(*screens.correction(c.heard, c.better, c.reason, c.zh))
             vote = VOTES[ask_vote()]
             added = s.vote(c, vote)
-            if vote == "useful":
+            if vote == Vote.USEFUL:
                 ui.show(Summary.added if added else Summary.exists)
         if r.more:
             ui.show(*screens.more_corrections(r.more))
 
 
-VOTES = {"enter": "useful", "w": "unneeded", "q": "misheard"}
+VOTES = {"enter": Vote.USEFUL, "w": Vote.UNNEEDED, "q": Vote.MISHEARD}
 
 
 def confirm(answer, asks):

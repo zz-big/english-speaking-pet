@@ -1,5 +1,6 @@
 import random
 
+from ...core.rules import Step
 from .base import Exercise, Typing, register
 
 
@@ -17,7 +18,7 @@ class Ordering(Typing):
 
 @register
 class Order(Exercise):
-    name = "order"
+    name = Step.ORDER
 
     @staticmethod
     def task(item):

@@ -1,6 +1,7 @@
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from enum import StrEnum
 
 from ..core import context
 from ..core.model import ARTICLE_VIEWS, Article, Paragraph
@@ -9,9 +10,15 @@ from ..core.text import printable, split_article
 from ..agent import render
 
 
+class RenderKind(StrEnum):
+    PIECE = "piece"  # more of the paragraph's translation
+    DONE = "done"  # text: the whole translation, kept
+    FAILED = "failed"  # translating stops here, to go on later
+
+
 @dataclass(frozen=True)
 class Rendered:
-    kind: str
+    kind: RenderKind
     n: int
     text: str = ""
 
@@ -63,17 +70,17 @@ class Reading:
             try:
                 for piece in render.stream(self.models, article.lang, p.source, pair, glossary):
                     pieces.append(piece)
-                    yield Rendered("piece", p.n, piece)
+                    yield Rendered(RenderKind.PIECE, p.n, piece)
             except ModelError:
-                yield Rendered("failed", p.n)
+                yield Rendered(RenderKind.FAILED, p.n)
                 return
             if not (target := printable("".join(pieces)).strip()):
-                yield Rendered("failed", p.n)
+                yield Rendered(RenderKind.FAILED, p.n)
                 return
             self.articles.translated(article_id, p.n, target, self.translator)
             paragraphs[i] = Paragraph(p.n, p.source, target, self.translator)
             finding.append(self.pool.submit(self.find_terms, article_id, article.lang, p.n, p.source, target))
-            yield Rendered("done", p.n, target)
+            yield Rendered(RenderKind.DONE, p.n, target)
         for f in finding:
             f.result()
 

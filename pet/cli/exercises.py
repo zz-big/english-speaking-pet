@@ -2,6 +2,7 @@ from functools import partial
 
 from . import answer as answers, screens, ui
 from .practice import Practice
+from ..core.rules import Judged, Step
 from ..sessions.exercises import EXERCISES, KNOWN, REPORTED, RIGHT
 from ..texts import Exercises as T
 
@@ -9,8 +10,8 @@ PAUSE = 0.35
 PAUSE_NOTE = 2.5
 RATINGS = {"1": "knew", "2": "unsure", "3": "forgot"}
 REPORT = "report"
-TITLES = {"flash": (T.study, T.study_review), "choose": (T.choose, ""), "order": (T.order, ""),
-          "fill": (T.fill, T.fill_review), "say": (T.say_learn, T.say)}
+TITLES = {Step.FLASH: (T.study, T.study_review), Step.CHOOSE: (T.choose, ""), Step.ORDER: (T.order, ""),
+          Step.FILL: (T.fill, T.fill_review), Step.SAY: (T.say_learn, T.say)}
 
 
 def card(p: Practice, item):
@@ -64,7 +65,7 @@ def type_out(p: Practice, item, task, prompt, answer, render, labels):
 
 
 def order(p: Practice, item, task=None):
-    task = task or EXERCISES["order"].task(item)
+    task = task or EXERCISES[Step.ORDER].task(item)
     return type_out(p, item, task, item.zh, item.en,
                     lambda done, missed: screens.order_line(task.parts, task.shuffled, done, missed),
                     screens.KEYS["order"])
@@ -94,13 +95,13 @@ def speak(p: Practice, item):
             p.speaker.stop()
             answer, _ = answers.heard(p.ear, p.round.heard)
     said = p.round.exercise.judge(item, answer)
-    if said.verdict == "unjudged":
+    if said.verdict == Judged.UNJUDGED:
         ui.bad(T.unjudged)
-    if said.verdict == "right":
+    if said.verdict == Judged.RIGHT:
         ui.good(T.right)
         p.rest(PAUSE)
         return RIGHT
-    if said.verdict == "also_right":
+    if said.verdict == Judged.ALSO_RIGHT:
         ui.good(T.also_right.format(answer=item.use_en))
         if said.better:
             ui.show(screens.better_line(said.better, said.changed))
@@ -113,4 +114,4 @@ def speak(p: Practice, item):
     return p.round.settle(said, answers.OBJECTIONS.get(k))
 
 
-VIEWS = {"flash": card, "choose": pick_meaning, "order": order, "fill": fill, "say": speak}
+VIEWS = {Step.FLASH: card, Step.CHOOSE: pick_meaning, Step.ORDER: order, Step.FILL: fill, Step.SAY: speak}

@@ -1,9 +1,9 @@
 from ..core import agenda
 from ..core.model import Item
 from ..core.ports import Records
-from ..core.rules import DONE, next_step, test_steps
+from ..core.rules import DONE, Step, next_step, test_steps
 from .exercises import EXERCISES, reviews
-from .rounds import Round
+from .rounds import Round, RoundKind
 
 
 class Testing:
@@ -24,13 +24,13 @@ class Testing:
                 for item in items:  # left for when there is a voice: it waits among the items to say
                     self.advance(item)
                 continue
-            yield Round(self.records, EXERCISES[step], items, "learn", self.advance, self.models)
+            yield Round(self.records, EXERCISES[step], items, RoundKind.LEARN, self.advance, self.models)
         for exercise in reviews(self.silent):
-            yield Round(self.records, exercise, agenda.today(self.records).due(exercise.skill), "review",
+            yield Round(self.records, exercise, agenda.today(self.records).due(exercise.skill), RoundKind.REVIEW,
                         models=self.models)
 
     def one(self, item: Item):
-        return Round(self.records, EXERCISES["fill"], [item], "one", models=self.models)
+        return Round(self.records, EXERCISES[Step.FILL], [item], RoundKind.ONE, models=self.models)
 
     def voiceless(self, step):
         return self.silent and step in EXERCISES and EXERCISES[step].needs_voice
