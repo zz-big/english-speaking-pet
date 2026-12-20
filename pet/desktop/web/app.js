@@ -116,8 +116,14 @@ const app = (() => {
     main.scrollTop = stay;
     shape(view);
     makeRing();
+    refocus();
+  }
+
+  // The view's field takes the keys back whenever it could have lost them: drawn while folded, after a button was
+  // pressed, when the bubble opens or the window comes back to the front.
+  function refocus() {
     const field = document.querySelector("#view [autofocus]");
-    if (field) field.focus();
+    if (field && !folded && document.activeElement !== field) field.focus();
   }
 
   function take(event) {
@@ -226,6 +232,7 @@ const app = (() => {
   function press(b) {
     const field = document.querySelector("#view input, #view textarea");
     send(b.action, b.field && field ? field.value : b.value ?? null);
+    setTimeout(refocus);
   }
 
   function keyName(key) {
@@ -270,6 +277,7 @@ const app = (() => {
       localStorage.setItem("typing", typing ? "1" : "0");
       toggle.replaceChildren(icon(typing ? "mic" : "keyboard"));
       toggle.title = typing ? v.mic.voice : v.mic.typing;
+      field.autofocus = typing;
       row.replaceChildren(toggle, typing ? field : mic(v.mic));
       ringAt = -1;
       ringMoved = false;
@@ -409,6 +417,7 @@ const app = (() => {
     document.body.classList.remove("folded");
     if (goOn && shown && shown.kind === "home" && shown.today) press(shown.today);
     fit();
+    refocus();
   }
 
   function foldUp() {
@@ -810,6 +819,11 @@ const app = (() => {
         el("div", { class: "lines" }, v.lines.map((line) => el("p", { text: line }))), soon);
     },
   };
+
+  window.addEventListener("focus", refocus);
+  document.getElementById("view").addEventListener("click", (e) => {
+    if (e.target.closest("button")) setTimeout(refocus);
+  });
 
   window.addEventListener("pywebviewready", () => {
     api = window.pywebview.api;
