@@ -1,6 +1,9 @@
 """Audio stays in memory, never on disk."""
+import base64
 import contextlib
+import math
 import queue
+import re
 import shlex
 import subprocess
 import threading
@@ -10,13 +13,20 @@ import numpy as np
 from ..core.ports import SAMPLE_RATE as RATE
 from ..core.ports import MicrophoneError
 
+# Its own session or process group: Ctrl+C in the terminal must not reach the child; the app stops it.
+DETACHED = {"start_new_session": True, "creationflags": getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)}
+
 
 class FfmpegMicrophone:
-    def __init__(self, input="-f avfoundation -i :default"):
-        self.input = input
+    def __init__(self, input):
+        """input is ffmpeg's arguments for the microphone; empty: the first DirectShow microphone (Windows has no
+        default device to name)."""
+        self.source = shlex.split(input) if input else None
 
     def start(self):
-        return Recording(shlex.split(self.input))
+        if self.source is None:
+            self.source = ["-f", "dshow", "-i", f"audio={first_dshow_microphone()}"]
+        return Recording(self.source)
 
     @staticmethod
     def quality(samples):
@@ -29,7 +39,7 @@ class Recording:
             self._proc = subprocess.Popen(
                 ["ffmpeg", "-hide_banner", "-loglevel", "error", *source, "-ac", "1", "-ar", str(RATE),
                  "-f", "s16le", "-flush_packets", "1", "pipe:1"],
-                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **DETACHED)
         except OSError as e:  # not installed, or gone since setup
             raise MicrophoneError(f"ffmpeg: {e}") from e
         self._chunks = []
@@ -89,9 +99,36 @@ def quality(samples):
     return float((db > noise + 8).sum() * 0.02), float(speech - noise)
 
 
-class SayVoice:
-    def __init__(self, rate=165, mute=False, voice="Samantha"):
-        self.rate, self.mute, self.voice = rate, mute, voice
+def first_dshow_microphone():
+    try:
+        listed = subprocess.run(["ffmpeg", "-hide_banner", "-list_devices", "true", "-f", "dshow", "-i", "dummy"],
+                                capture_output=True, timeout=15, **DETACHED)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise MicrophoneError(f"ffmpeg: {e}") from e
+    if not (names := dshow_microphones(listed.stderr.decode(errors="replace"))):
+        raise MicrophoneError("ffmpeg lists no DirectShow microphone")
+    return names[0]
+
+
+DSHOW_AUDIO = re.compile(r'"([^"]+)"\s*\(audio\)')
+DSHOW_NAME = re.compile(r'\]\s+"([^"]+)"')
+
+
+def dshow_microphones(listing):
+    """The audio devices in what `ffmpeg -list_devices true -f dshow` writes."""
+    if names := DSHOW_AUDIO.findall(listing):
+        return names
+    # Before ffmpeg 5 each device was not marked; audio devices followed a heading of their own.
+    _, _, audio = listing.partition("DirectShow audio devices")
+    return [m.group(1) for line in audio.splitlines() if "Alternative name" not in line
+            and (m := DSHOW_NAME.search(line))]
+
+
+class Speaker:
+    """Says one line at a time on a worker thread; stop() cuts the line being said and drops the ones waiting."""
+
+    def __init__(self, rate=165, mute=False):
+        self.rate, self.mute = rate, mute
         self._queue = queue.Queue()
         self._lock = threading.Lock()
         self._proc = None
@@ -108,13 +145,15 @@ class SayVoice:
                     if self.mute:
                         continue
                     try:
-                        self._proc = subprocess.Popen(["say", "-v", self.voice, "-r", str(self.rate), "--", text],
-                                                      stdin=subprocess.DEVNULL, start_new_session=True)
+                        self._proc = self._start(text)
                     except OSError:  # this line goes unspoken; the thread lives on for the next one
                         continue
                 self._proc.wait()
             finally:
                 self._queue.task_done()
+
+    def _start(self, text) -> subprocess.Popen:
+        raise NotImplementedError
 
     def say(self, text):
         if text.strip():
@@ -125,3 +164,57 @@ class SayVoice:
             self._turn += 1
             if self._proc and self._proc.poll() is None:
                 self._proc.kill()
+
+
+class SayVoice(Speaker):
+    def __init__(self, rate=165, mute=False, voice="Samantha"):
+        self.voice = voice
+        super().__init__(rate, mute)
+
+    def _start(self, text):
+        return subprocess.Popen(["say", "-v", self.voice, "-r", str(self.rate), "--", text],
+                                stdin=subprocess.DEVNULL, **DETACHED)
+
+
+SAPI = """
+Add-Type -AssemblyName System.Speech
+$s = New-Object System.Speech.Synthesis.SpeechSynthesizer
+$en = $s.GetInstalledVoices() | ForEach-Object VoiceInfo | Where-Object { $_.Culture.Name -like 'en-*' }
+if ($en) { $s.SelectVoice(@($en)[0].Name) }
+try { [Console]::InputEncoding = New-Object System.Text.UTF8Encoding $false } catch {}
+$rate, $text = [Console]::In.ReadLine() -split "`t", 2
+if ($text) { $s.Rate = [int]$rate; $s.Speak($text) }
+"""
+
+
+class SapiVoice(Speaker):
+    """Windows speech, one PowerShell process a line. PowerShell takes about a second to start and load the voice, so
+    the next process is started while a line is said and waits for its text."""
+
+    def __init__(self, rate=165, mute=False):
+        self._spare = None
+        super().__init__(rate, mute)
+
+    def _start(self, text):
+        proc, self._spare = self._spare or self._ready(), None
+        try:
+            proc.stdin.write(f"{sapi_rate(self.rate)}\t{' '.join(text.split())}\n".encode())
+            proc.stdin.close()
+        except OSError:
+            proc.kill()
+            raise
+        self._spare = self._ready()
+        return proc
+
+    @staticmethod
+    def _ready():
+        script = base64.b64encode(SAPI.encode("utf-16-le")).decode()
+        return subprocess.Popen(["powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", script],
+                                stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                **DETACHED)
+
+
+def sapi_rate(words_a_minute):
+    """SAPI's rate runs from -10 (a third of normal speed) to 10 (three times), evenly in log scale; 0 is taken to be
+    165 words a minute, the rate `say` uses by default."""
+    return max(-10, min(10, round(10 * math.log(words_a_minute / 165, 3))))

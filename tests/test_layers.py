@@ -56,14 +56,14 @@ class Layers(unittest.TestCase):
 
     def test_interfaces_go_through_the_sessions(self):
         """An interface shows and reads input; it never picks an implementation or calls a service itself."""
-        for ui in ("cli", "mac"):
+        for ui in ("cli", "desktop"):
             self.check(PET.rglob(f"{ui}/**/*.py"), {"core", "sessions", "texts", ui}, outside_ok=False)
 
     def test_interfaces_get_only_sessions(self):
         """app.py hands an interface the sessions (sessions/factory.py), never the records or models: otherwise
         each interface would read, log and ask through them, writing that flow again."""
         stores = {"Records", "Models", "Library", "Progress", "SettingsStore", "TalkLog", "Statistics"}
-        for ui in ("cli", "mac"):
+        for ui in ("cli", "desktop"):
             for f in PET.rglob(f"{ui}/**/*.py"):
                 for node in ast.walk(ast.parse(f.read_text())):
                     if isinstance(node, ast.ImportFrom) and (names := stores & {a.name for a in node.names}):
@@ -73,7 +73,7 @@ class Layers(unittest.TestCase):
         """Nor do they reach the records or models through anything else."""
         reached = {"records": {"library", "progress", "settings", "talk", "stats"},
                    "models": {"ask", "chat", "transcribe", "ensure"}}
-        for ui in ("cli", "mac"):
+        for ui in ("cli", "desktop"):
             for f in PET.rglob(f"{ui}/**/*.py"):
                 for node in ast.walk(ast.parse(f.read_text())):
                     if not isinstance(node, ast.Attribute):

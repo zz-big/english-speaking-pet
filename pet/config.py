@@ -1,4 +1,5 @@
 import os
+import sys
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -76,7 +77,7 @@ class Config:
             logs=root / "logs",
             asr_choices=_choices(table.get("asr"), builtin_asr, root, speech=True),
             llm_choices=_choices(table.get("llm"), builtin_llm, root, speech=False),
-            mic_input=os.environ.get("PET_MIC", "-f avfoundation -i :default"))
+            mic_input=os.environ.get("PET_MIC", "" if sys.platform == "win32" else "-f avfoundation -i :default"))
 
 
 def _read(path):

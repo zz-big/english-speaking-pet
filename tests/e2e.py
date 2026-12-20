@@ -24,7 +24,7 @@ from pet.voice import ear as voice_ear  # noqa: E402
 from pet.sessions.factory import Sessions  # noqa: E402
 
 config = Config.from_env()
-mic = FfmpegMicrophone()
+mic = FfmpegMicrophone(config.mic_input)
 
 
 def speak(text):

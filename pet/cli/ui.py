@@ -1,17 +1,16 @@
 import atexit
-import os
 import re
-import select
 import shutil
 import sys
-import termios
-import tty
 
 from ..core.text import printable
 from ..texts import Common, Input
+from . import console
 from .view import Screen, width
 
 TTY = sys.stdin.isatty() and sys.stdout.isatty()
+if TTY:
+    console.prepare()
 
 
 def _style(*codes):
@@ -24,7 +23,6 @@ focus = _style(1, 34)
 inverse = _style(7)
 typed = _style(1, 32)
 _pending = []
-_saved = None
 INDENT = "  "  # callers never write it themselves
 NAMES = {"\r": "enter", "\n": "enter", " ": "enter", "\x7f": "back", "\b": "back", "\x1b": "esc", "\t": "tab"}
 SEQUENCE = re.compile(rb"(\x1b(?:\[[0-9;]*[~A-Za-z]|O[A-Za-z]))")
@@ -74,18 +72,11 @@ def _out(text="", end="\n"):
 
 def _key_mode():
     """Stays on between keys, so typing ahead is neither lost nor printed."""
-    global _saved
-    if _saved is None:
-        fd = sys.stdin.fileno()
-        _saved = termios.tcgetattr(fd)
-        tty.setcbreak(fd, termios.TCSADRAIN)  # Ctrl+C still works
+    console.raw()
 
 
 def _line_mode():
-    global _saved
-    if _saved is not None:
-        termios.tcsetattr(sys.stdin.fileno(), termios.TCSADRAIN, _saved)
-        _saved = None
+    console.restore()
 
 
 atexit.register(_line_mode)
@@ -107,12 +98,11 @@ def key(prompt="", timeout=None, echo=True, margin=True):
         typed = input()
         return typed.strip().lower()[:1] or "enter"
     _key_mode()
-    fd = sys.stdin.fileno()
     while True:
         if not _pending:
-            if timeout is not None and not select.select([fd], [], [], timeout)[0]:
+            if timeout is not None and not console.ready(timeout):
                 return None
-            data = os.read(fd, 64)
+            data = console.read(64)
             if not data:
                 raise EOFError
             for part in SEQUENCE.split(data):
@@ -231,10 +221,10 @@ def paste(preview):
     _pending.clear()
     _key_mode()
     sys.stdout.write(PASTE_ON)
-    fd, raw = sys.stdin.fileno(), bytearray()
+    raw = bytearray()
     draw(preview(""))
     try:
-        while chunk := os.read(fd, 65536):
+        while chunk := console.read(65536):
             if chunk == b"\x1b":
                 return None
             if chunk in (b"\r", b"\n") and pasted(raw.decode(errors="ignore")).strip():

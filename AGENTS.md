@@ -1,8 +1,8 @@
 # AGENTS.md
 
-Offline English speaking partner for Chinese adults, in the macOS terminal. Read `docs/` first: `product.md`
-(features, page designs), `architecture.md` (layers, modules, data; the macOS app is agreed design, not built yet),
-`dictionary.md` (dictionary format).
+Offline English speaking partner for Chinese adults, in the terminal, on macOS and Windows. Read `docs/` first:
+`product.md` (features, page designs), `architecture.md` (layers, modules, data, platforms; the desktop app is agreed
+design, not built yet; Windows support is written but not yet tried on Windows), `dictionary.md` (dictionary format).
 
 ## Commands
 
@@ -17,6 +17,8 @@ uv run python tests/eval.py [task ...]    # each model task on its labelled case
 uv run python scripts/content/build.py    # check the dictionary and rebuild data/content.db
 uv run python scripts/content/review.py   # confirm, edit or reject draft words
 ```
+
+On Windows: `.\setup.cmd`, `.\talk.cmd`, and `$env:PYTHONUTF8 = '1'` before running the tests or scripts.
 
 `PET_DB` points at another user database, `PET_CONFIG` at another config file, `PET_MIC` replaces the ffmpeg input
 (e.g. a wav file).

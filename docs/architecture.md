@@ -2,7 +2,7 @@
 
 软件是怎么搭起来的。它为学习者做什么见 [product.md](product.md)，词典格式见 [dictionary.md](dictionary.md)。
 
-两个界面共用一个核心：终端 CLI（已可用）和 macOS 桌面 App（尚未实现，需要新增依赖 `pywebview`）。标着"尚未实现"的模块是已定的设计。
+两个界面共用一个核心：终端 CLI（macOS 上已可用）和桌面 App（尚未实现，需要新增依赖 `pywebview`）。两者都正式支持 macOS 和 Windows；CLI 的 Windows 部分已写好，还没在 Windows 上验证，平台差别见第 8 节。标着"尚未实现"的模块是已定的设计。
 
 ## 1. 原则
 
@@ -21,7 +21,7 @@
                             │
               ┌─────────────┴─────────────┐
               ▼                           ▼
-         pet/cli/  终端界面          pet/mac/  桌面 App（pywebview 窗口 + 网页界面）
+         pet/cli/  终端界面          pet/desktop/  桌面 App（pywebview 窗口 + 网页界面）
               │                           │
               └─────────────┬─────────────┘
                             ▼          共用：pet/texts.py（所有文案）
@@ -43,7 +43,7 @@
 | `pet/storage/`、`pet/llm/`、`pet/voice/` | `core`、第三方包 | 其他各层、彼此 |
 | `pet/agent/` | `core` | 其他各层、第三方包 |
 | `pet/sessions/` | `core`、`agent` | 界面、存储、模型、语音 |
-| `pet/cli/`、`pet/mac/` | `sessions`、`core` 的值、`texts` | 其他各层、彼此 |
+| `pet/cli/`、`pet/desktop/` | `sessions`、`core` 的值、`texts` | 其他各层、彼此 |
 | `pet/app.py`、`pet/config.py` | 全部 | — |
 
 ## 3. 模块
@@ -86,7 +86,7 @@
 
 | 模块 | 职责 |
 |---|---|
-| `audio.py` | `Microphone`、`Voice`：ffmpeg 录音（只在内存里，找不到 ffmpeg 时抛 `MicrophoneError`）、macOS `say` 朗读 |
+| `audio.py` | `Microphone`、`Voice`：ffmpeg 录音（只在内存里，找不到 ffmpeg 时抛 `MicrophoneError`）、朗读（`Speaker` 一次说一行、可打断；macOS 的 `SayVoice` 用 `say`，Windows 的 `SapiVoice` 用 SAPI；见第 8 节） |
 | `ear.py` | 一次录音到文字：`listen(wait)` 先确认模型能用，开始录，`wait()` 返回时停止并识别；`wait()` 抛出异常就丢掉这段录音。总是返回一个 `Heard`（`core/ports.py`）：文字或出了什么问题（没有模型、没有麦克风、没听到、环境太吵），以及识别耗时和说完的时刻 |
 
 ### Agent（`pet/agent/`）
@@ -138,10 +138,10 @@
 | 模块 | 职责 |
 |---|---|
 | `pet/texts.py` | 两个界面共用的所有文案，用具名 `{字段}` 填充；代码里唯一出现中文的地方 |
-| `pet/cli/` | `ui.py`（唯一的终端输入输出，包括 ↑↓ 选择的列表 `pick` 和 ←→ 选择的按钮栏 `press`）、`view.py` 和 `screens.py`（排版）、`menu.py`（主菜单和设置）、`exercises.py`（每种练习的显示，按名字登记在 `VIEWS`，轮次标题在 `TITLES`）、`drill.py`、`translate.py`、`chat.py`、`articles.py`、`stats.py`（各功能的驱动：读按键 → 调会话 → 画出来）、`ear.py`（按键结束录音、显示录音问题）、`practice.py` 和 `answer.py`（练习界面共用的按键和朗读） |
-| `pet/mac/window.py` | 用 pywebview 打开窗口（macOS 自带的 WKWebView，不打包浏览器），快捷键和菜单栏（尚未实现） |
-| `pet/mac/bridge.py` | 网页和会话之间的桥：把会话的方法暴露给 JavaScript，把逐句回复等推回网页；所有会话调用在同一个工作线程里排队执行（尚未实现） |
-| `pet/mac/web/` | `index.html`、`app.css`、`app.js`：左侧导航 + 各页面，按 [product.md](product.md) 第 4 节的布局；文案从桥拿，不写在网页里（尚未实现） |
+| `pet/cli/` | `console.py`（按平台读原始按键、切换按键模式），`ui.py`（唯一的终端输入输出，包括 ↑↓ 选择的列表 `pick` 和 ←→ 选择的按钮栏 `press`）、`view.py` 和 `screens.py`（排版）、`menu.py`（主菜单和设置）、`exercises.py`（每种练习的显示，按名字登记在 `VIEWS`，轮次标题在 `TITLES`）、`drill.py`、`translate.py`、`chat.py`、`articles.py`、`stats.py`（各功能的驱动：读按键 → 调会话 → 画出来）、`ear.py`（按键结束录音、显示录音问题）、`practice.py` 和 `answer.py`（练习界面共用的按键和朗读） |
+| `pet/desktop/window.py` | 用 pywebview 打开窗口（macOS 用自带的 WKWebView，Windows 用 WebView2，都不打包浏览器），快捷键和菜单栏（尚未实现） |
+| `pet/desktop/bridge.py` | 网页和会话之间的桥：把会话的方法暴露给 JavaScript，把逐句回复等推回网页；所有会话调用在同一个工作线程里排队执行（尚未实现） |
+| `pet/desktop/web/` | `index.html`、`app.css`、`app.js`：左侧导航 + 各页面，按 [product.md](product.md) 第 4 节的布局；文案从桥拿，不写在网页里（尚未实现） |
 
 界面从 `app.py` 拿到 `Sessions`、录音和朗读对象，不导入也不调用学习记录和模型（`tests/test_layers.py` 检查）。模型名、外发提示这些文字由界面自己根据会话给的数据写出来，比如内置模型的标签是空串，由界面显示成"内置 …"。App 的麦克风按钮按下时在后台线程调 `Ear.listen(wait)`，`wait` 等到按钮松开才返回。
 
@@ -213,7 +213,7 @@ memory_decision(id, at, kind, observation_id, slot, value)       -- append only;
 - `Models` 有三种能力：`transcribe`（语音识别）、`chat`（流式文本）、`ask`（按 JSON schema 返回一个结果）。功能按固定步骤调用它们，不由模型决定下一步做什么。
 - 内置对话模型跑在 llama-server 上，两个通道各 8,192 token，分别用于聊天和检查，判分不用排在回复后面。
 - `config.toml` 可以列出其他后端：模型文件、OpenAI 兼容服务或云端服务（语音识别还可以用 `/audio/transcriptions`）。由 `app.py` 构建选中的那个，其他模块都不知道用的是哪个。
-- 生命周期：`ServerModels` 和软件同生同灭。`app.py` 在打开界面前调用 `start()`，在后台线程里为每个本地模型文件启动 llama-server；调用来得比加载完更早时等待，并提示一次"正在加载"。离开 `with models` 时停掉所有服务，包括还在加载的；关闭 App 窗口、CLI 里退出、Ctrl+C、关终端窗口（SIGHUP）和 SIGTERM 都会走到这里。切换模型时旧服务立即停止、新服务在后台启动。配置成 url 的模型不启动任何进程。
+- 生命周期：`ServerModels` 和软件同生同灭。`app.py` 在打开界面前调用 `start()`，在后台线程里为每个本地模型文件启动 llama-server；调用来得比加载完更早时等待，并提示一次"正在加载"。离开 `with models` 时停掉所有服务，包括还在加载的；关闭 App 窗口、CLI 里退出、Ctrl+C、关终端窗口（SIGHUP）和 SIGTERM 都会走到这里（Windows 见第 8 节）。切换模型时旧服务立即停止、新服务在后台启动。配置成 url 的模型不启动任何进程。
 - 每次调用都可能抛出 `ModelError`，由调用方降级。
 - 每个任务在 `tests/evals/<任务>.jsonl` 里有带答案的样例，`tests/eval.py` 用真实模型跑并对照各任务的门槛；改了提示词或换了默认模型就重跑。
 
@@ -240,3 +240,23 @@ memory_decision(id, at, kind, observation_id, slot, value)       -- append only;
 | `ruff` | 代码风格和常见错误 |
 | `tests/e2e.py` | 用真实模型完整跑一遍 |
 | App 界面（尚未实现） | 桥有单元测试；网页本身用浏览器手动检查各页面 |
+
+## 8. 平台
+
+macOS 和 Windows 都正式支持，功能和数据一致。CLI 的 Windows 部分已经写好，但还没在 Windows 上验证；桌面 App 两个平台都尚未实现。平台差别只出现在下表这几处；`core`、`storage`、`agent`、`sessions`、网页界面和词典不知道自己跑在哪个系统上。按平台选实现或默认值的只有 `app.py`、`config.py` 和 `cli/console.py`。
+
+| 差别 | macOS | Windows | 在哪 |
+|---|---|---|---|
+| 终端按键 | `termios` 进入 cbreak，`select` 等待超时 | ctypes 调 `SetConsoleMode`：关掉行输入和回显，打开 VT 输入，于是方向键和括号粘贴读到的序列和 macOS 相同，解析共用；用 `ReadConsoleW` 读（按字节读会受代码页影响，丢掉中文），超时靠 `msvcrt.kbhit` 轮询；旧的控制台宿主要打开 VT 输出才认颜色。需要 Windows Terminal（Windows 11 自带） | `cli/console.py`（只读原始按键），解析和显示仍在 `cli/ui.py` |
+| 录音 | ffmpeg `-f avfoundation -i :default` | ffmpeg `-f dshow -i audio=<设备名>`：dshow 没有"默认设备"，第一次录音时用 ffmpeg 列出的第一个音频输入（新旧两种列表格式都认）；要换就设 `PET_MIC`，设置页里选麦克风尚未实现 | `voice/audio.py`、`config.py` |
+| 朗读 | `say` | PowerShell 调系统自带的 `System.Speech`（SAPI），选第一个英语语音，一行一个进程，停止就结束进程。PowerShell 启动加载约要 1 秒，所以说一行时就先起好下一行的进程等着；语速按 SAPI 的对数刻度换算，0 对应每分钟 165 词 | `voice/audio.py`：`Speaker` 下的 `SayVoice`、`SapiVoice` |
+| 子进程 | `start_new_session`：终端里的 Ctrl+C 不会打断 llama-server、ffmpeg 和朗读 | `CREATE_NEW_PROCESS_GROUP`，作用相同 | `llm/llama.py`、`voice/audio.py` 的 `DETACHED` |
+| 退出 | SIGHUP、SIGTERM 转成正常退出，走 `with models` 的清理 | 没有 SIGHUP，关掉控制台时来不及清理：软件启动时把自己放进一个"最后一个句柄关闭就结束全部进程"的 Job Object，之后启动的子进程都在里面，软件不管怎么退出它们都跟着结束 | `app.py` |
+| 文本编码 | 默认 UTF-8 | 默认是系统代码页（中文系统为 GBK），所以 `talk.cmd` 用 `-X utf8` 启动 Python，安装脚本设 `PYTHONUTF8=1`；在 Windows 上跑测试也要设它 | `talk.cmd`、`scripts/windows/setup.ps1` |
+| 安装和启动 | `setup`、`talk`（sh），brew 装 uv、llama.cpp、ffmpeg | `.\setup.cmd`（调用 `scripts/windows/setup.ps1`，带 BOM，Windows PowerShell 5.1 才读得对中文）、`.\talk.cmd`；缺工具时列出 winget 命令（`astral-sh.uv`、`ggml.llamacpp`、`Gyan.FFmpeg`），没有英文语音时提示去系统设置添加。`.cmd` 和 `.ps1` 在 git 里固定为 CRLF | 仓库根目录 |
+| 模型加速 | llama.cpp 用 Metal | winget 的 llama.cpp 是 Vulkan 版，N 卡、A 卡和核显都能用；只有 CPU 时的速度、以及评测和耗时都要在 Windows 上单独跑，结果分平台记在 [agent.md](agent.md) | — |
+| 词典审校的编辑器 | 没设 `EDITOR` 时用 `vi` | 用记事本 | `scripts/content/review.py` |
+| 桌面窗口 | pywebview → WKWebView | pywebview → WebView2（Windows 11 自带） | `desktop/window.py`（尚未实现） |
+| 麦克风权限 | 系统设置里允许终端（以后是 App）使用麦克风 | 设置 → 隐私和安全性 → 麦克风里允许桌面应用使用 | 安装说明 |
+
+检查：单元测试（包括快照）和 `ruff` 在两个平台上都要通过；`tests/test_core.Windows` 在 macOS 上测 Windows 代码里不依赖系统的部分（麦克风列表、语速换算、按键文字、朗读进程）。录音、朗读、按键、退出清理和桌面窗口只能在真机上手动检查，再跑一遍 `tests/e2e.py`。

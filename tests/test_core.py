@@ -35,7 +35,8 @@ from pet.sessions.exercises import EXERCISES, base, choose, say
 from pet.sessions.desk import Desk
 from pet.sessions.rounds import Round
 from pet.voice import ear as voice_ear
-from pet.voice.audio import FfmpegMicrophone, SayVoice, quality
+from pet.voice.audio import FfmpegMicrophone, SapiVoice, SayVoice, dshow_microphones, quality, sapi_rate
+from pet.cli import console
 from pet.llm.llama import LlamaServer, form, pieces_of, post, stream
 from pet.llm.models import Endpoint, ServerModels, cleaned, unlike
 from pet.config import Config, ConfigError, Model
@@ -252,6 +253,56 @@ class Speech(unittest.TestCase):
         self.assertGreater(int(np.abs(samples).max()), 1000)
         with self.assertRaisesRegex(MicrophoneError, "nosuchsource"):
             FfmpegMicrophone("-f lavfi -i nosuchsource").start()
+
+
+class Windows(unittest.TestCase):
+    """What runs only on Windows, tested here on its parts that do not need it."""
+
+    def test_the_microphones_ffmpeg_lists(self):
+        now = """[in#0 @ 000001] "Integrated Webcam" (video)
+[in#0 @ 000001]   Alternative name "@device_pnp_\\?\\usb#vid"
+[in#0 @ 000001] "Microphone Array (Realtek(R) Audio)" (audio)
+[in#0 @ 000001]   Alternative name "@device_cm_{33D9A762}\\wave_{6B2A}"
+[in#0 @ 000001] "Headset (Jabra)" (audio)"""
+        self.assertEqual(dshow_microphones(now), ["Microphone Array (Realtek(R) Audio)", "Headset (Jabra)"])
+        before_5 = """[dshow @ 0000] DirectShow video devices (some may be both video and audio devices)
+[dshow @ 0000]  "Integrated Webcam"
+[dshow @ 0000]     Alternative name "@device_pnp_x"
+[dshow @ 0000] DirectShow audio devices
+[dshow @ 0000]  "Microphone (USB Audio)"
+[dshow @ 0000]     Alternative name "@device_cm_y"
+"""
+        self.assertEqual(dshow_microphones(before_5), ["Microphone (USB Audio)"])
+        self.assertEqual(dshow_microphones("dummy: Immediate exit requested"), [])
+
+    def test_speech_rates_in_sapi_steps(self):
+        self.assertEqual([sapi_rate(w) for w in (130, 165, 195, 20, 2000)], [-2, 0, 2, -10, 10])
+
+    def test_console_text_joins_surrogate_pairs(self):
+        self.assertEqual(console.utf8("a\ud83d\ude00你"), "a😀你".encode())
+        self.assertEqual(console.utf8("\ud83d"), "\ufffd".encode())
+
+    def test_each_line_goes_to_a_powershell_already_started(self):
+        started, written = [], []
+
+        class Shell:
+            def __init__(self, args, **kw):
+                started.append(args[0])
+                self.stdin = types.SimpleNamespace(write=written.append, close=lambda: None)
+
+            def wait(self):
+                pass
+
+            def poll(self):
+                return 0
+        patch = mock.patch("pet.voice.audio.subprocess.Popen", Shell)
+        patch.start()
+        self.addCleanup(patch.stop)
+        voice = SapiVoice(rate=195)
+        voice.say("Hello\tthere,\n friend.")
+        voice._queue.join()
+        self.assertEqual(written, ["2\tHello there, friend.\n".encode()])
+        self.assertEqual(started, ["powershell", "powershell"])  # the line's, and the next one waiting
 
 
 class FillIn(unittest.TestCase):
@@ -545,8 +596,9 @@ class ModelFailures(unittest.TestCase):
         with mock.patch.dict(os.environ, {"PATH": tempfile.mkdtemp()}):
             with self.assertRaises(ModelError):
                 LlamaServer(log_path=Path(tempfile.mkdtemp()) / "x.log")
-            with self.assertRaises(MicrophoneError):
-                FfmpegMicrophone().start()
+            for given in ("-f avfoundation -i :default", ""):  # "": looked up first, on Windows
+                with self.assertRaises(MicrophoneError):
+                    FfmpegMicrophone(given).start()
 
     def test_a_structured_answer_cut_at_its_limit_is_truncated(self):
         models = ServerModels(Model(), Model(), Path("logs"))

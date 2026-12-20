@@ -80,6 +80,9 @@ def pieces_of(reply, url=""):
         raise Truncated(f"{url}: stopped at the token limit")
 
 
+DETACHED = {"start_new_session": True, "creationflags": getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)}
+
+
 class LlamaServer:
     def __init__(self, *args, log_path, slots=1, context=4096):
         with socket.socket() as s:
@@ -94,7 +97,7 @@ class LlamaServer:
                 self.proc = subprocess.Popen(
                     ["llama-server", "--host", "127.0.0.1", "--port", str(port), "--offline", "--no-ui",
                      "-np", str(slots), "-c", str(context * slots), *map(str, args)],
-                    stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+                    stdin=subprocess.DEVNULL, stdout=log, stderr=log, **DETACHED)
             except OSError as e:  # not installed, or gone since setup
                 raise ModelError(f"llama-server: {e}") from e
 

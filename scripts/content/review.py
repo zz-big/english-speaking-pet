@@ -27,7 +27,8 @@ def edit(w):
         json.dump({k: w.get(k) for k in EDITABLE}, f, ensure_ascii=False, indent=2)
         path = f.name
     try:
-        subprocess.run([*os.environ.get("EDITOR", "vi").split(), path], check=True)
+        editor = os.environ.get("EDITOR", "notepad" if sys.platform == "win32" else "vi")
+        subprocess.run([*editor.split(), path], check=True)
         changed = json.loads(Path(path).read_text(encoding="utf-8"))
         changed = {k: changed[k] for k in EDITABLE if isinstance(changed, dict) and k in changed}
         # A Tatoeba sentence whose English was changed is no longer Tatoeba's, so it loses its ids.

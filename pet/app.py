@@ -3,7 +3,7 @@ import argparse
 import signal
 import sys
 
-from .voice.audio import FfmpegMicrophone, SayVoice
+from .voice.audio import FfmpegMicrophone, SapiVoice, SayVoice
 from .llm.models import ServerModels
 from .storage.store import LibraryMissing, NewerDatabase, open_records
 from .cli import menu, stats
@@ -14,6 +14,8 @@ from .sessions.factory import Sessions
 from .sessions.settings import KINDS, ModelChoice
 from .texts import Errors
 
+WINDOWS = sys.platform == "win32"
+
 
 def main():
     ap = argparse.ArgumentParser(prog="talk", description=__doc__)
@@ -21,8 +23,11 @@ def main():
     ap.add_argument("--tech", action="store_true", help=Errors.tech)
     args = ap.parse_args()
     # Closing the terminal window must also stop the model servers: exiting runs the `with models` cleanup.
-    for sig in (signal.SIGHUP, signal.SIGTERM):
-        signal.signal(sig, lambda *_: sys.exit(1))
+    for name in ("SIGHUP", "SIGTERM"):
+        if sig := getattr(signal, name, None):
+            signal.signal(sig, lambda *_: sys.exit(1))
+    if WINDOWS:
+        _end_children_with_us()
 
     try:
         config = Config.from_env()
@@ -36,7 +41,7 @@ def main():
         raise SystemExit(Errors.newer_db) from None
     if args.tech:
         return stats.tech(Sessions(records))
-    voice = SayVoice(mute=args.mute, voice=config.voice)
+    voice = SapiVoice(mute=args.mute) if WINDOWS else SayVoice(mute=args.mute, voice=config.voice)
     models = ServerModels(config.asr, config.llm, config.logs, on_load=menu.loading)
     chosen = ModelChoice(config, records.settings, models)
     current = {kind: chosen.current(kind).model for kind in KINDS}
@@ -46,3 +51,34 @@ def main():
     with models:
         models.start()
         menu.run(Sessions(records, models, chosen), Ear(ear.Ear(models, FfmpegMicrophone(config.mic_input))), voice)
+
+
+def _end_children_with_us():
+    """Windows has no hang-up signal, and closing the console ends the app before `with models` can stop the model
+    servers. So the app joins a job that ends every process in it once its last handle closes, which is when the app
+    ends however it ends; the processes it starts join the job with it."""
+    import ctypes
+    from ctypes import wintypes
+
+    class Basic(ctypes.Structure):
+        _fields_ = [("per_process_time", ctypes.c_int64), ("per_job_time", ctypes.c_int64),
+                    ("flags", wintypes.DWORD), ("min_working_set", ctypes.c_size_t),
+                    ("max_working_set", ctypes.c_size_t), ("processes", wintypes.DWORD),
+                    ("affinity", ctypes.c_size_t), ("priority", wintypes.DWORD), ("scheduling", wintypes.DWORD)]
+
+    class Extended(ctypes.Structure):
+        _fields_ = [("basic", Basic), ("io", ctypes.c_uint64 * 6), ("process_memory", ctypes.c_size_t),
+                    ("job_memory", ctypes.c_size_t), ("peak_process_memory", ctypes.c_size_t),
+                    ("peak_job_memory", ctypes.c_size_t)]
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateJobObjectW.restype = wintypes.HANDLE
+    kernel.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+    kernel.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+    limits = Extended()
+    limits.basic.flags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+    job = kernel.CreateJobObjectW(None, None)
+    # Left open on purpose: the handle closes when the app's process ends. Failing here only loses the cleanup.
+    if job and kernel.SetInformationJobObject(job, 9, ctypes.byref(limits), ctypes.sizeof(limits)):
+        kernel.AssignProcessToJobObject(job, kernel.GetCurrentProcess())
