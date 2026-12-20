@@ -442,7 +442,7 @@ def chat(v: ChatView, lines, used, silent):
     """The talk so far; the friend's next line streams in as "reply" and "sentence" events."""
     buttons = [button(action, label, key, minor=True) for action, label, key in (
         ("hint", Chat.hint, "r"), ("translate", Chat.translate, "a"), ("again", Chat.again, "tab"),
-        ("undo", Chat.undo, "q"), ("end", Chat.end, "esc"))]
+        ("undo", Chat.undo, "q"), ("end", Chat.end, "x"))]
     return view("chat", Chat.title, None, buttons, about=chat_about(v), lines=list(lines),
                 targets={"heading": Chat.targets, "words": [{"text": en, "used": en in used} for en in v.targets]}
                 if v.targets else None, mic=None if silent else mic(Chat.talk),
