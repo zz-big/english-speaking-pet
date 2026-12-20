@@ -73,7 +73,6 @@ html, body {
 }
 
 body.strip #bubble { width: 250px; height: auto; max-height: 340px; border-radius: 10px; }
-body.strip:not(:hover) #bubble { opacity: .55; } /* out of the way while the learner is elsewhere */
 
 body.folded #bubble { display: none; }
 
@@ -735,3 +734,15 @@ body:not(.strip) .buttons { position: sticky; bottom: -10px; padding: 10px 0; ma
   font-size: 15px;
   cursor: pointer;
 }
+
+/* While the keys are in use the mouse's hover marks nothing: one highlight, the keys' */
+body.keys button.play:hover { color: var(--soft); background: none; }
+body.keys button.page:hover { border-color: var(--line); }
+body.keys button.chip:hover { border-color: transparent; }
+body.keys button.icon:hover, body.keys button.minor:hover { color: var(--soft); background: none; }
+body.keys button.switch:hover { color: var(--soft); }
+body.keys button.act:hover { border-color: var(--line); }
+body.keys button.act.primary:hover { border-color: var(--ink); filter: none; }
+body.keys button.today:hover { filter: none; }
+body.keys #menu button:hover { background: none; }
+body.keys #quiz .choice:hover:not(:disabled) { border-color: var(--line); }

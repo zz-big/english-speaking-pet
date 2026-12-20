@@ -592,7 +592,22 @@ const app = (() => {
 
   // Keys: a view's own first, then its buttons; Esc goes up a level, the strip's to the home page, and from there folds.
 
+  // The keys in use until the mouse really moves: hover marks nothing meanwhile (see app.css), and then the keys'
+  // ring goes.
+  let pointerAt = null;
+  document.addEventListener("mousemove", (e) => {
+    const moved = pointerAt && (e.screenX !== pointerAt[0] || e.screenY !== pointerAt[1]);
+    pointerAt = [e.screenX, e.screenY];
+    if (!moved || !document.body.classList.contains("keys")) return;
+    document.body.classList.remove("keys");
+    if (ringMoved) { // the mouse takes over: its hover is the one highlight
+      ringMoved = false;
+      lightRing();
+    }
+  });
+
   document.addEventListener("keydown", (e) => {
+    if (!["Shift", "Meta", "Control", "Alt"].includes(e.key)) document.body.classList.add("keys");
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "q") {
       const quit = framed && framed.menu.find((b) => b.action === "quit");
       if (quit) send(quit.action);
@@ -659,6 +674,7 @@ const app = (() => {
       lightRing();
     };
     items.forEach((item, n) => item.addEventListener("mouseenter", () => {
+      if (document.body.classList.contains("keys")) return; // a page drawn under a mouse that stays still
       at = n;
       light();
     }));
