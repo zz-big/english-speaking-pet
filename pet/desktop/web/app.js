@@ -63,13 +63,14 @@ const app = (() => {
       onclick: () => {
         hideMenu();
         if (b.action === "go") open(false);
+        else hideMenu();
         send(b.action, b.value ?? null);
       } })));
     if (shown) showBack(shown);
   }
 
   function showBack(view) {
-    document.getElementById("back").hidden = !(framed && framed.back) || view.kind === "home";
+    document.getElementById("back").hidden = !(framed && framed.back) || view.kind === "home" || STRIP(view);
   }
 
   function draw(view) {
@@ -84,6 +85,7 @@ const app = (() => {
     showBack(view);
     document.getElementById("view").replaceChildren(body, buttons(view.buttons));
     main.scrollTop = stay;
+    shape(view);
     const field = document.querySelector("#view [autofocus]");
     if (field) field.focus();
   }
@@ -188,19 +190,94 @@ const app = (() => {
     return button;
   }
 
-  // The pet: click it to open the bubble and go straight on with the day, click again to fold it; drag it anywhere.
+  // The cat: click it to go straight on with the day, click again to fold it away; drag it anywhere. What it opens
+  // is a strip beside it for study and practice, one item at a time, and a small panel for every other page.
 
   const pet = document.getElementById("pet");
+  const STRIP = (view) => view.kind === "card" || view.kind === "exercise" || (view.kind === "message" && view.soon);
   let pressedAt = null; // where a press began, so a drag is not taken for a click
   let cheering = null;
 
+  // The cat in pixels, 12 by 10, a frame for each mood; the colours are its own, the same in light and dark.
+  const CAT = {
+    body: [".X........X.", ".XX......XX.", ".XCX....XCX.", ".XXXXXXXXXX.", ".XEXXXXXXEX.", ".XXXXNNXXXX.",
+      ".XCXWWWWXCX.", "..XWWWWWWX..", "..XXXXXXXX..", "..DD.DD.DD.."],
+    eyes: {
+      open: [[4, ".XEXXXXXXEX."]],
+      shut: [[4, ".XDDXXXXDDX."]],
+      happy: [[3, ".XXEXXXXEXX."], [4, ".XEXEXXEXEX."]],
+      sleepy: [[4, ".XDDXXXXDDX."], [0, ".X........XZ"], [1, ".XX......XXZ"]],
+      listening: [[0, "XX........XX"], [1, ".XX......XX."]],
+    },
+    paint: { X: "#D97757", D: "#A8502F", C: "#F5C4B3", W: "#F5E6D3", E: "#2C1A12", N: "#2C1A12", Z: "#8a8580" },
+  };
+
+  function drawCat(face) {
+    const rows = CAT.body.slice();
+    for (const [n, row] of CAT.eyes[face]) rows[n] = row;
+    const svg = document.getElementById("cat");
+    const k = 3;
+    svg.setAttribute("viewBox", `0 0 ${12 * k} ${rows.length * k}`);
+    svg.setAttribute("width", 12 * k);
+    svg.setAttribute("height", rows.length * k);
+    svg.setAttribute("shape-rendering", "crispEdges");
+    const ns = "http://www.w3.org/2000/svg";
+    svg.replaceChildren(...rows.flatMap((row, y) => [...row].map((c, x) => {
+      if (!CAT.paint[c]) return null;
+      const r = document.createElementNS(ns, "rect");
+      for (const [name, value] of Object.entries({ x: x * k, y: y * k, width: k, height: k, fill: CAT.paint[c] })) {
+        r.setAttribute(name, value);
+      }
+      return r;
+    }).filter(Boolean)));
+  }
+
+  function mood() {
+    const face = listening ? "listening" : cheering !== null ? "happy" : petState && petState.done ? "sleepy" : "open";
+    drawCat(face);
+  }
+
+  // A blink now and then, only while the cat is on its own.
+  setInterval(() => {
+    if (!folded || listening || cheering !== null || (petState && petState.done)) return;
+    drawCat("shut");
+    setTimeout(mood, 160);
+  }, 4200);
+
+  // The window is as large as what shows, grown from its bottom right corner where the cat sits.
+  let fitted = null;
+  function fit() {
+    requestAnimationFrame(() => {
+      let w = 0;
+      let h = 0;
+      for (const id of ["pet", "bubble", "say", "menu"]) {
+        const node = document.getElementById(id);
+        if (node.hidden || getComputedStyle(node).display === "none") continue;
+        const r = node.getBoundingClientRect();
+        w = Math.max(w, window.innerWidth - r.left);
+        h = Math.max(h, window.innerHeight - r.top);
+      }
+      const size = [Math.ceil(w) + 4, Math.ceil(h) + 4];
+      if (fitted && fitted[0] === size[0] && fitted[1] === size[1]) return;
+      fitted = size;
+      if (api) api.act("fit", size); // not a touch of the learner's: no `send`
+    });
+  }
+  new ResizeObserver(fit).observe(document.getElementById("bubble"));
+
+  function shape(view) {
+    document.body.classList.toggle("strip", STRIP(view));
+    fit();
+  }
+
   function open(goOn = true) {
     hideSay();
+    hideMenu();
     if (!folded) return;
     folded = false;
     document.body.classList.remove("folded");
-    send("open");
     if (goOn && shown && shown.kind === "home" && shown.today) press(shown.today);
+    fit();
   }
 
   function foldUp() {
@@ -210,7 +287,7 @@ const app = (() => {
     if (home) press(home);
     folded = true;
     document.body.classList.add("folded");
-    send("fold");
+    fit();
   }
 
   function takePet(state) {
@@ -223,18 +300,12 @@ const app = (() => {
     if (greet && folded) setTimeout(() => folded && say(state.say, 6000), 1500);
   }
 
-  function mood() {
-    pet.classList.toggle("listening", listening);
-    pet.classList.toggle("happy", cheering !== null && !listening);
-    pet.classList.toggle("sleepy", Boolean(petState && petState.done) && cheering === null && !listening);
-  }
-
   function cheer() {
     clearTimeout(cheering);
     cheering = setTimeout(() => {
       cheering = null;
       mood();
-    }, 1600);
+    }, 1400);
     mood();
   }
 
@@ -245,14 +316,17 @@ const app = (() => {
     bubble.hidden = false;
     clearTimeout(saying);
     saying = setTimeout(hideSay, ms);
+    fit();
   }
 
   function hideSay() {
     document.getElementById("say").hidden = true;
+    fit();
   }
 
   function hideMenu() {
     document.getElementById("menu").hidden = true;
+    fit();
   }
 
   pet.addEventListener("mousedown", (e) => {
@@ -268,13 +342,15 @@ const app = (() => {
   });
   pet.addEventListener("contextmenu", (e) => {
     e.preventDefault();
+    hideSay();
     document.getElementById("menu").hidden = false;
+    fit();
   });
   document.addEventListener("click", (e) => {
     if (!e.target.closest("#menu, #pet")) hideMenu();
   });
 
-  // Reminders: while folded and left alone, now and then the pet says what is waiting.
+  // Reminders: while folded and left alone, now and then the cat says what is waiting.
   setInterval(() => {
     const minutes = framed && framed.remind.minutes;
     if (!folded || !minutes || Date.now() - lastActive < minutes * 60000) return;
@@ -283,7 +359,9 @@ const app = (() => {
     if (text) say(text, 10000);
   }, 30000);
 
-  // Keys: a view's own first, then its buttons; Esc goes back, and on the home page folds the bubble.
+  drawCat("open");
+
+  // Keys: a view's own first, then its buttons; Esc goes back, and in the strip or on the home page folds it away.
 
   document.addEventListener("keydown", (e) => {
     if (folded || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -304,7 +382,7 @@ const app = (() => {
       press(b);
       e.preventDefault();
     } else if (key === "esc") {
-      if (shown && shown.kind === "home") foldUp();
+      if (shown && (shown.kind === "home" || STRIP(shown))) foldUp();
       else send("back");
       e.preventDefault();
     } else if (key === "tab") {

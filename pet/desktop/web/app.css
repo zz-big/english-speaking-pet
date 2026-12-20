@@ -48,25 +48,32 @@ html, body {
   overflow: hidden;
   background: transparent;
   color: var(--ink);
-  font: 14px/1.55 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+  font: 13px/1.5 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
   -webkit-font-smoothing: antialiased;
   user-select: none;
   cursor: default;
 }
 
-/* The bubble, above the pet; folded away, only the pet is left */
+/* Beside the cat, a small panel, or for study and practice a strip; folded away, only the cat is left */
 
 #bubble {
   position: absolute;
-  inset: 8px 8px 124px;
+  right: 46px;
+  bottom: 4px;
+  width: 290px;
+  height: 400px;
   display: flex;
   flex-direction: column;
   background: var(--bg);
   border: 1px solid var(--line);
   border-radius: 16px;
-  box-shadow: 0 6px 24px rgb(0 0 0 / 18%);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 16%);
   overflow: hidden;
+  transition: opacity .25s;
 }
+
+body.strip #bubble { width: 250px; height: auto; max-height: 340px; border-radius: 10px; }
+body.strip:not(:hover) #bubble { opacity: .55; } /* out of the way while the learner is elsewhere */
 
 body.folded #bubble { display: none; }
 
@@ -79,14 +86,14 @@ input, textarea { user-select: text; font: inherit; color: inherit; }
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 10px 10px 14px;
+  padding: 6px 8px 6px 12px;
   border-bottom: 1px solid var(--line);
   background: var(--nav);
 }
 
 #where { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; }
 #where h1 {
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 600;
   margin: 0;
   white-space: nowrap;
@@ -102,8 +109,8 @@ button.icon {
   background: none;
   color: var(--soft);
   font-size: 16px;
-  width: 30px;
-  height: 30px;
+  width: 26px;
+  height: 26px;
   border-radius: 7px;
   cursor: pointer;
 }
@@ -119,7 +126,7 @@ button.icon[hidden] { display: none; }
   max-width: 640px;
   min-height: 100%;
   margin: 0 auto;
-  padding: 18px 18px 14px;
+  padding: 12px 12px 10px;
   display: flex;
   flex-direction: column;
 }
@@ -191,8 +198,8 @@ button.act {
   border: 1px solid var(--line);
   background: var(--panel);
   color: var(--ink);
-  padding: 10px 14px;
-  border-radius: 10px;
+  padding: 7px 10px;
+  border-radius: 8px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -200,7 +207,7 @@ button.act {
 }
 
 button.act:hover { border-color: var(--faint); }
-button.act.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+button.act.primary { background: var(--ink); border-color: var(--ink); color: var(--bg); }
 button.act.primary:hover { filter: brightness(1.06); }
 button.act:disabled { opacity: .45; cursor: default; }
 
@@ -248,15 +255,15 @@ button.play:hover { color: var(--accent); background: var(--accent-soft); }
 
 /* Home */
 
-.home { gap: 18px; }
+.home { gap: 12px; }
 
 button.today {
   font: inherit;
   border: 0;
-  border-radius: 16px;
-  background: var(--accent);
-  color: var(--accent-ink);
-  padding: 26px 18px;
+  border-radius: 12px;
+  background: var(--ink);
+  color: var(--bg);
+  padding: 14px 12px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -266,19 +273,20 @@ button.today {
 }
 
 button.today:hover { filter: brightness(1.06); }
-button.today .go { font-size: 22px; font-weight: 600; }
-button.today .next { font-size: 13px; opacity: .85; text-align: center; }
-.today.done { text-align: center; padding: 26px 18px; border-radius: 16px; background: var(--good-soft); }
+button.today .go { font-size: 16px; font-weight: 600; }
+button.today .next { font-size: 11px; opacity: .75; text-align: center; }
+.today.done { text-align: center; padding: 14px 12px; border-radius: 12px; background: var(--good-soft); }
 .today.done { color: var(--good); }
-.pages { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.pages { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 
 button.page {
   font: inherit;
   border: 1px solid var(--line);
   background: var(--panel);
   color: var(--ink);
-  border-radius: 10px;
-  padding: 10px 4px;
+  border-radius: 8px;
+  padding: 6px 2px;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -343,7 +351,7 @@ input[type="text"]:focus { border-color: var(--accent); box-shadow: 0 0 0 3px va
 
 .card { width: 100%; margin: 0 auto; text-align: center; padding: 28px 20px; }
 .card.turnable { cursor: pointer; }
-.card .en { font-size: 30px; font-weight: 600; letter-spacing: .01em; }
+.card .en { font-size: 24px; font-weight: 600; letter-spacing: .01em; }
 .card .ipa { color: var(--soft); font-family: "Lucida Sans Unicode", "Segoe UI", sans-serif; }
 .card hr { border: 0; border-top: 1px solid var(--line); margin: 18px 0; }
 .card .meanings p { margin: 4px 0; font-size: 16px; }
@@ -386,7 +394,7 @@ input[type="text"]:focus { border-color: var(--accent); box-shadow: 0 0 0 3px va
 /* Exercises */
 
 .exercise { align-items: center; text-align: center; gap: 14px; padding-top: 12px; }
-.exercise .prompt { font-size: 22px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.exercise .prompt { font-size: 18px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
 .exercise .ipa { color: var(--soft); margin-top: -12px; }
 .exercise .choices { width: 100%; text-align: left; }
 .option .num { color: var(--faint); font-variant-numeric: tabular-nums; }
@@ -459,7 +467,7 @@ textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent
 
 #notes {
   position: absolute;
-  top: 54px;
+  top: 40px;
   left: 14px;
   right: 14px;
   display: flex;
@@ -484,119 +492,113 @@ textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent
 #notes .note.bad { border-left-color: var(--bad); }
 #notes .note.gone { opacity: 0; }
 
-/* The pet */
+/* The cat */
 
-#pet {
-  position: absolute;
-  right: 4px;
-  bottom: 2px;
-  width: 112px;
-  height: 112px;
-  cursor: pointer;
-}
-
-#pet svg { width: 100%; height: 100%; overflow: visible; }
-#pet .shadow { fill: rgb(0 0 0 / 14%); }
-#pet .body { fill: #8fd6b8; stroke: #5fae8c; stroke-width: 2; }
-#pet .belly { fill: #d4f2e4; }
-#pet .sprout { fill: none; stroke: #4c9a72; stroke-width: 3; stroke-linecap: round; }
-#pet .leaf { fill: #63c08e; }
-#pet .leaf.two { fill: #7fd0a2; }
-#pet .eyes circle { fill: #263238; }
-#pet .eyes .shine { fill: #fff; }
-#pet .eyes path, #pet .mouth { fill: none; stroke: #263238; stroke-width: 3; stroke-linecap: round; }
-#pet .cheek { fill: #f4a0a0; opacity: .55; }
-#pet .waves path { fill: none; stroke: var(--accent); stroke-width: 3; stroke-linecap: round; }
-#pet .zzz text { font: 600 13px sans-serif; fill: var(--soft); }
-#pet .eyes.happy, #pet .eyes.sleepy, #pet .waves, #pet .zzz { display: none; }
-
-#pet .whole { transform-origin: 60px 108px; animation: breathe 3.2s ease-in-out infinite; }
-#pet .eyes.open { transform-origin: 60px 62px; animation: blink 5s infinite; }
-
-@keyframes breathe { 50% { transform: scale(1.025, .975); } }
-@keyframes blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.1); } }
-
-#pet.happy .eyes.open, #pet.sleepy .eyes.open { display: none; }
-#pet.happy .eyes.happy { display: inline; }
-#pet.happy .whole { animation: hop .4s ease-out 2; }
-
-@keyframes hop { 50% { transform: translateY(-10px); } }
-
-#pet.sleepy .eyes.sleepy, #pet.sleepy .zzz { display: inline; }
-#pet.sleepy .whole { animation-duration: 5s; }
-#pet.sleepy .zzz { animation: drift 3s ease-in-out infinite; }
-
-@keyframes drift { 50% { transform: translate(3px, -4px); opacity: .5; } }
-
-#pet.listening .waves { display: inline; animation: pulse 1s ease-in-out infinite; }
-#pet.listening .leaf { transform-origin: 56px 12px; transform: rotate(-12deg); }
+#pet { position: absolute; right: 4px; bottom: 4px; width: 36px; height: 30px; cursor: pointer; }
+#cat { display: block; }
 
 #badge {
   position: absolute;
-  top: 16px;
-  right: 10px;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 6px;
-  border-radius: 10px;
+  top: -8px;
+  right: -6px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 8px;
   background: var(--bad);
   color: #fff;
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 600;
-  line-height: 20px;
+  line-height: 15px;
   text-align: center;
   pointer-events: none;
 }
 
 #badge[hidden], #say[hidden], #menu[hidden] { display: none; }
 
-/* What the pet says, and its menu */
+/* What the cat says, and its menu */
 
 #say {
   position: absolute;
-  right: 70px;
-  bottom: 108px;
-  max-width: 172px;
-  padding: 7px 11px;
-  border-radius: 12px;
+  right: 46px;
+  bottom: 6px;
+  max-width: 170px;
+  padding: 5px 9px;
+  border-radius: 9px;
   background: var(--panel);
-  box-shadow: 0 2px 10px rgb(0 0 0 / 16%);
-  font-size: 13px;
-  line-height: 1.45;
-}
-
-#say::after {
-  content: "";
-  position: absolute;
-  right: 14px;
-  bottom: -6px;
-  border: 6px solid transparent;
-  border-top-color: var(--panel);
-  border-bottom: 0;
+  border: 1px solid var(--line);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
 }
 
 #menu {
   position: absolute;
-  right: 84px;
-  bottom: 30px;
+  right: 46px;
+  bottom: 4px;
   display: flex;
   flex-direction: column;
-  padding: 4px;
-  border-radius: 10px;
+  padding: 3px;
+  border-radius: 8px;
   background: var(--panel);
-  box-shadow: 0 2px 12px rgb(0 0 0 / 18%);
+  border: 1px solid var(--line);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 14%);
 }
 
 #menu button {
   font: inherit;
-  font-size: 13px;
+  font-size: 12px;
   border: 0;
   background: none;
   color: var(--ink);
-  padding: 6px 14px;
-  border-radius: 6px;
+  padding: 4px 14px;
+  border-radius: 5px;
   text-align: left;
   cursor: pointer;
 }
 
 #menu button:hover { background: var(--accent-soft); }
+
+/* The strip: everything smaller, one item at a time */
+
+body.strip #top { padding: 4px 6px 4px 10px; gap: 6px; }
+body.strip #where { gap: 6px; }
+body.strip #where h1 { font-size: 11px; font-weight: 500; color: var(--soft); }
+body.strip .bar { height: 2px; }
+body.strip .count { font-size: 11px; }
+body.strip button.icon { width: 22px; height: 22px; font-size: 13px; }
+body.strip #view { padding: 8px 10px; }
+body.strip .body { gap: 6px; }
+body.strip .center { align-items: stretch; text-align: left; }
+body.strip .buttons { padding-top: 8px; gap: 4px; }
+body.strip .buttons .main { gap: 4px; }
+body.strip button.act { padding: 3px 6px; font-size: 12px; border-radius: 6px; gap: 4px; }
+body.strip button.minor { font-size: 11px; padding: 1px 5px; }
+body.strip kbd { font-size: 9px; padding: 1px 3px; }
+body.strip .card { box-shadow: none; padding: 0; text-align: left; background: none; }
+body.strip .card .en { font-size: 16px; }
+body.strip .card .ipa { font-size: 11px; display: inline; margin-left: 6px; }
+body.strip .card hr { margin: 6px 0; }
+body.strip .card .meanings p { font-size: 13px; margin: 0; }
+body.strip .card .example { margin-top: 4px; font-size: 12px; }
+body.strip .card .note { margin-top: 4px; font-size: 11px; }
+body.strip .exercise { align-items: stretch; text-align: left; gap: 6px; padding-top: 0; }
+body.strip .exercise .prompt { font-size: 14px; font-weight: 500; }
+body.strip .exercise .ipa { margin-top: -6px; font-size: 11px; }
+body.strip .option { padding: 4px 8px; gap: 8px; font-size: 12px; box-shadow: none; border-color: var(--line); }
+body.strip .options { gap: 3px; }
+body.strip .pool { gap: 4px; justify-content: flex-start; }
+body.strip .chip { font-size: 12px; padding: 2px 7px; box-shadow: none; border-color: var(--line); }
+body.strip .typed-line { font-size: 14px; }
+body.strip .exercise .faint { font-size: 11px; }
+body.strip .talk { flex-direction: row; gap: 6px; }
+body.strip .mic { padding: 5px 10px; font-size: 12px; gap: 6px; flex: none; }
+body.strip .mic::before { width: 7px; height: 7px; }
+body.strip input[type="text"] { padding: 4px 8px; font-size: 12px; border-radius: 6px; }
+body.strip .feedback p { margin: 1px 0; font-size: 12px; }
+body.strip .answer { padding: 6px 8px; box-shadow: none; border: 1px solid var(--line); gap: 1px; font-size: 12px; }
+body.strip .answer .en { font-size: 13px; }
+body.strip .lines p { margin: 0 0 2px; font-size: 13px; }
+body.strip .soon { width: 100%; margin-top: 2px; font-size: 11px; }
+body.strip #notes { top: 30px; }
+body.strip #notes .note { padding: 4px 9px; font-size: 12px; }

@@ -37,7 +37,8 @@ def frame(back=True, remind_every=0):
     """Around every view: the bubble's bar, until the first run is over without a way back, and the pet's menu and
     reminders, every `remind_every` minutes (0: never)."""
     return {"title": Menu.title, "back": Common.back if back else None, "fold": App.fold,
-            "menu": [button("go", Menu.settings, value="settings"), button("quit", Menu.quit)],
+            "menu": [*(button("go", App.home if p == "home" else getattr(Menu, p), value=p)
+                       for p in ("home", "articles", "stats", "settings")), button("quit", Menu.quit)],
             "remind": {"minutes": remind_every, "resume": App.resume}}
 
 
@@ -116,7 +117,7 @@ def heading(item: Item):
 def card(title, progress, item: Item, back: Card | None):
     """A study card: its front, and once turned its meaning and example."""
     if back is None:
-        buttons = [button("turn", Exercises.show_meaning, "enter", primary=True),
+        buttons = [button("turn", Exercises.show_meaning, "enter", minor=True),  # or a click on the card
                    button("again", App.play, "tab", minor=True), button("known", Exercises.too_easy, minor=True)]
         return view("card", title, progress, buttons, front=heading(item), back=None)
     if item.kind == EntryKind.WORD:
@@ -124,8 +125,8 @@ def card(title, progress, item: Item, back: Card | None):
         example = next(({**gapped(e.en, e.gap), "zh": e.zh} for e in back.sentences[:1]), None)
     else:
         meanings, example = [item.zh], None
-    buttons = [button("rate", Exercises.forgot, "3", "forgot"), button("rate", Exercises.unsure, "2", "unsure"),
-               button("rate", Exercises.knew, "1", "knew", True), button("again", App.play, "tab", minor=True),
+    buttons = [button("rate", Exercises.knew, "1", "knew", True), button("rate", Exercises.unsure, "2", "unsure"),
+               button("rate", Exercises.forgot, "3", "forgot"), button("again", App.play, "tab", minor=True),
                button("known", Exercises.too_easy, minor=True), button("report", Exercises.report, minor=True)]
     return view("card", title, progress, buttons, front=heading(item),
                 back={"meanings": meanings, "example": example, "note": item.note})

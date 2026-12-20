@@ -60,6 +60,7 @@ class Menu:
 
 class App:
     """Wording only the desktop app uses; the rest is shared with the terminal."""
+    home = "今日"
     date = "{month}月{day}日"
     streak = "连续 {n} 天"
     today = "继续今天"

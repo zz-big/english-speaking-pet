@@ -14,22 +14,22 @@ from ..sessions.factory import Sessions
 from ..texts import Common, Menu
 
 WEB = Path(__file__).resolve().parent / "web"
-FOLDED = (190, 190)  # the pet, with room above it for what it says
-OPENED = (390, 680)  # the bubble, the pet at its foot
+FOLDED = (64, 52)  # the cat alone, with room for its badge
+LARGEST = (480, 520)
 MARGIN = 24
 
 
 class Desktop:
-    """The app's window: a pet that sits on the desktop, opening into a bubble where the web page draws what the page
-    drivers show; its clicks and keys come back as actions. The drivers run on a thread of their own, so the window
-    stays responsive while a model works. Folding, opening and moving the window are its own business, not the
-    drivers'."""
+    """The app's window: a cat that sits on the desktop, with a strip or a small panel beside it where the web page
+    draws what the page drivers show; its clicks and keys come back as actions. The drivers run on a thread of their
+    own, so the window stays responsive while a model works. The page asks for the size of what it shows; the window
+    grows and shrinks from its bottom right corner, where the cat is, so the cat stays put."""
 
     def __init__(self):
         self.page = Page(self._send)
         self.window = None
-        self.opened = False
-        self.pet_at = None  # where the folded window is, kept as it moves
+        self.size = FOLDED
+        self.corner = None  # the window's bottom right corner on the screen, kept as it moves
         self._lock = threading.Lock()  # the drivers' thread and the window's threads both send
         self._ready = self._shut = False
         self._waiting = []  # sent before the page could take it
@@ -40,10 +40,11 @@ class Desktop:
 
     def run(self, sessions: Sessions, ear, speaker):
         setting = sessions.setting()
-        self.pet_at = self._on_screen(setting.pet_at())
+        self.corner = self._on_screen(setting.pet_at())
+        x, y = self.corner[0] - FOLDED[0], self.corner[1] - FOLDED[1]
         self.window = webview.create_window(Menu.title, url=str(WEB / "index.html"), width=FOLDED[0],
-                                            height=FOLDED[1], x=self.pet_at[0], y=self.pet_at[1], frameless=True,
-                                            transparent=True, on_top=True, easy_drag=False, resizable=False)
+                                            height=FOLDED[1], x=x, y=y, frameless=True, transparent=True,
+                                            on_top=True, easy_drag=False, resizable=False)
         self.window.expose(self.act)
         self.window.events.closed += self._closed
         self.window.events.moved += self._moved
@@ -52,40 +53,33 @@ class Desktop:
             threading.Thread(target=self._stop_on_signal, daemon=True).start()
         webview.start(driver.start)
         driver.join(timeout=10)  # its clean-up: the chat's background work, the voice
-        setting.place_pet(*self.pet_at)  # here, on the thread the database was opened on
+        setting.place_pet(*self.corner)  # here, on the thread the database was opened on
 
     @staticmethod
-    def _on_screen(at):
-        """`at` when the pet would be seen there, otherwise the bottom right corner of the main screen."""
+    def _on_screen(corner):
+        """`corner` when the cat would be seen there, otherwise near the bottom right of the main screen."""
         screens = webview.screens
-        if at and any(s.x <= at[0] <= s.x + s.width - FOLDED[0] and s.y <= at[1] <= s.y + s.height - FOLDED[1]
-                      for s in screens):
-            return at
+        if corner and any(s.x + FOLDED[0] <= corner[0] <= s.x + s.width
+                          and s.y + FOLDED[1] <= corner[1] <= s.y + s.height for s in screens):
+            return corner
         s = screens[0]
-        return s.x + s.width - FOLDED[0] - MARGIN, s.y + s.height - FOLDED[1] - MARGIN * 3
+        return s.x + s.width - MARGIN, s.y + s.height - MARGIN * 3
 
     def _moved(self, x, y):
-        if self.opened:  # the pet is at the window's foot, on the right
-            x, y = x + OPENED[0] - FOLDED[0], y + OPENED[1] - FOLDED[1]
-        self.pet_at = (x, y)
+        self.corner = (x + self.size[0], y + self.size[1])
 
-    def _open(self):
-        if self.opened:
+    def _fit(self, size):
+        """The page's size for what it shows; near a screen's edge the window moves in to show all of it."""
+        w, h = (max(FOLDED[i], min(LARGEST[i], int(size[i]))) for i in range(2))
+        if (w, h) == self.size:
             return
-        self.opened = True
-        x, y = self.pet_at
-        self.window.resize(*OPENED, fix_point=FixPoint.SOUTH | FixPoint.EAST)
-        left, top = x + FOLDED[0] - OPENED[0], y + FOLDED[1] - OPENED[1]
-        s = next((s for s in webview.screens if s.x <= x < s.x + s.width and s.y <= y < s.y + s.height),
+        right, bottom = self.corner
+        self.size = (w, h)
+        self.window.resize(w, h, fix_point=FixPoint.SOUTH | FixPoint.EAST)
+        s = next((s for s in webview.screens if s.x < right <= s.x + s.width and s.y < bottom <= s.y + s.height),
                  webview.screens[0])
-        if left < s.x or top < s.y:  # near the screen's edge the bubble would hang off it: all moves in
-            self.window.move(max(left, s.x), max(top, s.y))
-
-    def _fold(self):
-        if not self.opened:
-            return
-        self.opened = False
-        self.window.resize(*FOLDED, fix_point=FixPoint.SOUTH | FixPoint.EAST)
+        if right - w < s.x or bottom - h < s.y:
+            self.window.move(max(right - w, s.x), max(bottom - h, s.y))
 
     @staticmethod
     def _take_signals():
@@ -111,10 +105,8 @@ class Desktop:
         """Called by the page: "ready" once it has loaded, otherwise an action for the drivers."""
         if name == "ready":
             self._loaded()
-        elif name == "open":
-            self._open()
-        elif name == "fold":
-            self._fold()
+        elif name == "fit":
+            self._fit(value)
         elif name == "quit":
             self.window.destroy()
         else:

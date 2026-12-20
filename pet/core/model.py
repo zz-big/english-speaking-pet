@@ -130,7 +130,7 @@ class Settings:
     llm_model: str = ""
     asr_model: str = ""
     remind_every: int = 30  # minutes between the desktop pet's reminders; 0: never
-    pet_at: str = ""  # where the desktop pet sits on the screen, "x,y"; "": its corner
+    pet_at: str = ""  # the desktop pet's bottom right corner on the screen, "x,y"; "": near the screen's
 
 
 ARTICLE_VIEWS = tuple(ArticleView)
