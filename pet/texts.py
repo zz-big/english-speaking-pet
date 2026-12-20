@@ -72,7 +72,7 @@ class App:
     talk = "按住说话"
     listening = "正在听，松开或按回车结束"
     hold = "按住，或按回车"
-    to_typing = "打字（T）"
+    to_typing = "打字（E）"
     to_voice = "说话（↑）"
     type_here = "打字，回车发送"
     current = "当前"

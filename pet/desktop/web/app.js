@@ -236,7 +236,9 @@ const app = (() => {
   }
 
   function keyName(key) {
-    return { enter: "\u21b5", esc: "Esc", tab: "Tab", up: "\u2191", down: "\u2193" }[key] ?? key.toUpperCase();
+    const mod = /Mac/.test(navigator.platform) ? "\u2318" : "Ctrl ";
+    return { enter: "\u21b5", esc: "Esc", tab: "Tab", up: "\u2191", down: "\u2193", "mod+enter": `${mod}\u21b5` }[key]
+      ?? key.toUpperCase();
   }
 
   // The microphone: hold it to talk, or press it once to start and again to stop.
@@ -265,7 +267,7 @@ const app = (() => {
   }
 
   // Where the learner answers in their own words: by voice first, the way a messaging app does it, with a switch to a
-  // field. Talking, Enter starts and stops and T switches; typing, the field keeps the keys: Enter sends, Up on an
+  // field. Talking, Enter starts and stops and E switches, as in the terminal; typing, the field keeps the keys: Enter sends, Up on an
   // empty field switches back. Tab hears it again; Down goes to the buttons. The choice is kept for next time.
   function talkRow(v) {
     const field = el("input", { type: "text", placeholder: v.field, spellcheck: "false", autofocus: !v.mic });
@@ -320,7 +322,7 @@ const app = (() => {
         send(listening ? "stop" : "talk");
         return true;
       }
-      if (key === "t") {
+      if (key === "e") {
         mode(true);
         return true;
       }
@@ -512,12 +514,6 @@ const app = (() => {
   drawCat("open");
 
   // Keys: a view's own first, then its buttons; Esc goes up a level, the strip's to the home page, and from there folds.
-
-  // Key hints show once the learner uses the keyboard, and hide again at a click.
-  document.addEventListener("keydown", (e) => {
-    if (!["Shift", "Meta", "Control", "Alt"].includes(e.key)) document.body.classList.add("keys");
-  }, true);
-  document.addEventListener("mousedown", () => document.body.classList.remove("keys"), true);
 
   document.addEventListener("keydown", (e) => {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "q") {
@@ -802,6 +798,11 @@ const app = (() => {
       eventHandler = (e) => {
         if (e.kind === "preview") preview.textContent = e.text;
       };
+      box.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey)) return;
+        press(v.buttons.find((b) => b.key === "mod+enter"));
+        e.preventDefault();
+      });
       return el("div", { class: "body" }, el("p", { class: "soft", text: v.how }), box, preview);
     },
 
@@ -810,6 +811,22 @@ const app = (() => {
         p.english ? el("button", { class: "play", onclick: () => send("read", p.n) }, icon("speaker")) : null,
         el("div", {}, p.parts.map((part, n) => el("p", {
           class: `${part.missing ? "faint" : ""}${n ? " second" : ""}`, text: part.text })))));
+      // Like the terminal's pages: Up and Down turn a screenful, Space reads on, Tab reads the paragraph on top.
+      keyHandler = (key) => {
+        const main = document.getElementById("main");
+        if (key === "up" || key === "down" || key === "enter") {
+          main.scrollBy({ top: (key === "up" ? -0.85 : 0.85) * main.clientHeight });
+          return true;
+        }
+        if (key === "tab") {
+          const top = main.getBoundingClientRect().top;
+          const shown = [...main.querySelectorAll(".paragraph")].find((n) => n.getBoundingClientRect().bottom > top + 8);
+          const speaker = shown && shown.querySelector("button.play");
+          if (speaker) speaker.click();
+          return Boolean(speaker);
+        }
+        return false;
+      };
       return el("div", { class: "body reading" }, el("p", { class: "faint", text: v.under }), paragraphs);
     },
 

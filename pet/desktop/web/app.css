@@ -611,12 +611,11 @@ body.strip #notes .note { padding: 4px 9px; font-size: 12px; }
 
 button.ring { outline: 2px solid var(--accent); outline-offset: 1px; }
 
-/* Icons, and key hints only for a learner using the keyboard */
+/* Icons */
 
 svg.glyph { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round;
   stroke-linejoin: round; vertical-align: middle; }
 button.play svg.glyph { width: 16px; height: 16px; }
-body:not(.keys) kbd { display: none; }
 
 /* Answering by voice or by typing: a switch, then a wide bar to hold or a field */
 
@@ -649,3 +648,6 @@ button.switch:hover { color: var(--ink); }
 .facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 10px; padding: 8px 10px; font-size: 12px; }
 .facts .label { color: var(--soft); }
 .facts span:not(.label) { white-space: pre-wrap; }
+#view:has(.chat) button.minor { padding: 1px 2px; gap: 2px; font-size: 11px; white-space: nowrap; }
+#view:has(.chat) button.minor kbd { font-size: 9px; padding: 0 3px; }
+#view:has(.chat) .buttons .small { gap: 2px; flex-wrap: nowrap; justify-content: space-between; }
