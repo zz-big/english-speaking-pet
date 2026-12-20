@@ -176,6 +176,8 @@ class Settled(unittest.TestCase):
         }
         self.assertEqual({k: (v.speed, v.translate_rank) for k, v in rules.CHAT_LEVELS.items()}, table)
         self.assertEqual(settings.LEVELS, tuple(table))
+        from pet.agent.chat import LEVELS
+        self.assertEqual(tuple(LEVELS), tuple(table))
 
     def test_article_views_cycle(self):
         self.assertEqual(ARTICLE_VIEWS, ("both", "en", "zh"))
@@ -394,6 +396,7 @@ class Remembering(unittest.TestCase):
         from pet.texts import Memory
         self.assertEqual(tuple(Memory.slots), rules.SLOTS)
         self.assertEqual(tuple(KNOWN_AS), rules.SLOTS)
+        self.assertEqual(sorted(profile.BROUGHT_UP), sorted(rules.SLOTS))
         self.assertEqual(tuple(Memory.kinds), rules.ERROR_KINDS)
 
     def test_slots_and_error_kinds(self):

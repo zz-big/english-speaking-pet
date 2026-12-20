@@ -6,6 +6,7 @@ from .text import words
 
 STALE_DAYS = 90  # unmentioned this long, a fact is kept but no longer brought up
 EVENT_DAYS = 30  # an undated event; a dated one is over the day after its date
+BROUGHT_UP = ("event", "job", "city", "goal", "family", "hobby")  # what is coming, then who the learner is
 NOT_CONTENT = {"a", "an", "the", "my", "to", "in", "at", "of", "for", "and", "as", "job", "work", "working", "do",
                "doing", "go", "going", "like", "likes", "liking", "love", "loves", "have", "has", "is", "am", "be"}
 
@@ -121,5 +122,4 @@ def current(facts, today: dt.date):
 
 
 def ordered(facts):
-    rank = {"event": 0, "job": 1, "city": 2, "goal": 3, "family": 4, "hobby": 5}
-    return sorted(facts, key=lambda f: (rank[f.slot], not f.date, f.date, -f.times, f.since))
+    return sorted(facts, key=lambda f: (BROUGHT_UP.index(f.slot), not f.date, f.date, -f.times, f.since))

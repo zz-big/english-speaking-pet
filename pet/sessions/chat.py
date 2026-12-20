@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from ..core import agenda, coach, context, profile
 from ..core.ports import ModelError, Records
-from ..core.rules import CHAT_LEVELS, learning_day, now
+from ..core.rules import learning_day, now
 from ..core.text import contains, words
 from ..agent import chat as talk
 from ..agent import memory
@@ -71,7 +71,7 @@ class Chatting:
         in_use = profile.current(facts, learning_day())
         known = context.card(in_use)
         self.topic = coach.topic(in_use, records.profile.topics(coach.TOPIC_GAP))
-        self.system = talk.persona(CHAT_LEVELS[self.level].talk, [t.en for t in self.targets], known, self.practise)
+        self.system = talk.persona(self.level, [t.en for t in self.targets], known, self.practise)
         self.remembering = None
         self.messages = []
         # The oldest lines go into notes the model keeps, written in the background; messages[:folded] are in them.

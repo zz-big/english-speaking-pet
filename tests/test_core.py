@@ -134,6 +134,16 @@ class Pieces(unittest.TestCase):
         self.assertEqual(local(18, 2), local(17, 23))
         self.assertNotEqual(local(18, 2), local(18, 9))
 
+    def test_a_stored_utc_time_falls_on_the_local_learning_day(self):
+        with mock.patch.dict(os.environ, {"TZ": "Asia/Shanghai"}):
+            time.tzset()
+            try:
+                at = dt.datetime(2026, 12, 20, 10).astimezone()
+                stored = dt.datetime.fromisoformat(at.astimezone(dt.timezone.utc).isoformat())
+                self.assertEqual(rules.learning_day(stored), dt.date(2026, 12, 20))
+            finally:
+                time.tzset()
+
     def test_changed_part_becomes_the_gap(self):
         self.assertEqual(changed("Yesterday I go to the park.", "Yesterday I went to the park."), "went to")
         self.assertEqual(changed("I have two brother.", "I have two brothers."), "brothers")

@@ -19,7 +19,7 @@ from pet.config import Config  # noqa: E402
 from pet.core.model import Term  # noqa: E402
 from pet.core.profile import Fact, same_thing  # noqa: E402
 from pet.core.ports import ModelError  # noqa: E402
-from pet.core.rules import CHAT_LEVELS, SINGLE_SLOTS  # noqa: E402
+from pet.core.rules import SINGLE_SLOTS  # noqa: E402
 from pet.llm.models import ServerModels  # noqa: E402
 
 CASES = Path(__file__).parent / "evals"
@@ -83,7 +83,7 @@ def replied(run, case):
     for i, line in enumerate(case["said"]):
         messages.append({"role": "assistant" if i % 2 == 0 else "user", "content": line})
     known = [Fact(slot, value, "", "", 1, date) for slot, value, date in case.get("known", [])]
-    system = talk.persona(CHAT_LEVELS[case["level"]].talk, [], known)
+    system = talk.persona(case["level"], [], known)
     text = " ".join(talk.reply(run, "reply", system, messages))
     problems = spoken(text, 40) + [f for f in case.get("forbid", []) if re.search(f, text.lower())]
     return not problems, f"{case['said'][-1]!r} -> {text} {problems or ''}"
@@ -91,7 +91,7 @@ def replied(run, case):
 
 def practised(run, case):
     messages = [{"role": "assistant" if i % 2 == 0 else "user", "content": line} for i, line in enumerate(case["said"])]
-    system = talk.persona(CHAT_LEVELS[case["level"]].talk, [], (), case["practise"])
+    system = talk.persona(case["level"], [], (), case["practise"])
     texts = [" ".join(talk.reply(run, "reply", system, messages)) for _ in range(2)]  # the focus holds for a whole chat
     problems = [p for t in texts for p in spoken(t, 40)]
     if not any(re.search(case["expect"], t.lower()) for t in texts):
@@ -106,7 +106,7 @@ CARD = [Fact("job", "nurse", "", "", 3), Fact("city", "Hangzhou", "", "", 2), Fa
 def opened(run, case):
     topic = Fact(case["topic"][0], case["topic"][1], "", "", 1, case["topic"][2]) if "topic" in case else None
     card = [topic, *(f for f in CARD if f.slot != topic.slot)] if topic else []  # as a chat gets it: the whole card
-    system = talk.persona(CHAT_LEVELS[case["level"]].talk, ["afford", "recommend", "deadline"] if topic else [], card)
+    system = talk.persona(case["level"], ["afford", "recommend", "deadline"] if topic else [], card)
     text = " ".join(talk.reply(run, "open", system, talk.opening(topic, "2026-12-19")))
     problems = spoken(text, 30) + ([] if "?" in text else ["no question"])
     if topic:
@@ -116,7 +116,7 @@ def opened(run, case):
 
 
 def made_easier(run, case):
-    system = talk.persona(CHAT_LEVELS["beginner"].talk, [])
+    system = talk.persona("beginner", [])
     text = " ".join(talk.reply(run, "easier", system, talk.easier(case["line"])))
     longest = max((word_count(s) for s in sentences_of(text)), default=0)
     problems = spoken(text, 30) + ([f"a sentence of {longest} words"] if longest > 8 else [])

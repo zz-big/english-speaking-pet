@@ -4,16 +4,14 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class ChatLevel:
-    talk: str
     speed: str
     translate_rank: int
 
 
 CHAT_LEVELS = {
-    "beginner": ChatLevel("The learner is a beginner. Use only the most common words. "
-                          "Every sentence has at most 7 words.", "slow", 2000),
-    "intermediate": ChatLevel("Use everyday words and sentences of at most 15 words.", "normal", 5000),
-    "advanced": ChatLevel("Use natural, varied English as with a fluent friend.", "fast", 20000),
+    "beginner": ChatLevel("slow", 2000),
+    "intermediate": ChatLevel("normal", 5000),
+    "advanced": ChatLevel("fast", 20000),
 }
 DAY_STARTS = 4
 NEW, DONE, STUDY = "new", "done", "flash"
@@ -38,13 +36,13 @@ def now():
 
 
 def learning_day(at=None) -> dt.date:
-    at = at or dt.datetime.now().astimezone()
+    at = (at or dt.datetime.now()).astimezone()
     return (at - dt.timedelta(hours=DAY_STARTS)).date()
 
 
 def day_bounds(at=None):
     """UTC ISO strings. A day turns at 4 am, so late nights count as one."""
-    at = at or dt.datetime.now().astimezone()
+    at = (at or dt.datetime.now()).astimezone()
     start = (at - dt.timedelta(hours=DAY_STARTS)).replace(hour=DAY_STARTS, minute=0, second=0, microsecond=0)
     return [t.astimezone(dt.timezone.utc).isoformat() for t in (start, start + dt.timedelta(days=1))]
 
