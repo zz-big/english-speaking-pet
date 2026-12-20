@@ -377,7 +377,8 @@ const app = (() => {
       e.preventDefault();
       return;
     }
-    const b = shown && shown.buttons.find((x) => x.key === key);
+    const b = shown && (shown.buttons.find((x) => x.key === key)
+      || (key === "enter" && shown.buttons.find((x) => x.primary)));
     if (b) {
       press(b);
       e.preventDefault();
