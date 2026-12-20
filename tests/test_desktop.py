@@ -75,8 +75,7 @@ class Learner:
         def options(library, progress, item):
             shown = real_options(library, progress, item)
             right = next(n for n, o in enumerate(shown) if o.id == item.id)
-            self.answers = [("pick", (right + 1) % len(shown)), ("next", None)] if self.slip("choose") \
-                else [("pick", right)]
+            self.answers = [("pick", (right + 1) % len(shown) if self.slip("choose") else right)]
             return shown
 
         def type_out(p, item, task, *rest):
@@ -97,27 +96,42 @@ class Learner:
 
 class Played(Page):
     """A page whose learner is a script: each move is (action, value), or a function of the view shown that gives
-    one; a Learner, if given, answers practice first. Once the moves run out the window closes. Rests end at once."""
+    one; a Learner, if given, answers practice first. Once the moves run out the window closes. A wait with a time
+    limit takes the script's next move only if it is one of those waited for; otherwise the time is up at once."""
 
     def __init__(self, moves, learner=None):
         super().__init__(self.sent)
-        self.moves, self.lines, self.learner = iter(moves), [], learner
+        self.moves, self.lines, self.learner = list(moves), [], learner
 
     def sent(self, message):
         self.lines.append(json.dumps(message, ensure_ascii=False, sort_keys=True))
 
+    def scripted(self):
+        """The script's next move, as it would be made on the view shown."""
+        if not self.moves:
+            return None
+        move = self.moves[0]
+        return move(self.shown) if callable(move) else move
+
+    def act(self, move):
+        name, value = move
+        said = "" if value is None else f" {json.dumps(value, ensure_ascii=False)}"
+        self.lines.append(f"> {name}{said}")
+        self.put(name, value)
+
     def wait(self, *names, timeout=None):
         if timeout is not None and self._inputs.empty():
-            return None
+            if (move := self.scripted()) is None or move[0] not in names:
+                return None
+            self.moves.pop(0)
+            self.act(move)
         while True:
             if self._inputs.empty():
-                move = (self.learner and self.learner.move(self.shown)) or next(self.moves, None)
-                if move is None:
-                    raise Closed
-                name, value = move(self.shown) if callable(move) else move
-                said = "" if value is None else f" {json.dumps(value, ensure_ascii=False)}"
-                self.lines.append(f"> {name}{said}")
-                self.put(name, value)
+                if not (move := self.learner and self.learner.move(self.shown)):
+                    if (move := self.scripted()) is None:
+                        raise Closed
+                    self.moves.pop(0)
+                self.act(move)
             if (action := super().wait(*names, timeout=0)) is not None:
                 return action
 
@@ -176,7 +190,7 @@ class Desktop(unittest.TestCase):
                  by_key("enter"), by_key("3"),  # the first card: forgot
                  by_key("enter"), ("known", None),  # the second: too easy, from its back; another comes instead
                  *[by_key("enter"), by_key("1")] * 2,  # the first again, then the one that came instead
-                 by_key("esc")]  # done: back to the menu
+                 ("back", None)]  # done: home instead of going on to the next step
         self.play("study", records, moves)
 
     def test_settings_memory_and_statistics(self):
@@ -218,7 +232,7 @@ class Desktop(unittest.TestCase):
             records.progress.log(entry, "fill", skill="recall_en")
         self.conn.execute("UPDATE skill SET due = '2000-01-01T00:00:00+00:00'")
         self.conn.execute("UPDATE skill SET lapses = 3 WHERE entry_id != 'w:a1word4'")  # weak spots
-        moves = [("go", "test"), by_key("enter")]  # tested: on to the day's next step
+        moves = [("go", "test"), ("back", None)]  # tested: home before the day's next step starts
         self.play("testing", records, moves, learner=Learner())
 
     def test_speaking(self):
@@ -229,21 +243,20 @@ class Desktop(unittest.TestCase):
         moves = [("go", "test"),
                  ("talk", None), ("stop", None),  # said right
                  ("talk", None), ("stop", None), ("again", None), ("object", "misheard"),  # wrong, but heard wrong
-                 ("talk", None), ("stop", None),  # it comes again: said with a slip, right in meaning
-                 by_key("esc")]  # back to the menu
-        self.play("speaking", records, moves, chat_models(),
-                  heard=["I agree with you.", "Could you say it again?", "I am agree you."])
+                 ("back", None)]  # home before the day's next step starts
+        self.play("speaking", records, moves, chat_models(), heard=["I agree with you.", "Could you say it again?"])
 
     def test_translating(self):
         records = self.records()
         records.settings.save(deck="daily", silent=False)
-        moves = [("go", "translate"), ("pick", "en"),  # Chinese to English
+        moves = [("go", "translate"),  # Chinese to English, as it starts
                  ("talk", None), ("stop", None), ("next", None),  # said with a slip: the meaning is right
                  ("talk", None), ("stop", None), ("object", "fine"),  # said wrong, but the learner says it is fine
-                 ("again", None), ("answer", "We need it today."), ("next", None),  # typed, right as typed
-                 ("back", None),  # done: back to the menu
-                 ("go", "translate"), ("pick", "zh"), ("again", None), ("talk", None), ("stop", None),
-                 ("next", None), ("go", "home")]  # left after one
+                 ("again", None), ("answer", "We need it today."),  # typed, right as typed: straight on
+                 ("back", None),  # done: home before the day's next step starts
+                 ("go", "translate"), ("switch", None),  # English to Chinese from the start
+                 ("again", None), ("talk", None), ("stop", None), ("go", "home"),  # left after one
+                 ("go", "translate"), ("go", "home")]  # still English to Chinese
         with mock.patch("pet.sessions.translate.ROUND", 3):
             self.play("translating", records, moves, chat_models(),
                       heard=["We goes there today.", "A cat.", "我们今天需要它。"])
@@ -261,10 +274,9 @@ class Desktop(unittest.TestCase):
                  ("answer", "I agree with you."),  # typed, a target used
                  ("undo", None),  # misheard: taken back
                  ("talk", None), ("stop", None), ("again", None),
-                 ("talk", None), ("stop", None), ("back", None),  # "goodbye": the learner goes on all the same
-                 ("end", None),
-                 ("vote", "useful"), ("vote", "unneeded"),  # the summary
-                 by_key("esc")]
+                 ("talk", None), ("stop", None),  # "goodbye": the chat ends
+                 ("vote", "useful"),  # the summary's one correction
+                 ("back", None)]
         self.play("chat", records, moves, chat_models(), heard=["I goes home.", "It was fun.", "Bye."])
 
     def test_articles(self):

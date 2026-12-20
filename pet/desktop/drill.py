@@ -3,17 +3,19 @@ from dataclasses import dataclass
 
 from . import views
 from .ear import Ear
+from .onward import onward
 from .page import Page
 from ..core.model import Item
 from ..core.ports import Voice
 from ..core.rules import EntryKind, Judged, Objection, Rating, Step
 from ..sessions.factory import Sessions
 from ..sessions.rounds import Round, RoundKind
+from ..texts import Done
 from ..texts import Drill as T
 from ..texts import Exercises
 
 PAUSE = 0.35
-PAUSE_NOTE = 2.5
+PAUSE_NOTE = 3
 HINT_GRACE = 1.0
 TITLES = {Step.FLASH: (Exercises.study, Exercises.study_review), Step.CHOOSE: (Exercises.choose, ""),
           Step.ORDER: (Exercises.order, ""), Step.FILL: (Exercises.fill, Exercises.fill_review),
@@ -69,7 +71,7 @@ def pick_meaning(p: Practice, item):
     if not outcome.clean:
         p.page.show(views.choice(p.title, p.progress, item, shown, picked, p.round.confusions(item)))
         p.play(item, phrase=True)
-        p.wait("next", item=item, phrase=True)
+        p.rest(PAUSE_NOTE)
     return outcome
 
 
@@ -151,13 +153,11 @@ class Drill:
             while True:
                 for r in studying.rounds():
                     self.run(r)
-                done, then = studying.finish(), ahead()
-                self.page.show(views.finished(done, then))
-                a = self.page.wait("next", "more", "back")
-                if a.name == "next":
-                    return then.step
-                if a.name == "back" or not done.more:
-                    return None
+                done = studying.finish()
+                lines = [Done.learned.format(n=done.learned), *([Done.deck_done] if done.deck_done else [])]
+                to = onward(self.page, Done.title, lines, ahead(), Done.more.format(n=done.more) if done.more else None)
+                if to != "more":
+                    return to
         finally:
             self.practice.speaker.stop()
 
@@ -165,17 +165,14 @@ class Drill:
         """Returns the day's next step when the learner goes on to it."""
         testing = self.sessions.testing(self.practice.silent)
         if not testing.anything():
-            self.page.show(views.nothing_to_test())
-            self.page.wait("back")
+            self.page.note(T.nothing_to_test)
             return None
         try:
             for r in testing.rounds():
                 self.run(r)
         finally:
             self.practice.speaker.stop()
-        then = ahead()
-        self.page.show(views.day_after(T.test, [T.tested], then))
-        return then.step if self.page.wait("next", "back").name == "next" else None
+        return onward(self.page, T.test, [T.tested], ahead())
 
     def practise_one(self, item):
         try:

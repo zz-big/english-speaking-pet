@@ -60,19 +60,18 @@ class Menu:
 
 class App:
     """Wording only the desktop app uses; the rest is shared with the terminal."""
-    home = "今日"
     date = "{month}月{day}日"
     streak = "连续 {n} 天"
-    start = "开始"
+    today = "继续今天"
     deck_left = "已学 {learned} / {total} · {left}"
-    memory = "记忆"
-    articles = "最近文章"
     voice = {False: "出声练习", True: "不出声"}
     voice_switch = "切换"
     play = "朗读"
     talk = "按住说话"
     listening = "正在听，松开或再点一下结束"
     current = "当前"
+    pin = "置顶"
+    soon = "{n} 秒后自动开始"
 
 
 class Settings:
@@ -150,6 +149,7 @@ class Translate:
     title = "翻译"
     direction = "翻译方向"
     directions = {"en": "中译英", "zh": "英译中"}
+    switch = "换成{direction}"
     speak_en = "说英文"
     speak_zh = "说中文"
     type = "打字"

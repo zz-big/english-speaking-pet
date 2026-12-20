@@ -18,6 +18,7 @@ class Sitting:
     def __init__(self, page: Page, sessions: Sessions, ear, speaker):
         self.page, self.sessions, self.ear, self.speaker = page, sessions, ear, speaker
         self.silent = sessions.silent()
+        self.to_english = True  # the way the last translation went, while the window is open
 
     def run(self):
         try:
@@ -32,7 +33,7 @@ class Sitting:
             self.speaker.stop()
 
     def start(self):
-        self.page.frame(views.frame(()))
+        self.page.frame(views.frame(back=False))
         setting = self.sessions.setting()
         for w in setting.leaving():  # before anything is sent
             self.page.note(views.leaving(w))
@@ -41,14 +42,13 @@ class Sitting:
             pick_voice(self.page, setting, first=True)
             self.silent = self.sessions.silent()
         self.speaker.rate = setting.speech_rate()
-        self.page.frame(views.frame(PAGES))
+        self.page.frame(views.frame())
 
     # Each page returns the day's step to go to straight after it, or None for the home page.
 
     def go(self, name):
         if name not in PAGES:  # a page asked for by name from the window
             name = "home"
-        self.page.at(name)
         try:
             return getattr(self, name)()
         except ModelError:
@@ -61,7 +61,7 @@ class Sitting:
 
     def home(self):
         while True:
-            self.page.show(views.home(self.sessions.today(PAGES, self.silent), self.sessions.summary()))
+            self.page.show(views.home(self.sessions.today(PAGES, self.silent), self.sessions.summary(), PAGES[1:]))
             self.page.wait("voice")
             self.silent = not self.silent
 
@@ -79,10 +79,11 @@ class Sitting:
         return self.drill().test(lambda: self.after(DayStep.TEST))
 
     def translate(self):
-        translation = Translation(self.page, self.sessions, self.drill().practice)
-        if (to_english := translation.direction()) is None:
-            return None
-        return translation.run(to_english, lambda: self.after(DayStep.TRANSLATE))
+        translation = Translation(self.page, self.sessions, self.drill().practice, self.to_english)
+        try:
+            return translation.run(lambda: self.after(DayStep.TRANSLATE))
+        finally:
+            self.to_english = translation.to_english
 
     def chat(self):
         return Chat(self.page, self.sessions, self.ear, self.speaker, self.silent).run(lambda: self.after(DayStep.CHAT))

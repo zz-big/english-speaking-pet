@@ -31,8 +31,8 @@ class Desktop:
         self.page.note(Common.loading)
 
     def run(self, sessions: Sessions, ear, speaker):
-        self.window = webview.create_window(Menu.title, url=str(WEB / "index.html"), width=1080, height=760,
-                                            min_size=(820, 580))
+        self.window = webview.create_window(Menu.title, url=str(WEB / "index.html"), width=420, height=660,
+                                            min_size=(360, 520))
         self.window.expose(self.act)
         self.window.events.closed += self._closed
         driver = threading.Thread(target=self._drive, args=(sessions, ear, speaker), daemon=True)
@@ -65,6 +65,9 @@ class Desktop:
         """Called by the page: "ready" once it has loaded, otherwise an action for the drivers."""
         if name == "ready":
             self._loaded()
+        elif name == "pin":  # the window's own business: no page driver is asked
+            self.window.on_top = not self.window.on_top
+            self._send({"pinned": self.window.on_top})
         else:
             self.page.put(name, value)
 

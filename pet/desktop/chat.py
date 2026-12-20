@@ -1,5 +1,6 @@
 from . import views
 from .ear import Ear
+from .onward import onward
 from .page import Page
 from .settings import confirm
 from ..core.ports import ModelError
@@ -45,9 +46,7 @@ class Chat:
             s.close()
         v = s.view()
         lines = [Summary.targets.format(used=v.used, total=len(v.targets))] if v.targets and v.said else []
-        then = ahead()
-        self.page.show(views.day_after(T.title, lines, then))
-        return then.step if self.page.wait("next", "back").name == "next" else None
+        return onward(self.page, T.title, lines, ahead())
 
     def talk(self):
         while (a := self.page.wait("talk", "answer", "hint", "translate", "again", "undo", "end")).name != "end":
@@ -67,10 +66,8 @@ class Chat:
             s.start_check()
             if text := (heard := self.ear.listen()).text:
                 self.lines.append(views.line("you", text))
-                if s.is_stop(text):
-                    self.page.show(views.stop_ask())
-                    if self.page.wait("stop", "back").name == "stop":
-                        return True
+                if s.is_stop(text):  # a whole line like "stop": no reply is wanted
+                    return True
                 self.turn(text, heard)
         elif a.name == "answer" and (text := (a.value or "").strip()):
             s.start_check()

@@ -1,46 +1,49 @@
 from . import views
-from .drill import heard
+from .drill import PAUSE, heard
+from .onward import onward
 from .page import Page
-from ..core.rules import Language, Objection
+from ..core.rules import Judged, Objection
 from ..sessions.factory import Sessions
 from ..sessions.translate import Translating
 from ..texts import Translate as T
 
 
 class Translation:
-    def __init__(self, page: Page, sessions: Sessions, practice):
-        self.page, self.sessions, self.practice = page, sessions, practice
+    def __init__(self, page: Page, sessions: Sessions, practice, to_english):
+        self.page, self.sessions, self.practice, self.to_english = page, sessions, practice, to_english
 
-    def direction(self):
-        self.page.show(views.choices(T.direction, [(d, T.directions[d]) for d in Language], None))
-        a = self.page.wait("pick", "back")
-        return None if a.name == "back" else a.value == Language.ENGLISH
-
-    def run(self, to_english, ahead):
-        """Returns the day's next step when the learner goes on to it."""
-        session = self.sessions.translating(to_english)
-        try:
-            while (q := session.next()) is not None:
-                self.one(session, q)
-        finally:
-            self.practice.speaker.stop()
-        then = ahead() if session.done else None
-        self.page.show(views.translate_end(session.done, session.right, then))
-        a = self.page.wait("next", "back")
-        return then.step if then and a.name == "next" else None
+    def run(self, ahead):
+        """Returns the day's next step when the learner goes on to it. Switching the direction starts a new round."""
+        while True:
+            session = self.sessions.translating(self.to_english)
+            try:
+                while (q := session.next()) is not None and self.one(session, q):
+                    pass
+            finally:
+                self.practice.speaker.stop()
+            if q is None:
+                break
+            self.to_english = not self.to_english
+        if not session.done:
+            self.page.note(T.nothing)
+            return None
+        return onward(self.page, T.title, [T.result.format(done=session.done, right=session.right)], ahead())
 
     def read(self, english):
         self.practice.speaker.stop()
         self.practice.speaker.say(english)
 
     def one(self, session: Translating, q):
+        """False when the learner switched the direction instead of answering."""
         to_english, silent = session.to_english, self.practice.silent
         self.page.show(views.translate_prompt(q.source, session.progress, to_english, silent))
         if not to_english and not silent:
             self.read(q.english)
         said = spoken = None
         while not said:
-            a = self.page.wait("talk", "answer", "show", "again")
+            a = self.page.wait("talk", "answer", "show", "again", "switch")
+            if a.name == "switch":
+                return False
             if a.name == "show":
                 break
             if a.name == "again":
@@ -52,8 +55,14 @@ class Translation:
                 said = spoken = heard(self.practice, session.heard, chinese=not to_english)
         self.page.busy()
         v = session.judge(q, said)
+        if v.verdict == Judged.RIGHT and not v.better:  # nothing to read or object to: straight on
+            self.page.note(T.right, "good")
+            self.practice.rest(PAUSE)
+            session.record(q, v, said, None)
+            return True
         self.page.show(views.translated(q.source, session.progress, to_english, spoken, v, q.reference,
                                         session.can_object(v, said)))
         while (a := self.page.wait("next", "object", "again")).name == "again":
             self.read(q.english)
         session.record(q, v, said, Objection(a.value) if a.name == "object" else None)
+        return True

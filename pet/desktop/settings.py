@@ -20,7 +20,7 @@ def pick_deck(page: Page, setting: Setting, first=False):
 
 
 def pick_voice(page: Page, setting: Setting, first=False):
-    page.show(views.voice_choices(first, None if first else setting.load().silent))
+    page.show(views.voice_choices(None if first else setting.load().silent))
     while (a := page.wait("pick", "back")).name != "pick":
         if not first:
             return

@@ -4,6 +4,7 @@
 // Python; this page only lays it out.
 const app = (() => {
   let api = null;
+  let framed = null;
   let shown = null;
   let keyHandler = null;   // a view's own keys, tried before its buttons
   let eventHandler = null; // a view's own events
@@ -35,22 +36,29 @@ const app = (() => {
 
   function receive(message) {
     if ("frame" in message) drawFrame(message.frame);
-    if ("at" in message) markPlace(message.at);
     if ("view" in message) draw(message.view);
+    if ("pinned" in message) document.getElementById("pin").classList.toggle("on", message.pinned);
     if ("event" in message) take(message.event);
     if ("note" in message) note(message.note);
     if ("busy" in message) document.body.classList.toggle("busy", message.busy);
   }
 
   function drawFrame(frame) {
+    framed = frame;
     document.title = frame.title;
-    document.getElementById("brand").textContent = frame.title;
-    document.getElementById("pages").replaceChildren(...frame.nav.map((p) =>
-      el("li", {}, el("button", { "data-page": p.page, text: p.label, onclick: () => send("go", p.page) }))));
+    const back = document.getElementById("back");
+    back.textContent = "\u2190";
+    back.title = frame.back || "";
+    back.onclick = () => send("back");
+    const pin = document.getElementById("pin");
+    pin.textContent = "\u{1F4CC}";
+    pin.title = frame.pin;
+    pin.onclick = () => send("pin");
+    if (shown) showBack(shown);
   }
 
-  function markPlace(place) {
-    for (const b of document.querySelectorAll("#pages button")) b.classList.toggle("here", b.dataset.page === place);
+  function showBack(view) {
+    document.getElementById("back").hidden = !(framed && framed.back) || view.kind === "home";
   }
 
   function draw(view) {
@@ -61,7 +69,9 @@ const app = (() => {
     listening = false;
     document.body.classList.remove("busy");
     const body = VIEWS[view.kind](view);
-    document.getElementById("view").replaceChildren(head(view), body, buttons(view.buttons));
+    document.getElementById("where").replaceChildren(...head(view));
+    showBack(view);
+    document.getElementById("view").replaceChildren(body, buttons(view.buttons));
     main.scrollTop = stay;
     const field = document.querySelector("#view [autofocus]");
     if (field) field.focus();
@@ -105,7 +115,7 @@ const app = (() => {
         el("span", { class: "count", text: `${done} / ${total}` }));
     }
     if (view.aside) parts.push(el("span", { class: "aside", text: view.aside }));
-    return el("header", { class: "view-head" }, parts);
+    return parts;
   }
 
   function action(b) {
@@ -113,8 +123,18 @@ const app = (() => {
       b.label, b.key ? el("kbd", { text: keyName(b.key) }) : null);
   }
 
+  function minor(b) {
+    return el("button", { class: "minor", onclick: () => press(b) },
+      b.label, b.key ? el("kbd", { text: keyName(b.key) }) : null);
+  }
+
+  // The main buttons in a row, the small ones in a line under them.
   function buttons(list) {
-    return el("div", { class: "buttons" }, list.map(action));
+    const main = list.filter((b) => !b.minor);
+    const small = list.filter((b) => b.minor);
+    return el("div", { class: "buttons" },
+      main.length ? el("div", { class: "main" }, main.map(action)) : null,
+      small.length ? el("div", { class: "small" }, small.map(minor)) : null);
   }
 
   // A button marked "field" sends what was typed in the view's field.
@@ -204,32 +224,24 @@ const app = (() => {
 
   const VIEWS = {
     home(v) {
-      const steps = v.steps.map((s) => el("div", { class: `panel${s.next ? " next" : ""}` },
-        el("h2", { text: s.label }), el("div", { class: "note", text: s.note }), action(s.button)));
-      const facts = [
-        el("span", { class: "label", text: v.deck.title }),
-        el("div", { class: "voice" },
-          el("div", { class: "bar" }, el("i", { style: `width: ${share(v.deck.learned, v.deck.total)}%` })),
-          el("span", { class: "soft", text: v.deck.line })),
-        el("span", { class: "label", text: v.memory.label }),
-        el("span", { text: v.memory.parts.join(" \u00b7 ") }),
-      ];
-      if (v.article) {
-        facts.push(el("span", { class: "label", text: v.article.label }), el("span", { text: v.article.title }));
-      }
-      const next = v.steps.find((s) => s.next);
+      const today = v.today
+        ? el("button", { class: "today", onclick: () => press(v.today) },
+          el("span", { class: "go", text: v.today.label }), el("span", { class: "next", text: v.next }))
+        : el("div", { class: "today done", text: v.next });
       keyHandler = (key) => {
-        if (key === "enter" && next) {
-          press(next.button);
-          return true;
-        }
-        return false;
+        if (key !== "enter" || !v.today) return false;
+        press(v.today);
+        return true;
       };
-      return el("div", { class: "body" },
-        el("div", { class: "today" }, steps),
-        v.day_done ? el("p", { class: "good", text: v.day_done }) : null,
-        el("div", { class: "panel facts" }, facts),
-        el("div", { class: "voice soft" }, el("span", { text: v.voice.label }), action(v.voice.button)));
+      return el("div", { class: "body home" }, today,
+        el("div", { class: "pages" }, v.pages.map((p) => el("button", { class: "page", text: p.label,
+          onclick: () => press(p) }))),
+        el("div", { class: "facts-small" },
+          el("div", { class: "deck" }, el("span", { text: v.deck.title }),
+            el("div", { class: "bar" }, el("i", { style: `width: ${share(v.deck.learned, v.deck.total)}%` }))),
+          el("div", { class: "soft", text: v.deck.line }),
+          el("div", { class: "soft", text: v.memory })),
+        el("div", { class: "voice soft" }, el("span", { text: v.voice.label }), minor(v.voice.button)));
     },
 
     pick(v) {
@@ -280,7 +292,9 @@ const app = (() => {
             el("div", { class: "zh", text: ex.zh })) : null,
           v.back.note ? el("div", { class: "note", text: v.back.note }) : null];
       }
-      return el("div", { class: "body center" }, el("div", { class: "panel card" }, front, back));
+      const card = el("div", { class: `panel card${v.back ? "" : " turnable"}` }, front, back);
+      if (!v.back) card.addEventListener("click", (e) => { if (!e.target.closest("button")) send("turn"); });
+      return el("div", { class: "body center" }, card);
     },
 
     detail(v) {
@@ -446,8 +460,11 @@ const app = (() => {
     },
 
     message(v) {
+      const soon = v.soon ? el("div", { class: "soon" }, el("div", { class: "bar" },
+        el("i", { style: `animation-duration: ${v.soon.seconds}s` })),
+      el("span", { class: "faint", text: v.soon.text })) : null;
       return el("div", { class: "body center" },
-        el("div", { class: "lines" }, v.lines.map((line) => el("p", { text: line }))));
+        el("div", { class: "lines" }, v.lines.map((line) => el("p", { text: line }))), soon);
     },
   };
 

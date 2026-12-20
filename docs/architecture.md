@@ -139,11 +139,11 @@
 |---|---|
 | `pet/texts.py` | 两个界面共用的所有文案，用具名 `{字段}` 填充；代码里唯一出现中文的地方 |
 | `pet/cli/` | `console.py`（按平台读原始按键、切换按键模式），`ui.py`（唯一的终端输入输出，包括 ↑↓ 选择的列表 `pick` 和 ←→ 选择的按钮栏 `press`）、`view.py` 和 `screens.py`（排版）、`menu.py`（主菜单和设置）、`exercises.py`（每种练习的显示，按名字登记在 `VIEWS`，轮次标题在 `TITLES`）、`drill.py`、`translate.py`、`chat.py`、`articles.py`、`stats.py`（各功能的驱动：读按键 → 调会话 → 画出来）、`ear.py`（按键结束录音、显示录音问题）、`practice.py` 和 `answer.py`（练习界面共用的按键和朗读） |
-| `pet/desktop/window.py` | 用 pywebview 打开窗口（macOS 用自带的 WKWebView，Windows 用 WebView2，都不打包浏览器）。网页只暴露一个 `act(name, value)`；Python 用 `app.receive(消息)` 推回去，网页没加载好时先攒着，重新加载时重放当前页。会话在一个驱动线程里跑，窗口的事件循环占着主线程，所以 SIGHUP / SIGTERM / Ctrl+C 经信号管道交给一个线程去关窗口 |
-| `pet/desktop/page.py` | `Page`：驱动线程和网页之间的队列。进来的是动作（`Action`），出去的是消息：`frame`（标题和导航）、`at`（当前页）、`view`（整页视图）、`event`（流式事件，如录音开关）、`note`（提示）、`busy`。`wait(*动作)` 阻塞到其中之一，点导航抛 `Leave`，关窗抛 `Closed`，Esc 在没人等它时回首页 |
-| `pet/desktop/views.py` | 把会话给的数据和 `texts` 的文案拼成网页画的视图字典（`kind`、`title`、`progress`、`buttons` 加各页字段）；网页里没有一个字的文案。通用的 `kind` 有 `pick`（分组的列表，可带上方的概要和下方的说明）、`ask`（输入一行）、`message`；各页专用的有 `home`、`card`、`detail`、`chat`、`paste`、`article`；所有练习和翻译都是一个 `exercise`，由要用的部分拼成（题目、选项、拼句子、填空、麦克风、输入框、反馈、答案） |
-| `pet/desktop/menu.py`、`drill.py`、`translate.py`、`chat.py`、`articles.py`、`settings.py`、`stats.py`、`ear.py` | 和 CLI 同名模块对应的驱动：`Sitting` 管首次运行、页面切换和模型失败，`Drill` 跑学习卡片和巩固的各种练习，`Translation` 跑翻译，`Chat` 自己留着对话记录、每轮画一次整页（回复逐句以事件推过去），`Reader` 显示整篇文章、边翻边能切换看法，`settings.py` 管设置和「它记得关于你的事」，`stats.py` 管统计、详情和太简单的词，`Ear` 把麦克风按钮变成 `Ear.listen` 的 `wait` |
-| `pet/desktop/web/` | `index.html`、`app.css`、`app.js`：左侧导航 + 按 `kind` 画各页，按 [product.md](product.md) 第 4 节的布局；文字一律 `textContent`。按钮带 `key` 就有快捷键，空格同回车，Esc 回首页 |
+| `pet/desktop/window.py` | 用 pywebview 打开窗口（macOS 用自带的 WKWebView，Windows 用 WebView2，都不打包浏览器）。网页只暴露一个 `act(name, value)`；Python 用 `app.receive(消息)` 推回去，网页没加载好时先攒着，重新加载时重放当前页。置顶开关是窗口自己的事，不经过驱动。会话在一个驱动线程里跑，窗口的事件循环占着主线程，所以 SIGHUP / SIGTERM / Ctrl+C 经信号管道交给一个线程去关窗口 |
+| `pet/desktop/page.py` | `Page`：驱动线程和网页之间的队列。进来的是动作（`Action`），出去的是消息：`frame`（标题、返回和置顶的文案；首次运行时没有返回）、`view`（整页视图）、`event`（流式事件，如录音开关）、`note`（提示）、`busy`、`pinned`。`wait(*动作)` 阻塞到其中之一，可以限时；去别的页（`go`）抛 `Leave`，关窗抛 `Closed`，返回在没人等它时回首页 |
+| `pet/desktop/views.py` | 把会话给的数据和 `texts` 的文案拼成网页画的视图字典（`kind`、`title`、`progress`、`buttons` 加各页字段；按钮标 `minor` 的放在主按钮下面一行小字里）；网页里没有一个字的文案。通用的 `kind` 有 `pick`（分组的列表，可带上方的概要和下方的说明）、`ask`（输入一行）、`message`；各页专用的有 `home`、`card`、`detail`、`chat`、`paste`、`article`；所有练习和翻译都是一个 `exercise`，由要用的部分拼成（题目、选项、拼句子、填空、麦克风、输入框、反馈、答案） |
+| `pet/desktop/menu.py`、`onward.py`、`drill.py`、`translate.py`、`chat.py`、`articles.py`、`settings.py`、`stats.py`、`ear.py` | 和 CLI 同名模块对应的驱动：`Sitting` 管首次运行、页面切换和模型失败，`onward` 是每一步的结尾（3 秒后自动进入今天的下一步，可以回首页或再学几个），`Drill` 跑学习卡片和巩固的各种练习，`Translation` 跑翻译（方向在窗口开着时记住），`Chat` 自己留着对话记录、每轮画一次整页（回复逐句以事件推过去），`Reader` 显示整篇文章、边翻边能切换看法，`settings.py` 管设置和「它记得关于你的事」，`stats.py` 管统计、详情和太简单的词，`Ear` 把麦克风按钮变成 `Ear.listen` 的 `wait` |
+| `pet/desktop/web/` | `index.html`、`app.css`、`app.js`：顶栏（返回、标题和进度、置顶）+ 按 `kind` 画各页，按 [product.md](product.md) 第 4 节的布局；文字一律 `textContent`。按钮带 `key` 就有快捷键，空格同回车，Esc 同顶栏的返回 |
 
 界面从 `app.py` 拿到 `Sessions`、录音和朗读对象，不导入也不调用学习记录和模型（`tests/test_layers.py` 检查）。模型名、外发提示这些文字由界面自己根据会话给的数据写出来，比如内置模型的标签是空串，由界面显示成"内置 …"。App 的驱动和 CLI 一样是阻塞的：等动作、调会话、发视图。麦克风按钮按下发 `talk`，在驱动线程里调 `Ear.listen(wait)`，`wait` 等到 `stop`（按住超过 0.4 秒后松开，或再点一下，或回车）才返回。
 

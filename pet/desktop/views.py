@@ -6,15 +6,15 @@ from ..sessions.chat import ChatView
 from ..sessions.checking import Correction
 from ..sessions.exercises.flash import Card
 from ..sessions.exercises.say import Spoken
-from ..sessions.study import Finished
 from ..sessions.translate import Verdict
 from ..sessions.settings import VOICES
 from ..sessions.views import Ahead, MenuView, SettingsView, SkillView, StatsView
-from ..texts import (App, Articles, Chat, Common, Detail, Done, Drill, Errors, Exercises, Memory, Menu, Settings, Stats,
+from ..texts import (App, Articles, Chat, Common, Detail, Drill, Errors, Exercises, Memory, Menu, Settings, Stats,
                      Summary, Translate)
 
 
-def button(action, label, key=None, value=None, primary=False):
+def button(action, label, key=None, value=None, primary=False, minor=False):
+    """A `minor` one goes in the line of small ones under the main buttons."""
     b = {"action": action, "label": label}
     if key:
         b["key"] = key
@@ -22,6 +22,8 @@ def button(action, label, key=None, value=None, primary=False):
         b["value"] = value
     if primary:
         b["primary"] = True
+    if minor:
+        b["minor"] = True
     return b
 
 
@@ -31,13 +33,9 @@ def view(kind, title, progress=None, buttons=(), **fields):
             "buttons": list(buttons), **fields}
 
 
-def frame(pages):
-    """The window around every view: the pages to go to."""
-    return {"title": Menu.title, "nav": [{"page": p, "label": page_name(p)} for p in pages]}
-
-
-def page_name(page):
-    return App.home if page == "home" else getattr(Menu, page)
+def frame(back=True):
+    """The window around every view; until the first run is over there is no way back."""
+    return {"title": Menu.title, "back": Common.back if back else None, "pin": App.pin}
 
 
 def to_study(v: MenuView):
@@ -48,9 +46,9 @@ def to_test(v: MenuView):
     return Menu.joiner.join(text.format(n=n) for n, text in ((v.tests, Menu.tests), (v.to_say, Menu.to_say)) if n)
 
 
-def next_step(ahead: Ahead):
-    note = {DayStep.STUDY: to_study, DayStep.TEST: to_test}.get(ahead.step, lambda _: "")(ahead.day)
-    return Menu.next_step.format(step=getattr(Menu, ahead.step)) + (Menu.next_note.format(note=note) if note else "")
+def next_step(step, v: MenuView):
+    note = {DayStep.STUDY: to_study, DayStep.TEST: to_test}.get(step, lambda _: "")(v)
+    return Menu.next_step.format(step=getattr(Menu, step)) + (Menu.next_note.format(note=note) if note else "")
 
 
 def memory_parts(s: StatsView):
@@ -58,23 +56,18 @@ def memory_parts(s: StatsView):
             {"strong": Stats.strong, "learning": Stats.learning, "fading": Stats.fading, "weak": Stats.weak}.items()]
 
 
-def home(v: MenuView, s: StatsView):
-    notes = {DayStep.STUDY: to_study(v) or Menu.all_done, DayStep.TEST: to_test(v),
-             DayStep.TRANSLATE: Menu.translated.format(n=v.translated) if v.translated else "",
-             DayStep.CHAT: Menu.chatted.format(n=v.chatted) if v.chatted else ""}
-    steps = [{"step": step, "label": getattr(Menu, step), "note": notes[step], "next": step == v.next,
-              "button": button("go", App.start, value=step, primary=step == v.next)} for step in DayStep]
+def home(v: MenuView, s: StatsView, pages):
+    """One big button for the day's next step; under it every page, small."""
     left = Menu.days_left.format(days=v.days) if v.days else Menu.deck_finished
     title = Menu.title if v.day is None else App.date.format(month=v.day.month, day=v.day.day)
-    return view("home", title, steps=steps,
-                aside=App.streak.format(n=s.streak) if s.streak else "",
+    return view("home", title, aside=App.streak.format(n=s.streak) if s.streak else "",
+                today=button("go", App.today, "enter", v.next, True) if v.next else None,
+                next=next_step(v.next, v) if v.next else Menu.day_done,
+                pages=[button("go", getattr(Menu, p), value=p) for p in pages],
                 deck={"title": v.deck, "learned": v.learned, "total": v.total,
                       "line": App.deck_left.format(learned=v.learned, total=v.total, left=left)},
-                memory={"label": App.memory, "parts": memory_parts(s)},
-                article={"label": App.articles, "title": v.article} if v.article else None,
-                day_done=Menu.day_done if v.next is None else "",
-                voice={"label": App.voice[v.silent],
-                       "button": button("voice", App.voice_switch)})
+                memory=" \u00b7 ".join(memory_parts(s)),
+                voice={"label": App.voice[v.silent], "button": button("voice", App.voice_switch)})
 
 
 def option(value, label, detail="", text="", off=False):
@@ -82,12 +75,12 @@ def option(value, label, detail="", text="", off=False):
     return {"value": value, "label": label, "detail": detail, "text": text, "off": off}
 
 
-def pick(title, groups, current=None, note="", cancel=True, facts=(), foot="", aside=""):
-    """A list to choose one from: groups are (heading, [option, ...]); `facts` are (label, text) pairs above it."""
+def pick(title, groups, current=None, note="", facts=(), foot="", aside=""):
+    """A list to choose one from: groups are (heading, [option, ...]); `facts` are (label, text) pairs above it. The
+    top bar's arrow, or Esc, goes back."""
     return view("pick", title, note=note, current=current, current_label=App.current, aside=aside,
                 facts=[{"label": label, "text": text} for label, text in facts], foot=foot,
-                groups=[{"heading": heading, "options": list(rows)} for heading, rows in groups],
-                buttons=[button("back", Common.back if cancel is True else cancel, "esc")] if cancel else [])
+                groups=[{"heading": heading, "options": list(rows)} for heading, rows in groups])
 
 
 def ask(title, prompt, value=""):
@@ -113,57 +106,46 @@ def heading(item: Item):
 def card(title, progress, item: Item, back: Card | None):
     """A study card: its front, and once turned its meaning and example."""
     if back is None:
-        buttons = [button("known", Exercises.too_easy), button("again", App.play, "tab"),
-                   button("turn", Exercises.show_meaning, "enter", primary=True)]
+        buttons = [button("turn", Exercises.show_meaning, "enter", primary=True),
+                   button("again", App.play, "tab", minor=True), button("known", Exercises.too_easy, minor=True)]
         return view("card", title, progress, buttons, front=heading(item), back=None)
     if item.kind == EntryKind.WORD:
         meanings = [f"{s.pos} {s.zh}".strip() for s in back.senses] or [item.zh]
         example = next(({**gapped(e.en, e.gap), "zh": e.zh} for e in back.sentences[:1]), None)
     else:
         meanings, example = [item.zh], None
-    buttons = [button("report", Exercises.report), button("known", Exercises.too_easy),
-               button("again", App.play, "tab"), button("rate", Exercises.forgot, "3", "forgot"),
-               button("rate", Exercises.unsure, "2", "unsure"), button("rate", Exercises.knew, "1", "knew", True)]
+    buttons = [button("rate", Exercises.forgot, "3", "forgot"), button("rate", Exercises.unsure, "2", "unsure"),
+               button("rate", Exercises.knew, "1", "knew", True), button("again", App.play, "tab", minor=True),
+               button("known", Exercises.too_easy, minor=True), button("report", Exercises.report, minor=True)]
     return view("card", title, progress, buttons, front=heading(item),
                 back={"meanings": meanings, "example": example, "note": item.note})
 
 
-def finished(done: Finished, ahead: Ahead):
-    lines = [Done.learned.format(n=done.learned), *([Done.deck_done] if done.deck_done else [])]
-    more = [button("more", Done.more.format(n=done.more))] if done.more else []
-    if ahead.step:
-        buttons = [button("back", Common.to_menu, "esc"), *more, button("next", next_step(ahead), "enter", None, True)]
-    else:
-        buttons = [button("back", Common.to_menu, "esc"), *[{**b, "key": "enter", "primary": True} for b in more]]
-    return message(Done.title, lines, buttons)
+def onward(title, lines, ahead: Ahead, more, seconds):
+    """The end of a step of the day: the next step starts by itself after `seconds`, unless the learner goes home or
+    asks for `more`; with no next step, the page waits."""
+    lines = [*lines, *([Menu.day_done] if ahead.day_done else [])]
+    home = button("back", Common.to_menu, "esc", minor=True)
+    if not ahead.step:
+        return message(title, lines, [button("more", more, "enter", primary=True), home])
+    more = [button("more", more, minor=True)] if more else []
+    return view("message", title, None, [button("next", next_step(ahead.step, ahead.day), "enter", primary=True),
+                                         *more, home],
+                lines=lines, soon={"seconds": seconds, "text": App.soon.format(n=seconds)})
 
 
-def day_after(title, lines, ahead: Ahead):
-    """The end of a step of the day: on to the next one, or back to the menu."""
-    done = [Menu.day_done] if ahead.day_done else []
-    if ahead.step:
-        return message(title, [*lines, *done], [button("back", Common.to_menu, "esc"),
-                                                 button("next", next_step(ahead), "enter", primary=True)])
-    return message(title, [*lines, *done], [button("back", Common.to_menu, "enter", primary=True)])
-
-
-def nothing_to_test():
-    return message(Drill.test, [Drill.nothing_to_test], [button("back", Common.to_menu, "enter", primary=True)])
-
-
-def voice_choices(first, current=None):
-    return pick(Settings.voice_ask, [("", [option(silent, Settings.voices[silent]) for silent in VOICES])], current,
-                cancel=not first and Common.cancel)
+def voice_choices(current=None):
+    return pick(Settings.voice_ask, [("", [option(silent, Settings.voices[silent]) for silent in VOICES])], current)
 
 
 def decks(groups, current, first):
     return pick(Menu.welcome if first else Settings.deck,
                 [(shelf, [option(d.id, d.title, d.note) for d in group]) for shelf, group in groups], current,
-                Menu.first_run if first else "", cancel=not first and Common.cancel)
+                Menu.first_run if first else "")
 
 
 def choices(title, options, current):
-    return pick(title, [("", [option(value, label) for value, label in options])], current, cancel=Common.cancel)
+    return pick(title, [("", [option(value, label) for value, label in options])], current)
 
 
 # Settings and what the app remembers
@@ -265,8 +247,7 @@ def detail(item: Item, confusions, skills: list[SkillView]):
     """One word or sentence: what it is mixed up with, and for each skill its curve of forgetting and past grades."""
     lines = [f"{item.use_en}  {item.use_zh}"] if item.use_en != item.en else []
     lines += [Detail.confused.format(en=c.item.en, zh=c.item.zh, n=c.n) for c in confusions[:2]]
-    return view("detail", Detail.title, None, [button("back", Common.back, "esc"),
-                                                button("practise", Detail.practise, "enter", primary=True)],
+    return view("detail", Detail.title, None, [button("practise", Detail.practise, "enter", primary=True)],
                 word={"en": item.en, "zh": item.zh}, lines=lines, foot=Detail.legend,
                 skills=[{"title": Detail.skill.format(name=Detail.skills[s.skill], lapses=s.lapses, due=s.due),
                          "points": [{"chance": v, "label": Detail.chance.format(days=d, chance=v)}
@@ -315,7 +296,8 @@ def choice(title, progress, item: Item, shown, picked=None, confusions=()):
     def mark(o):
         return "" if picked is None else "good" if o.id == item.id else "bad" if o is picked else ""
     if picked is None:
-        return exercise(title, progress, [button("again", App.play, "tab")], prompt=item.en, sub=item.ipa, play=True,
+        return exercise(title, progress, [button("again", App.play, "tab", minor=True)], prompt=item.en, sub=item.ipa,
+                        play=True,
                         choices=[{"label": o.zh, "mark": ""} for o in shown])
     return exercise(title, progress, [button("next", Common.go_on, "enter", primary=True)], prompt=item.en,
                     sub=item.ipa, play=True, choices=[{"label": o.zh, "mark": mark(o)} for o in shown],
@@ -370,16 +352,20 @@ def spoken(title, progress, item: Item, answer, verdict: Spoken, confusions):
         lines.append(said(Exercises.also_right.format(answer=item.use_en), "good"))
         if verdict.better:
             lines.append(better(verdict.better, verdict.changed))
-        return exercise(title, progress, [button("again", App.play, "tab"), *objections(False, False)],
+        return exercise(title, progress, [*objections(False, False), button("again", App.play, "tab", minor=True)],
                         prompt=item.use_zh, feedback=lines)
     if verdict.unheard:
         lines.append(said(Exercises.not_heard.format(words=Exercises.word_joiner.join(verdict.unheard))))
-    return exercise(title, progress, [button("again", App.play, "tab"), *objections(bool(answer), bool(answer))],
+    return exercise(title, progress, [*objections(bool(answer), bool(answer)),
+                                      button("again", App.play, "tab", minor=True)],
                     prompt=item.use_zh, feedback=lines, answer=correct_answer(item, confusions))
 
 
 def translate_prompt(source, progress, to_english, silent):
-    return exercise(Translate.title, progress, [button("show", Exercises.show_answer, "a")],
+    other = Language.CHINESE if to_english else Language.ENGLISH
+    switch = Translate.switch.format(direction=Translate.directions[other])
+    return exercise(Translate.title, progress, [button("show", Exercises.show_answer, "a"),
+                                                button("switch", switch, minor=True)],
                     prompt=source, play=not to_english, field=Translate.typing,
                     mic=None if silent else mic(Translate.speak_en if to_english else Translate.speak_zh))
 
@@ -397,16 +383,9 @@ def translated(source, progress, to_english, spoken, v: Verdict, reference, can_
         if v.verdict == Judged.WRONG:
             lines.append(said(Translate.wrong, "bad"))
         lines.append(said(Translate.reference.format(text=reference)))
-    return exercise(Translate.title, progress, [button("again", App.play, "tab"),
-                                                *objections(can_object, spoken is not None)],
+    return exercise(Translate.title, progress, [*objections(can_object, spoken is not None),
+                                                button("again", App.play, "tab", minor=True)],
                     prompt=source, play=not to_english, feedback=lines)
-
-
-def translate_end(done, right, ahead: Ahead | None):
-    lines = [Translate.result.format(done=done, right=right) if done else Translate.nothing]
-    if ahead is None:
-        return message(Translate.title, lines, [button("back", Common.to_menu, "enter", primary=True)])
-    return day_after(Translate.title, lines, ahead)
 
 
 # Chat
@@ -426,8 +405,9 @@ def chat_about(v: ChatView):
 
 def chat(v: ChatView, lines, used, silent):
     """The talk so far; the friend's next line streams in as "reply" and "sentence" events."""
-    buttons = [button("end", Chat.end, "esc"), button("undo", Chat.undo, "q"), button("again", Chat.again, "tab"),
-               button("translate", Chat.translate, "a"), button("hint", Chat.hint, "r")]
+    buttons = [button("end", Chat.end, "esc"), *(button(action, label, key, minor=True) for action, label, key in (
+        ("hint", Chat.hint, "r"), ("translate", Chat.translate, "a"), ("again", Chat.again, "tab"),
+        ("undo", Chat.undo, "q")))]
     return view("chat", Chat.title, None, buttons, about=chat_about(v), lines=list(lines),
                 targets={"heading": Chat.targets, "words": [{"text": en, "used": en in used} for en in v.targets]}
                 if v.targets else None, mic=None if silent else mic(Chat.talk), field=Chat.typing.strip(),
@@ -437,11 +417,6 @@ def chat(v: ChatView, lines, used, silent):
 def hint(zh, en):
     """Only the first English words, so the learner still builds the reply."""
     return [line("", Chat.could_say.format(zh=zh)), line("", Chat.opening.format(words=" ".join(en.split()[:3])))]
-
-
-def stop_ask():
-    return message(Chat.title, [Chat.stop], [button("back", Chat.stop_no, "esc"),
-                                             button("stop", Chat.stop_yes, "enter", primary=True)])
 
 
 def correction(c: Correction, n, total):
@@ -504,10 +479,10 @@ def article(a: Article, paragraphs: list[Paragraph], failed=(), translating=Fals
     buttons = [button("view", Articles.view, "a")]
     if not translating:
         if any(p.target is None for p in paragraphs):
-            buttons.append(button("go_on", Articles.go_on))
-        buttons += [button("retranslate", Articles.retranslate), button("rename", Articles.rename),
-                    button("delete", Articles.delete)]
-    return view("article", a.title, None, [*buttons, button("back", Common.back, "esc")], place=f"article:{a.id}",
+            buttons.append(button("go_on", Articles.go_on, minor=True))
+        buttons += [button("retranslate", Articles.retranslate, minor=True),
+                    button("rename", Articles.rename, minor=True), button("delete", Articles.delete, minor=True)]
+    return view("article", a.title, None, buttons, place=f"article:{a.id}",
                 under=Articles.machine.format(direction=Articles.directions[a.lang], view=Articles.views[a.view]),
                 paragraphs=shown, lang=a.lang)
 
