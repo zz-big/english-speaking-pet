@@ -2,14 +2,13 @@ from functools import partial
 
 from . import answer as answers, screens, ui
 from .practice import Practice
-from ..core.rules import Judged, Step
-from ..sessions.exercises import EXERCISES, KNOWN, REPORTED, RIGHT
+from ..core.rules import Judged, Rating, Step
 from ..texts import Exercises as T
 
 PAUSE = 0.35
 PAUSE_NOTE = 2.5
-RATINGS = {"1": "knew", "2": "unsure", "3": "forgot"}
-REPORT = "report"
+RATINGS = {"1": Rating.KNEW, "2": Rating.UNSURE, "3": Rating.FORGOT, "report": Rating.REPORTED,
+           "known": Rating.KNOWN}
 TITLES = {Step.FLASH: (T.study, T.study_review), Step.CHOOSE: (T.choose, ""), Step.ORDER: (T.order, ""),
           Step.FILL: (T.fill, T.fill_review), Step.SAY: (T.say_learn, T.say)}
 
@@ -21,19 +20,18 @@ def card(p: Practice, item):
     while (k := p.key(screens.KEYS["front"], item=item)) not in ("enter", "known"):
         pass
     if k != "known":
-        back = screens.card_back(item, *p.round.exercise.back(item))
-        ui.draw(p.screen(*front, *back))
-        while (k := p.key(screens.KEYS["back"], item=item, phrase=True)) not in (*RATINGS, REPORT, "known"):
+        c = p.round.present(item)
+        ui.draw(p.screen(*front, *screens.card_back(item, c.senses, c.sentences)))
+        while (k := p.key(screens.KEYS["back"], item=item, phrase=True)) not in RATINGS:
             pass
-    if k == "known":
+    if RATINGS[k] == Rating.KNOWN:
         ui.good(T.too_easy_note)
         p.rest(PAUSE)
-        return KNOWN
-    return REPORTED if k == REPORT else p.round.exercise.rate(RATINGS[k])
+    return p.round.grade(item, RATINGS[k])
 
 
 def pick_meaning(p: Practice, item):
-    shown = p.round.exercise.options(item)
+    shown = p.round.present(item)
     p.play(item)
     at = 0
     while True:
@@ -45,8 +43,8 @@ def pick_meaning(p: Practice, item):
         if k == "tab":
             p.play(item, asked=True)
     picked = shown[at]
-    outcome = p.round.exercise.pick(item, picked)
-    if outcome is not RIGHT:
+    outcome = p.round.grade(item, picked)
+    if not outcome.clean:
         ui.draw(screens.choice(p.title, p.progress, item, shown, picked))
         p.after_wrong(item)
         p.key(screens.KEYS["continue"], item, phrase=True)
@@ -61,23 +59,23 @@ def type_out(p: Practice, item, task, prompt, answer, render, labels):
     ui.draw(screens.typed_result(p.title, p.progress, item, prompt, answer, result.clean))
     p.play(item, phrase=True)
     p.rest(PAUSE if result.clean else PAUSE_NOTE)
-    return result
+    return p.round.grade(item, result)
 
 
 def order(p: Practice, item, task=None):
-    task = task or EXERCISES[Step.ORDER].task(item)
+    task = task or p.round.present(item)
     return type_out(p, item, task, item.zh, item.en,
                     lambda done, missed: screens.order_line(task.parts, task.shuffled, done, missed),
                     screens.KEYS["order"])
 
 
 def fill(p: Practice, item):
-    fill_ = p.round.exercise
-    if (rebuild := fill_.rebuild(item)) is not None:
-        rebuilt = order(p, item, rebuild)
-        if not fill_.goes_on(rebuilt):
+    fill_in = p.round.present(item)
+    if fill_in.rebuild is not None:
+        rebuilt = order(p, item, fill_in.rebuild)
+        if not fill_in.goes_on(rebuilt):
             return rebuilt
-    task = fill_.task(item)
+    task = fill_in.filling
 
     def render(done, missed):
         return screens.fill_line(task.before, task.gap, task.after, task.spots[done], task.given, missed)
@@ -94,24 +92,24 @@ def speak(p: Practice, item):
         if k == "enter":
             p.speaker.stop()
             answer, _ = answers.heard(p.ear, p.round.heard)
-    said = p.round.exercise.judge(item, answer)
+    said = p.round.judge(item, answer)
     if said.verdict == Judged.UNJUDGED:
         ui.bad(T.unjudged)
     if said.verdict == Judged.RIGHT:
         ui.good(T.right)
         p.rest(PAUSE)
-        return RIGHT
+        return p.round.grade(item, said)
     if said.verdict == Judged.ALSO_RIGHT:
         ui.good(T.also_right.format(answer=item.use_en))
         if said.better:
             ui.show(screens.better_line(said.better, said.changed))
         p.key(screens.KEYS["next"], item, phrase=True)
-        return RIGHT
+        return p.round.grade(item, said)
     p.after_wrong(item)
     if said.unheard:
         ui.note(T.not_heard.format(words=T.word_joiner.join(said.unheard)))
     k = p.key(screens.KEYS["said" if answer else "next"], item, phrase=True)
-    return p.round.settle(said, answers.OBJECTIONS.get(k))
+    return p.round.grade(item, said, answers.OBJECTIONS.get(k))
 
 
 VIEWS = {Step.FLASH: card, Step.CHOOSE: pick_meaning, Step.ORDER: order, Step.FILL: fill, Step.SAY: speak}

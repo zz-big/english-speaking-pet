@@ -43,8 +43,7 @@ class Say(Exercise):
             return Spoken(Judged.ALSO_RIGHT, better, frozenset(changed_words(answer, better) if better else ()))
         return Spoken(Judged.WRONG, unheard=tuple(unheard(item.use_en, answer)))
 
-    @staticmethod
-    def outcome(said: Spoken, objection=None):
+    def grade(self, item, said: Spoken, objection=None):
         """A model that did not answer must not move a review."""
         if said.verdict in (Judged.RIGHT, Judged.ALSO_RIGHT) or objection and said.verdict != Judged.NONE:
             return RIGHT

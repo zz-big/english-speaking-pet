@@ -1,8 +1,17 @@
-from ...core.rules import Skill, Step
-from .base import Exercise, Score, register
+from dataclasses import dataclass
+
+from ...core.model import Example, Item, Sense
+from ...core.rules import Rating, Skill, Step
+from .base import KNOWN, REPORTED, Exercise, Score, register
 
 # knew it, unsure, forgot: as mistakes, so that one slip is hard and two are again.
-RATINGS = {"knew": 0, "unsure": 1, "forgot": 2}
+MISTAKES = {Rating.KNEW: 0, Rating.UNSURE: 1, Rating.FORGOT: 2}
+
+
+@dataclass(frozen=True)
+class Card:
+    senses: list[Sense]
+    sentences: list[Example]
 
 
 @register
@@ -12,9 +21,8 @@ class Flash(Exercise):
     skill = Skill.RECALL_ZH
     study = True
 
-    def back(self, item):
-        return self.library.senses(item.id), self.library.sentences(item.id)
+    def present(self, item: Item) -> Card:
+        return Card(self.library.senses(item.id), self.library.sentences(item.id))
 
-    @staticmethod
-    def rate(rating) -> Score:
-        return Score(RATINGS[rating])
+    def grade(self, item, given: Rating, objection=None):
+        return {Rating.KNOWN: KNOWN, Rating.REPORTED: REPORTED}.get(given) or Score(MISTAKES[given])

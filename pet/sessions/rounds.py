@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from enum import StrEnum
 
 from ..core.agenda import Agenda
@@ -16,7 +17,16 @@ class RoundKind(StrEnum):
     ONE = "one"  # one item practised on its own
 
 
+@dataclass(frozen=True)
+class RoundView:
+    step: str  # the exercise
+    kind: RoundKind
+    progress: tuple[int, int]  # items done, items in the round
+
+
 class Round:
+    """A run of one exercise. An interface asks it what to show and hands back what the learner gave."""
+
     def __init__(self, desk: Desk, exercise, items, kind, step_after=None, models=None):
         self.desk, self.kind, self.step_after = desk, kind, step_after
         self.exercise = exercise.bind(desk, models)
@@ -30,6 +40,21 @@ class Round:
         item = self.queue.pop(0)
         self.progress = (self.total - len({i.id for i in self.queue} | {item.id}), self.total)
         return item
+
+    def view(self) -> RoundView:
+        return RoundView(self.exercise.name, self.kind, self.progress)
+
+    def present(self, item):
+        return self.exercise.present(item)
+
+    def judge(self, item, answer):
+        return self.exercise.judge(item, answer)
+
+    def grade(self, item, given, objection=None):
+        if objection == Objection.MISHEARD and self.turn is not None:
+            self.desk.talk.mark_misheard(self.turn)
+        self.turn = None
+        return self.exercise.grade(item, given, objection)
 
     def record(self, item, outcome, seconds):
         progress, exercise = self.desk.progress, self.exercise
@@ -51,12 +76,6 @@ class Round:
     def heard(self, text, asr_ms):
         self.turn = self.desk.talk.log_turn("drill", text, True, asr_ms)
         return self.turn
-
-    def settle(self, judged, objection=None):
-        if objection == Objection.MISHEARD and self.turn is not None:
-            self.desk.talk.mark_misheard(self.turn)
-        self.turn = None
-        return self.exercise.outcome(judged, objection)
 
     def credit(self, entry_id, skill):
         """Writing it from Chinese shows it is also recognised."""

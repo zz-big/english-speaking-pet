@@ -1,4 +1,5 @@
 import random
+from dataclasses import dataclass
 
 from ...core.rules import DONE, Grade, Skill, Step
 from .base import EXERCISES, Exercise, Score, Typing, gap_of, register
@@ -21,6 +22,17 @@ class Filling(Typing):
         super().__init__(self.spots, lambda k, i: k == gap[self.spots[i]].lower())
 
 
+@dataclass(frozen=True)
+class FillIn:
+    rebuild: Typing | None  # the sentence put in order first
+    filling: Filling
+
+    @staticmethod
+    def goes_on(rebuilt: Score) -> bool:
+        """Not put back together: filling in is skipped and the rebuilding is the grade."""
+        return rebuilt.grade != Grade.AGAIN
+
+
 @register
 class Fill(Exercise):
     name = Step.FILL
@@ -32,15 +44,13 @@ class Fill(Exercise):
     def rebuild(item):
         """A sentence often forgotten is put in order first; None: straight to filling in."""
         if item.kind == "sentence" and item.weak and Step.ORDER in EXERCISES:
-            return EXERCISES[Step.ORDER].task(item)
+            return EXERCISES[Step.ORDER].present(item)
         return None
 
-    @staticmethod
-    def goes_on(rebuilt: Score) -> bool:
-        """Not put back together: filling in is skipped and the rebuilding is the grade."""
-        return rebuilt.grade != Grade.AGAIN
+    def present(self, item) -> FillIn:
+        return FillIn(self.rebuild(item), self.filling(item))
 
-    def task(self, item):
+    def filling(self, item):
         text, prompt, gap = item.use_en, item.use_zh, gap_of(item)
         if item.kind == "word" and item.weak:
             text, prompt, gap = another_sentence(self.library, item) or (text, prompt, gap)

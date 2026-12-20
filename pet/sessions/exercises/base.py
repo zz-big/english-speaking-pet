@@ -54,6 +54,14 @@ class Exercise:
     study = False
     library = progress = models = None
 
+    def present(self, item: Item):
+        """What is shown before the learner answers."""
+        return None
+
+    def grade(self, item: Item, given, objection=None) -> "Settled":
+        """What the answer comes to: `given` is what the learner gave, `objection` what they said of the verdict."""
+        return given
+
     def bind(self, desk, models=None):
         bound = copy.copy(self)
         bound.library, bound.progress, bound.models = desk.library, desk.progress, models

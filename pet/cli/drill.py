@@ -65,11 +65,12 @@ class Drill:
         return k
 
     def run(self, r):
-        learn, review = TITLES[r.exercise.name]
-        self.practice.title = {RoundKind.LEARN: learn, RoundKind.STUDY: learn, RoundKind.ONE: T.one}.get(r.kind, review)
-        view, self.practice.round = VIEWS[r.exercise.name], r
+        v = r.view()
+        learn, review = TITLES[v.step]
+        self.practice.title = {RoundKind.LEARN: learn, RoundKind.STUDY: learn, RoundKind.ONE: T.one}.get(v.kind, review)
+        view, self.practice.round = VIEWS[v.step], r
         while (item := r.next()) is not None:
-            self.practice.progress = r.progress
+            self.practice.progress = r.view().progress
             started = time.perf_counter()
             outcome = view(self.practice, item)
             r.record(item, outcome, time.perf_counter() - started)

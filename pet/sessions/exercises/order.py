@@ -20,6 +20,5 @@ class Ordering(Typing):
 class Order(Exercise):
     name = Step.ORDER
 
-    @staticmethod
-    def task(item):
+    def present(self, item) -> Ordering:
         return Ordering(item)

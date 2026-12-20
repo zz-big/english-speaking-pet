@@ -101,6 +101,18 @@ class Layers(unittest.TestCase):
                     isinstance(node.value, ast.Attribute) and node.value.attr == "session")):
                 self.assertTrue(callable(getattr(Chatting, node.attr, None)), f"cli/chat.py:{node.lineno} {node.attr}")
 
+    def test_the_drill_screens_ask_a_round_only_through_its_methods(self):
+        """What to show comes from Round.present and Round.view; an exercise is never reached past its round."""
+        from pet.sessions.rounds import Round
+        for name in ("cli/exercises.py", "cli/drill.py", "cli/practice.py"):
+            tree = ast.parse((PET / name).read_text())
+            for node in ast.walk(tree):
+                if isinstance(node, ast.ImportFrom):
+                    self.assertNotIn("exercises", (node.module or "").split(".")[1:], f"{name}:{node.lineno}")
+                if isinstance(node, ast.Attribute) and (getattr(node.value, "id", "") == "r" or (
+                        isinstance(node.value, ast.Attribute) and node.value.attr == "round")):
+                    self.assertTrue(callable(getattr(Round, node.attr, None)), f"{name}:{node.lineno} {node.attr}")
+
     def test_wording_needs_nothing(self):
         self.check([PET / "texts.py"], set())
 

@@ -108,8 +108,8 @@
 |---|---|
 | `study.py` | `Studying`：`rounds()` 给出这一批的到期卡片和新卡片两轮，`more()` 排下一批，`learned_today()` |
 | `test.py` | `Testing`：`anything()`、`rounds()` 按顺序给出各学习步骤和到期复习的轮次（到了才计算，前一轮会推进内容）、`one(item)` 单独练一个 |
-| `rounds.py` | `Round` / `Cards`：一轮里的排队，`next()` 给下一个内容和进度，`record(item, outcome, seconds)` 记录作答、决定是否重出、推进步骤；`confusions()` 给出混淆词，`heard()` 记录口头回答，`settle(judged, objection)` 在学习者提出异议（听错了 / 我这样说也行）后给出结果并标记听错 |
-| `exercises/` | 每种练习一个模块，`@register` 注册，只有逻辑；每轮用 `bind()` 拿到学习记录和模型：`flash` 的评分、`choose` 的选项和混淆记录、`order` / `fill` 的逐键输入状态（`Typing`）、`fill` 对常忘的句子先拼句子（`rebuild()`，拼不出就不再填空：`goes_on()`）、`say` 的判分结果（`Spoken`）和争议处理 |
+| `rounds.py` | `Round` / `Cards`：一轮里的排队，界面只通过它的方法接触练习（`test_layers` 检查）：`view()` 给出 `RoundView`（哪种练习、哪种轮次、进度），`next()` 给下一个内容，`present(item)` 给作答前要显示的东西，`judge()` 先判口述，`grade(item, given, objection)` 把学习者给的答案（和对判分的异议：听错了 / 我这样说也行）变成结果并标记听错，`record(item, outcome, seconds)` 记录作答、决定是否重出、推进步骤；`confusions()` 给出混淆词，`heard()` 记录口头回答 |
+| `exercises/` | 每种练习一个模块，`@register` 注册，只有逻辑；每轮用 `bind()` 拿到学习记录和模型。每种练习都有两个方法：`present(item)` 给出作答前要显示的东西，`grade(item, given, objection)` 给出结果（`Score`，或 `UNJUDGED` / `KNOWN` / `REPORTED`，合称 `Settled`）：`flash` 显示释义和例句（`Card`），按学习者的 `Rating` 评分；`choose` 给出选项并记下选错的混淆；`order` / `fill` 给出逐键输入状态（`Typing`），`fill` 对常忘的句子先拼句子（`FillIn.rebuild`，拼不出就不再填空：`FillIn.goes_on()`）；`say` 多一个 `judge()` 判分（`Spoken`），再按异议定结果 |
 | `translate.py` | `Translating`：本轮题目、`judge(question, said)`、`heard()`、`record(question, verdict, said, objection, seconds)`（异议和听错标记在这里处理），统计做了几句、对了几句 |
 | `conversation.py` | `Conversation`：模型看到的对话，一个不可变值（各行、前情提要和它盖住了前几行、说过的目标词）。说一句、回一句、写好提要、撤回一轮都返回新值：撤回就是回到这一轮之前的值，只保留没盖住撤回内容的提要；提要只落在它写的那几行上，这几行变了就丢弃 |
 | `chat.py` | `Chatting`：`view()` 给界面一个 `ChatView`（目标词、练习重点、开场话题、用上几个、说了几轮、对方最后一句），界面不读会话内部；`open()` 开场、`turn(text, voice)` 一轮对话，都以事件（`Event`：中文、用上目标词、开始回复、一句回复、回复完、失败、当场纠错）按显示顺序交给界面；后台中文翻译、语法检查和把旧句子压成前情提要、`hint()`、`undo()`；`review()` 结束对话并逐条给出解释好的纠错（`Correction`，带错误类型），`vote(correction, vote)` 记下评价；结束时在后台提取关于学习者的事，`remembered()` 给出新记住的和要确认的改动，`confirm(proposal, yes)` 记下回答 |
@@ -211,7 +211,7 @@ memory_decision(id, at, kind, observation_id, slot, value)       -- append only;
 
 | 要加 | 做法 | 不用改 |
 |---|---|---|
-| 一种练习 | `sessions/exercises/` 加逻辑模块并 `@register`，名字加进 `core/rules.PATHS`（或设 `reviews = True`）；`cli/exercises.py` 的 `VIEWS` 和 `TITLES` 各加一项，网页加一个组件 | `study.py`、`test.py`、`rounds.py`、其他练习 |
+| 一种练习 | `sessions/exercises/` 加逻辑模块（`present` / `grade`）并 `@register`，名字加进 `core/rules.PATHS`（或设 `reviews = True`）；`cli/exercises.py` 的 `VIEWS` 和 `TITLES` 各加一项，网页加一个组件 | `study.py`、`test.py`、`rounds.py`、其他练习 |
 | 一个功能页 | 一个会话，加 CLI 驱动和网页页面各一个 | 其他会话 |
 | 一种模型后端 | `config.toml` 里加一节，或写一个满足 `Models` 的类 | 会话和界面 |
 | 一本词书 | `dictionary/decks/` 里加列表，`decks.json` 里加一行 | 代码 |

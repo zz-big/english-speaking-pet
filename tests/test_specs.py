@@ -15,14 +15,14 @@ from pet.core import coach, context, profile, rules
 from pet.core.clock import FixedClock
 from pet.core.model import CallOutcome
 from pet.core.ports import Problem
-from pet.core.rules import Grade, Judged, Objection, Result, Skill, Step, Vote
+from pet.core.rules import Grade, Judged, Objection, Rating, Result, Skill, Step, Vote, steps_in_order
 from pet.core.model import ARTICLE_VIEWS, Article, Sentence, Settings, Term, Today
 from pet.core.text import language
 from pet.sessions import settings
 from pet.sessions.articles import Reading, RenderKind
 from pet.sessions.chat import EventKind
 from pet.sessions.conversation import Conversation
-from pet.sessions.exercises import EXERCISES, MISSED, RIGHT, UNJUDGED
+from pet.sessions.exercises import EXERCISES, KNOWN, MISSED, REPORTED, RIGHT, UNJUDGED
 from pet.sessions.exercises.base import slips_for
 from pet.sessions.exercises.flash import Flash
 from pet.sessions.exercises.say import Spoken, Say
@@ -96,6 +96,8 @@ class Learning(unittest.TestCase):
                          table)
         self.assertEqual(tuple(Skill), ("recall_zh", "recall_en", "say"))
         self.assertEqual(set(cli_exercises.VIEWS), set(EXERCISES))
+        self.assertEqual(set(cli_exercises.TITLES), set(EXERCISES))
+        self.assertLessEqual(set(steps_in_order()), set(EXERCISES))  # every step on a path has its exercise
 
     def test_slips_allowed(self):
         table = {1: 1, 4: 1, 9: 1, 10: 2, 14: 2, 15: 3}  # letters to write: mistakes still counted as remembered
@@ -113,9 +115,11 @@ class Learning(unittest.TestCase):
         self.assertEqual([k.value for k in found.keys], ["strong", "learning", "fading", "weak"])
 
     def test_card_ratings(self):
-        table = {"knew": "good", "unsure": "hard", "forgot": "again"}
-        self.assertEqual({r: Flash.rate(r).grade for r in table}, table)
-        self.assertEqual(cli_exercises.RATINGS, {"1": "knew", "2": "unsure", "3": "forgot"})
+        table = {"knew": "good", "unsure": "hard", "forgot": "again", "known": KNOWN, "reported": REPORTED}
+        self.assertEqual(set(Rating), set(table))
+        self.assertEqual({r: (lambda g: getattr(g, "grade", g))(Flash().grade(None, Rating(r))) for r in table}, table)
+        self.assertEqual(cli_exercises.RATINGS, {"1": "knew", "2": "unsure", "3": "forgot", "report": "reported",
+                                                 "known": "known"})
 
 
 class Judging(unittest.TestCase):
@@ -148,7 +152,7 @@ class Judging(unittest.TestCase):
         }
         self.assertEqual(set(Judged), {v for v, _ in table})
         for (verdict, objection), outcome in table.items():
-            self.assertIs(Say.outcome(Spoken(Judged(verdict)), objection), outcome, (verdict, objection))
+            self.assertIs(Say().grade(None, Spoken(Judged(verdict)), objection), outcome, (verdict, objection))
 
     def test_translation_counts_right(self):
         table = {  # (verdict, something said, objection): counts as right

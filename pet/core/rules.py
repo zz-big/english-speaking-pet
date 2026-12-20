@@ -39,6 +39,15 @@ class Grade(StrEnum):
     AGAIN = "again"
 
 
+class Rating(StrEnum):
+    """What the learner says of a card once its back is shown, or of the word on its front."""
+    KNEW = "knew"
+    UNSURE = "unsure"
+    FORGOT = "forgot"
+    KNOWN = "known"  # too easy to keep studying
+    REPORTED = "reported"  # the card is wrong
+
+
 class Objection(StrEnum):
     MISHEARD = "misheard"
     FINE = "fine"

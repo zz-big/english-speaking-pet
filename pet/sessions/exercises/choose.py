@@ -26,10 +26,10 @@ class Choose(Exercise):
     name = Step.CHOOSE  # recognition is reviewed by studying cards (flash), so choosing is only a first test
     skill = Skill.RECALL_ZH
 
-    def options(self, item):
+    def present(self, item: Item) -> list[Item]:
         return options(self.library, self.progress, item)
 
-    def pick(self, item: Item, picked: Item):
+    def grade(self, item: Item, picked: Item, objection=None):
         if picked.id == item.id:
             return RIGHT
         self.progress.confused(item.id, picked.id)
