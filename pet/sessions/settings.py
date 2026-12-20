@@ -2,14 +2,14 @@ from dataclasses import dataclass
 
 from ..core import profile
 from ..core.ports import Library, Profile, SettingsStore
-from ..core.rules import CHAT_LEVELS
+from ..core.rules import CHAT_LEVELS, Speed, Timing
 from .views import SettingsView
 
-SPEEDS = ("slow", "normal", "fast", "auto")
-TIMINGS = ("end", "now", "off")
+SPEEDS = tuple(Speed)
+TIMINGS = tuple(Timing)
 PER_DAY = ("10", "20", "30")
 MOST_PER_DAY = 200
-RATES = {"slow": 130, "normal": 165, "fast": 195}  # words a minute
+RATES = {Speed.SLOW: 130, Speed.NORMAL: 165, Speed.FAST: 195}  # words a minute
 LEVELS = tuple(CHAT_LEVELS)
 VOICES = (False, True)
 KINDS = ("llm", "asr")
@@ -106,7 +106,7 @@ class Setting:
 
     def speech_rate(self):
         s = self.load()
-        return RATES[CHAT_LEVELS[s.chat_level].speed if s.speed == "auto" else s.speed]
+        return RATES[CHAT_LEVELS[s.chat_level].speed if s.speed == Speed.AUTO else s.speed]
 
     def models(self, kind):
         return self.chosen.options(kind), self.chosen.current(kind).id

@@ -4,7 +4,7 @@ from enum import StrEnum
 from typing import Iterator, Protocol, runtime_checkable
 
 from .clock import Clock
-from .rules import Result
+from .rules import Language, Result
 from .profile import Decision, Fact, Observation
 from .model import (Article, CardState, Confusion, Deck, DeckProgress, Example, ExerciseStat, Forgotten, Graded,
                     Item, Memory, ModelCall, OwnEntry, Paragraph, Term, Phrase, Sense, Sentence, Settings, Tech)
@@ -35,7 +35,7 @@ SAMPLE_RATE = 16000  # speech is mono int16 samples at this rate, from the micro
 
 @runtime_checkable
 class Recognizer(Protocol):
-    def transcribe(self, samples, language: str = "English") -> str: ...
+    def transcribe(self, samples, language: Language = Language.ENGLISH) -> str: ...
 
 
 @runtime_checkable

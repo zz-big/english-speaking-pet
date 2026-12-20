@@ -2,7 +2,7 @@ import datetime as dt
 from dataclasses import dataclass, replace
 
 from .clock import Clock
-from .rules import ENDED, NOW, SINGLE_SLOTS
+from .rules import ENDED, NOW, SINGLE_SLOTS, DecisionKind
 from .text import words
 
 STALE_DAYS = 90  # unmentioned this long, a fact is kept but no longer brought up
@@ -26,7 +26,7 @@ class Observation:
 
 @dataclass(frozen=True)
 class Decision:
-    kind: str
+    kind: DecisionKind
     observation_id: int | None = None
     slot: str = ""
     value: str = ""
@@ -64,14 +64,14 @@ def same_thing(a, b):
 
 
 def answer(proposal: Proposal, yes: bool) -> Decision:
-    return Decision("yes" if yes else "no", proposal.observation.id)
+    return Decision(DecisionKind.YES if yes else DecisionKind.NO, proposal.observation.id)
 
 
 def merge(observations, decisions):
     """The facts as they stand and the changes waiting for the learner: rebuilt from the logs each time.
     Learning something new needs no question; ending or replacing what is known does."""
-    answers = {d.observation_id: d.kind for d in decisions if d.kind in ("yes", "no")}
-    forgotten = [(d.slot, d.value) for d in decisions if d.kind == "forget"]
+    answers = {d.observation_id: d.kind for d in decisions if d.kind in (DecisionKind.YES, DecisionKind.NO)}
+    forgotten = [(d.slot, d.value) for d in decisions if d.kind == DecisionKind.FORGET]
     facts, waiting = [], {}
 
     def forgot(slot, value):
@@ -100,7 +100,7 @@ def merge(observations, decisions):
             waiting[change] = Proposal(o, changes)
             continue
         waiting.pop(change, None)  # the same change said twice in a chat is asked once and answered for both
-        if answer == "yes":
+        if answer == DecisionKind.YES:
             facts.remove(changes)
             if o.status == NOW:
                 facts.append(Fact(o.slot, o.value, o.at, o.at, 1, o.date, o.quote, o.id))

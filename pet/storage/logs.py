@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 from ..core.model import CallOutcome, CallStat, CardState, ExerciseStat, Forgotten, Tech
 from ..core.profile import Decision, Observation
-from ..core.rules import KNOWN, Result
+from ..core.rules import KNOWN, DecisionKind, Result
 from . import sql
 from .rows import as_time, stamp, timed, values_of
 
@@ -101,7 +101,7 @@ class SqlProfile:
                     decision.value)
 
     def decisions(self):
-        return [Decision(**r) for r in map(dict, self.db.all(sql.DECISIONS))]
+        return [Decision(**r | {"kind": DecisionKind(r["kind"])}) for r in map(dict, self.db.all(sql.DECISIONS))]
 
     def opened_with(self, fact):
         self.db.run(sql.ADD_TOPIC, self.db.now(), fact.slot if fact else "", fact.value if fact else "")

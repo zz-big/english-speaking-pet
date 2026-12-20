@@ -2,16 +2,50 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 
+class Level(StrEnum):
+    """The chat level a learner chose."""
+    BEGINNER = "beginner"
+    INTERMEDIATE = "intermediate"
+    ADVANCED = "advanced"
+
+
+class Speed(StrEnum):
+    SLOW = "slow"
+    NORMAL = "normal"
+    FAST = "fast"
+    AUTO = "auto"  # as the chat level says
+
+
+class Timing(StrEnum):
+    """When chat corrections are given."""
+    END = "end"
+    NOW = "now"
+    OFF = "off"
+
+
+class DecisionKind(StrEnum):
+    """The learner's word on what the app remembers, as stored in memory_decision.kind."""
+    YES = "yes"  # the change asked about stands
+    NO = "no"
+    FORGET = "forget"  # this value, for good
+
+
+class Language(StrEnum):
+    """What a recording is heard as."""
+    ENGLISH = "English"
+    CHINESE = "Chinese"
+
+
 @dataclass(frozen=True)
 class ChatLevel:
-    speed: str
+    speed: Speed
     translate_rank: int
 
 
 CHAT_LEVELS = {
-    "beginner": ChatLevel("slow", 2000),
-    "intermediate": ChatLevel("normal", 5000),
-    "advanced": ChatLevel("fast", 20000),
+    Level.BEGINNER: ChatLevel(Speed.SLOW, 2000),
+    Level.INTERMEDIATE: ChatLevel(Speed.NORMAL, 5000),
+    Level.ADVANCED: ChatLevel(Speed.FAST, 20000),
 }
 
 

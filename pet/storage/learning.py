@@ -1,5 +1,7 @@
+import contextlib
 import dataclasses
 import json
+from enum import StrEnum
 from typing import TYPE_CHECKING
 
 from ..core import memory as rules_of_memory
@@ -128,9 +130,14 @@ class SqlSettings:
         self.db = db
 
     def load(self):
-        # A key no longer in Settings (say, the old level) is left alone.
-        return Settings(**{r["key"]: self._parse(r["key"], r["value"]) for r in self.db.all(sql.SETTINGS)
-                           if r["key"] in self.FIELDS})
+        # A key no longer in Settings (say, the old level), or a value no longer allowed, is left alone: the default
+        # stands.
+        chosen = {}
+        for r in self.db.all(sql.SETTINGS):
+            if r["key"] in self.FIELDS:
+                with contextlib.suppress(ValueError):
+                    chosen[r["key"]] = self._parse(r["key"], r["value"])
+        return Settings(**chosen)
 
     def save(self, **changes):
         for key, value in changes.items():
@@ -140,6 +147,8 @@ class SqlSettings:
 
     def _parse(self, key, text):
         kind = self.FIELDS[key]
+        if isinstance(kind, type) and issubclass(kind, StrEnum):
+            return kind(text)
         return text == "1" if kind in (bool, "bool") else int(text) if kind in (int, "int") else text
 
     def _text(self, key, value):

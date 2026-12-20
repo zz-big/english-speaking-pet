@@ -6,12 +6,13 @@ import threading
 import wave
 
 from ..core.ports import SAMPLE_RATE, MalformedAnswer, ModelError, Truncated
+from ..core.rules import Language
 from ..core.text import printable
 from .llama import MALFORMED, LlamaServer, post, post_form, stream
 
 # Separate slots keep the chat prompt cached while corrections run (llama-server started here only).
 CHAT_SLOT, CHECK_SLOT = 0, 1
-LANGUAGE_CODES = {"English": "en", "Chinese": "zh"}
+LANGUAGE_CODES = {Language.ENGLISH: "en", Language.CHINESE: "zh"}
 KINDS = ("asr", "llm")
 
 
@@ -110,7 +111,7 @@ class ServerModels:
             self._stop(kind)
         return False
 
-    def transcribe(self, samples, language="English"):
+    def transcribe(self, samples, language=Language.ENGLISH):
         asr = self._endpoint("asr")
         if asr.api == "transcriptions":
             r = post_form(asr.base + "/audio/transcriptions",

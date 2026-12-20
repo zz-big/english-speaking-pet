@@ -1,6 +1,7 @@
 from ..core import profile
 from ..core.agenda import Agenda
 from ..core.ports import Profile
+from ..core.rules import DecisionKind
 
 
 class Memories:
@@ -20,7 +21,7 @@ class Memories:
 
     def forget(self, fact: profile.Fact):
         """For good: the same thing said again is not taken up."""
-        self.learner.decide(profile.Decision("forget", None, fact.slot, fact.value))
+        self.learner.decide(profile.Decision(DecisionKind.FORGET, None, fact.slot, fact.value))
 
     def mistakes(self):
         return self.agenda.mistakes()

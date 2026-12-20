@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from ..agent.correct import check, explain
 from ..core.model import OwnEntry
 from ..core.ports import ModelError, TalkLog
-from ..core.rules import Vote
+from ..core.rules import Timing, Vote
 from .background import Background
 
 MAX_CORRECTIONS = 3
@@ -47,12 +47,12 @@ class Checker:
 
     def start(self, line: LearnerLine | None):
         """In the background: the model is idle while the learner talks."""
-        if self.timing != "off" and line is not None and line.check is None:
+        if self.timing != Timing.OFF and line is not None and line.check is None:
             line.check = self.background.submit(check, self.models, line.text)
 
     def now(self, line: LearnerLine):
         """A correction to give straight away, if that is the setting."""
-        if self.timing != "now":
+        if self.timing != Timing.NOW:
             return None
         self.start(line)
         return self.better(line)
@@ -65,7 +65,7 @@ class Checker:
             return None
 
     def review(self, lines: list[LearnerLine]) -> Review | None:
-        if self.timing == "off" or not lines:
+        if self.timing == Timing.OFF or not lines:
             return None
         found = [(t.text, better) for t in lines if (better := self.better(t))]
         return Review(len(lines), len(found), self.explained(found[:MAX_CORRECTIONS]),

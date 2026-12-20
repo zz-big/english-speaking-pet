@@ -2,7 +2,7 @@ import datetime as dt
 from dataclasses import dataclass, field
 from enum import StrEnum
 
-from .rules import HARD_AFTER, NEW, Skill
+from .rules import HARD_AFTER, NEW, Level, Skill, Speed, Timing
 
 
 @dataclass(frozen=True)
@@ -122,9 +122,9 @@ class Today:
 @dataclass(frozen=True)
 class Settings:
     deck: str = ""
-    chat_level: str = "intermediate"
-    speed: str = "auto"
-    correct: str = "end"
+    chat_level: Level = Level.INTERMEDIATE
+    speed: Speed = Speed.AUTO
+    correct: Timing = Timing.END
     new_per_day: int = 30
     silent: bool = True
     llm_model: str = ""

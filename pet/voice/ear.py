@@ -2,6 +2,7 @@ import time
 from dataclasses import dataclass
 
 from ..core.ports import MicrophoneError, ModelError, Models, Microphone, Problem
+from ..core.rules import Language
 
 SHORTEST = 0.3  # seconds
 NOISY = 20  # dB, signal to noise
@@ -41,7 +42,7 @@ class Ear:
         self.warned_noise = self.warned_noise or noisy
         t = time.perf_counter()
         try:
-            text = self.models.transcribe(samples, "Chinese") if chinese else self.models.transcribe(samples)
+            text = self.models.transcribe(samples, Language.CHINESE if chinese else Language.ENGLISH)
         except ModelError:
             return Heard(problem=Problem.NO_MODEL, noisy=noisy)
         self.asr_ms = round((time.perf_counter() - t) * 1000)

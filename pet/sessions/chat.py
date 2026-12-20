@@ -6,7 +6,7 @@ from ..core import coach, context, profile
 from ..core.agenda import Agenda
 from ..core.model import Phrase
 from ..core.ports import ModelError, Profile, SettingsStore
-from ..core.rules import Skill
+from ..core.rules import Level, Skill
 from ..core.text import contains, words
 from ..agent import assist
 from ..agent import chat as talk
@@ -154,7 +154,7 @@ class Chatting:
             yield Failed()
             return
         self.talk = self.talk.replied(" ".join(parts or [talk.SORRY]))
-        at_once = translate or self.level == "beginner"
+        at_once = translate or self.level == Level.BEGINNER
         self.chinese.replied(self.last, at_once)
         yield Done("" if parts else talk.SORRY)
         if at_once:

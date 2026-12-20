@@ -2,7 +2,7 @@ import re
 from collections.abc import Iterator
 
 from ..core.ports import Truncated
-from ..core.rules import Task
+from ..core.rules import Level, Task
 from .runtime import Runner
 
 PERSONA = """You are a warm, curious friend chatting by voice with an adult Chinese learner of English.
@@ -11,9 +11,9 @@ React in one short sentence, then ask at most one simple question. Prefer what, 
 Never correct or comment on the learner's English; react to what they mean.
 The text comes from speech recognition and may contain wrong words. If it makes no sense, say you did not catch it and ask again.
 Plain spoken English only: no emoji, no lists, no Chinese."""
-LEVELS = {"beginner": "The learner is a beginner. Use only the most common words. Every sentence has at most 7 words.",
-          "intermediate": "Use everyday words and sentences of at most 15 words.",
-          "advanced": "Use natural, varied English as with a fluent friend."}
+LEVELS = {Level.BEGINNER: "The learner is a beginner. Use only the most common words. Every sentence has at most 7 words.",
+          Level.INTERMEDIATE: "Use everyday words and sentences of at most 15 words.",
+          Level.ADVANCED: "Use natural, varied English as with a fluent friend."}
 PHRASES = """
 The learner is practising the words and sentences below. When the talk allows, ask about a situation in their own life
 where they would use one, so that they get to say it. Never say these sentences yourself.
@@ -87,13 +87,25 @@ def cut_short(pieces):
         pass
 
 
+# A full stop after these ends no sentence: said apart, "Mr." would be spoken as a sentence on its own.
+ABBREVIATIONS = {"mr", "mrs", "ms", "dr", "st", "vs", "etc", "e.g", "i.e", "a.m", "p.m", "u.s"}
+
+
 def sentences(pieces):
     """So speech can start early."""
     buf = ""
     for piece in pieces:
         buf += piece
-        while m := re.search(r"[.!?][\"')]*\s+", buf):
-            yield buf[:m.end()].strip()
-            buf = buf[m.end():]
+        while end := sentence_end(buf):
+            yield buf[:end].strip()
+            buf = buf[end:]
     if buf.strip():
         yield buf.strip()
+
+
+def sentence_end(text):
+    for m in re.finditer(r"[.!?][\"')]*\s+", text):
+        word = re.search(r"[\w.]*$", text[:m.start()]).group().lower()
+        if text[m.start()] != "." or word not in ABBREVIATIONS:
+            return m.end()
+    return None

@@ -26,6 +26,7 @@ from pet.sessions.background import Inline
 from pet.sessions.conversation import Conversation
 from pet.sessions.stats import Stats
 from pet.agent import judge as agent_judge
+from pet.agent import memory as agent_memory
 from pet.agent.runtime import Runner
 from pet.cli import exercises
 from pet.sessions.exercises import EXERCISES, base, choose, say
@@ -49,7 +50,7 @@ from pet.core.agenda import Agenda
 from pet.core import memory as core_memory
 from pet.core.model import Item, Memory, OwnEntry, Settings
 from pet.core.clock import FixedClock
-from pet.core.rules import DONE
+from pet.core.rules import DONE, Speed, Timing
 from pet.core.text import contains, printable, same
 from pet.texts import Done, Exercises
 
@@ -74,6 +75,15 @@ class Text(unittest.TestCase):
     def test_sentences_split_while_streaming(self):
         self.assertEqual(list(sentences(["Hi the", "re! How are", " you? I", "'m fine"])),
                          ["Hi there!", "How are you?", "I'm fine"])
+        table = [  # a reply: the sentences it is said as
+            ("Did Mr. Smith call? Yes.", ["Did Mr. Smith call?", "Yes."]),
+            ("Meet at 9 a.m. tomorrow. OK?", ["Meet at 9 a.m. tomorrow.", "OK?"]),
+            ("Fruit, e.g. apples, is good. Right!", ["Fruit, e.g. apples, is good.", "Right!"]),
+            ("It costs 3.5 dollars. Cheap.", ["It costs 3.5 dollars.", "Cheap."]),
+            ("I met the doctor. Dr. Lee was kind.", ["I met the doctor.", "Dr. Lee was kind."]),
+        ]
+        for reply, said in table:
+            self.assertEqual(list(sentences(reply)), said, reply)
 
 
 class Quality(unittest.TestCase):
@@ -86,6 +96,18 @@ class Quality(unittest.TestCase):
         seconds, snr = quality(loud.astype(np.int16))
         self.assertAlmostEqual(seconds, 1.0, delta=0.1)
         self.assertGreater(snr, 30)
+
+
+class Extracting(unittest.TestCase):
+    def test_a_fact_stands_only_on_whole_words_the_learner_said(self):
+        def found(quote):
+            fact = {"slot": "hobby", "value": "cooking", "status": "now", "date": "", "quote": quote}
+            run = Runner(types.SimpleNamespace(ask=lambda *a: {"facts": [fact]}))
+            return [f[1] for f in agent_memory.extract(run, "2026-12-19", [], ["I love cooking with my mum."])]
+        table = {"I love cooking": ["cooking"], "love cooking with": ["cooking"], "I LOVE cooking!": ["cooking"],
+                 "cook": [], "I love cook": [], "I love baking": []}
+        for quote, expected in table.items():
+            self.assertEqual(found(quote), expected, quote)
 
 
 class Speech(unittest.TestCase):
@@ -1025,6 +1047,10 @@ class StoreCase(unittest.TestCase):
         self.assertEqual((s.silent, s.new_per_day, s.deck), (False, 12, "daily"))
         with self.assertRaises(KeyError):
             self.records.settings.save(colour="red")
+        self.records.settings.save(speed="fast", correct="never")  # "never" is no timing (any more)
+        s = self.records.settings.load()
+        self.assertEqual((s.speed, s.correct), (Speed.FAST, Timing.END))
+        self.assertIsInstance(s.speed, Speed)
 
     def test_deck_is_picked_by_its_number_among_all(self):
         answers = iter(["0", "x", "2"])  # not a deck number twice; then the exam deck, after the everyday one

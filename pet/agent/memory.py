@@ -35,7 +35,7 @@ def extract(run: Runner, today, remembered, lines):
     found = []
     for f in run.ask(Task.EXTRACT, EXTRACT_PROMPT, user, EXTRACT_SCHEMA, max_tokens=700)["facts"]:
         quote = " ".join(words(f["quote"]))
-        line = next((i for i, text in said.items() if quote and quote in text), None)
+        line = next((i for i, text in said.items() if quote and f" {quote} " in f" {text} "), None)  # whole words
         if line is not None and f["value"].strip():
             date = on_weekday(day, lines[line]) if f["slot"] == "event" and f["status"] == NOW else None
             found.append((f["slot"], f["value"].strip(), f["status"], date or iso_date(f["date"]), line))
