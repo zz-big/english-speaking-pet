@@ -1,14 +1,15 @@
 # AGENTS.md
 
-Offline English speaking partner for Chinese adults, in the terminal and a desktop window, on macOS and Windows. Read `docs/` first:
-`product.md` (features, page designs), `architecture.md` (layers, modules, data, platforms; the desktop app has its
-home, study, test, translate, stats and settings pages so far; Windows support is written but not yet tried on Windows), `dictionary.md` (dictionary format).
+Offline English speaking partner for Chinese adults, in the terminal and a desktop window, on macOS and Windows.
+Read `docs/` first: `product.md` (features, page designs), `architecture.md` (layers, modules, data, platforms;
+Windows support is written but not yet tried on Windows), `dictionary.md` (dictionary format).
 
 ## Commands
 
 ```bash
 ./setup                                   # first time: packages, built-in models, data/content.db
-./talk                                    # run (--app: the desktop window; --mute: no speech; --tech: technical data only)
+./talk                                    # run in the terminal (--mute: no speech; --tech: technical data only)
+./talk --app                              # run in a desktop window
 uv run python -m unittest discover tests  # no models or mic; after every change
 uv run --group dev ruff check .           # after every change
 UPDATE_SNAPSHOTS=1 uv run python -m unittest discover tests -k test_screens -k test_desktop   # then review the diff

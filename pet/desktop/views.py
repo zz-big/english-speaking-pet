@@ -1,14 +1,17 @@
-from ..core.model import Item
+from ..core.model import Article, Item, Paragraph
 from ..core.profile import Fact, Proposal
-from ..core.rules import DayStep, EntryKind, FactStatus, Grade, Judged, Objection
+from ..core.rules import ArticleView, DayStep, EntryKind, FactStatus, Grade, Judged, Language, Objection, Vote
+from ..sessions.articles import chinese, english
+from ..sessions.chat import ChatView
+from ..sessions.checking import Correction
 from ..sessions.exercises.flash import Card
 from ..sessions.exercises.say import Spoken
 from ..sessions.study import Finished
 from ..sessions.translate import Verdict
 from ..sessions.settings import VOICES
 from ..sessions.views import Ahead, MenuView, SettingsView, SkillView, StatsView
-from ..texts import (App, Common, Detail, Done, Drill, Errors, Exercises, Memory, Menu, Settings, Stats,
-                     Translate)
+from ..texts import (App, Articles, Chat, Common, Detail, Done, Drill, Errors, Exercises, Memory, Menu, Settings, Stats,
+                     Summary, Translate)
 
 
 def button(action, label, key=None, value=None, primary=False):
@@ -404,3 +407,111 @@ def translate_end(done, right, ahead: Ahead | None):
     if ahead is None:
         return message(Translate.title, lines, [button("back", Common.to_menu, "enter", primary=True)])
     return day_after(Translate.title, lines, ahead)
+
+
+# Chat
+
+def line(who, text, zh=""):
+    """A line of the talk: "you", "pet", or a note ("", "good", "bad")."""
+    return {"who": who, "text": text, "zh": zh}
+
+
+def chat_about(v: ChatView):
+    lines = [Chat.topic.format(slot=Memory.slots[v.topic.slot], value=v.topic.value,
+                               date=Memory.on.format(date=v.topic.date) if v.topic.date else "")] if v.topic else []
+    if v.practise:
+        lines.append(Chat.practise.format(kind=Memory.kinds[v.practise]))
+    return lines
+
+
+def chat(v: ChatView, lines, used, silent):
+    """The talk so far; the friend's next line streams in as "reply" and "sentence" events."""
+    buttons = [button("end", Chat.end, "esc"), button("undo", Chat.undo, "q"), button("again", Chat.again, "tab"),
+               button("translate", Chat.translate, "a"), button("hint", Chat.hint, "r")]
+    return view("chat", Chat.title, None, buttons, about=chat_about(v), lines=list(lines),
+                targets={"heading": Chat.targets, "words": [{"text": en, "used": en in used} for en in v.targets]}
+                if v.targets else None, mic=None if silent else mic(Chat.talk), field=Chat.typing.strip(),
+                you=Chat.you.format(text="").strip(), pet=Chat.pet)
+
+
+def hint(zh, en):
+    """Only the first English words, so the learner still builds the reply."""
+    return [line("", Chat.could_say.format(zh=zh)), line("", Chat.opening.format(words=" ".join(en.split()[:3])))]
+
+
+def stop_ask():
+    return message(Chat.title, [Chat.stop], [button("back", Chat.stop_no, "esc"),
+                                             button("stop", Chat.stop_yes, "enter", primary=True)])
+
+
+def correction(c: Correction, n, total):
+    """One of the mistakes found, to vote on: worth reviewing, fine as it was, or misheard."""
+    lines = [Summary.heard.format(text=c.heard), Summary.better.format(text=c.better)]
+    if c.reason is None:
+        return message(Summary.title, [*lines, Summary.no_reason], [button("next", Common.next, "enter", primary=True)],
+                       (n, total))
+    return message(Summary.title, [*lines, Summary.reason.format(text=c.reason), Summary.zh.format(text=c.zh)],
+                   [button("vote", Summary.misheard, "q", Vote.MISHEARD),
+                    button("vote", Summary.fine, "w", Vote.UNNEEDED),
+                    button("vote", Summary.add, "enter", Vote.USEFUL, True)], (n, total))
+
+
+def learned(facts):
+    return Memory.learned.format(list=Memory.joiner.join(fact_line(f) for f in facts))
+
+
+# Articles
+
+def articles(items: list[Article]):
+    rows = [option(a.id, a.title, text=(a.read_at or a.created_at).astimezone().strftime("%m-%d") if a.done
+                   else Articles.partly.format(done=a.translated, total=a.paragraphs)) for a in items]
+    return pick(Articles.title, [("", [*rows, option("paste", Articles.paste)])],
+                note="" if items else Articles.none)
+
+
+def pasting():
+    """A box to paste into; the page sends what it holds as "preview" while it changes, and "answer" to save it."""
+    return view("paste", Articles.paste, None, [button("back", Articles.cancel, "esc"),
+                                                {**button("answer", Articles.save, primary=True), "field": True}],
+                how=Articles.paste_how)
+
+
+def pasted(parts):
+    """What the text pasted will be saved as, or "" when there is nothing in it."""
+    if not parts:
+        return ""
+    title, lang, paragraphs = parts
+    size = sum(len(p.split()) if lang == Language.ENGLISH else len(p) for p in paragraphs)
+    return Articles.pasted.format(title=title, lang=Articles.langs[lang], n=len(paragraphs),
+                                  size=Articles.sizes[lang].format(n=size))
+
+
+def article(a: Article, paragraphs: list[Paragraph], failed=(), translating=False):
+    """The whole article, in the view the learner chose; `place` keeps the page where it was scrolled when only
+    the translation changes."""
+    def missing(p):
+        return {"text": Articles.failed if p.n in failed else Articles.translating if translating
+                else Articles.untranslated, "missing": True}
+
+    def part(text, p):
+        return {"text": text, "missing": False} if text is not None else missing(p)
+    shown = []
+    for p in paragraphs:
+        en, zh = english(a, p), chinese(a, p)
+        parts = {ArticleView.BOTH: [part(en, p), part(zh, p)], ArticleView.ENGLISH: [part(en, p)],
+                 ArticleView.CHINESE: [part(zh, p)]}[a.view]
+        shown.append({"n": p.n, "parts": parts, "english": en is not None})
+    buttons = [button("view", Articles.view, "a")]
+    if not translating:
+        if any(p.target is None for p in paragraphs):
+            buttons.append(button("go_on", Articles.go_on))
+        buttons += [button("retranslate", Articles.retranslate), button("rename", Articles.rename),
+                    button("delete", Articles.delete)]
+    return view("article", a.title, None, [*buttons, button("back", Common.back, "esc")], place=f"article:{a.id}",
+                under=Articles.machine.format(direction=Articles.directions[a.lang], view=Articles.views[a.view]),
+                paragraphs=shown, lang=a.lang)
+
+
+def delete_ask(title):
+    return message(Articles.title, [Articles.delete_ask.format(title=title)],
+                   [button("back", Common.cancel, "esc"), button("delete", Articles.delete, "enter", primary=True)])

@@ -288,8 +288,26 @@ input[type="text"]:focus { border-color: var(--accent); box-shadow: 0 0 0 3px va
 .body > p { margin: 0; }
 .skill h3 { margin: 0 0 14px; font-size: 15px; font-weight: 500; }
 .curve { display: flex; gap: 8px; align-items: flex-end; }
-.point { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12px; color: var(--soft); }
-.column { width: 100%; max-width: 44px; height: 70px; display: flex; align-items: flex-end; background: var(--bg); border-radius: 5px; }
+.point {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--soft);
+}
+
+.column {
+  width: 100%;
+  max-width: 44px;
+  height: 70px;
+  display: flex;
+  align-items: flex-end;
+  background: var(--bg);
+  border-radius: 5px;
+}
+
 .column i { display: block; width: 100%; background: var(--accent); border-radius: 5px; }
 .grades { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 14px; font-size: 13px; color: var(--soft); }
 .grade.good b { color: var(--good); }
@@ -328,6 +346,44 @@ button.chip:hover { border-color: var(--accent); }
 .feedback p { margin: 4px 0; }
 .answer { width: min(520px, 100%); display: flex; flex-direction: column; gap: 4px; }
 .answer .en { font-size: 20px; font-weight: 600; }
+
+/* Chat */
+
+.chat .about p { margin: 0 0 6px; }
+.chat .about .chip { margin-left: 8px; font-size: 14px; padding: 3px 10px; }
+.chip.used-good { color: var(--good); background: var(--good-soft); }
+.log { display: flex; flex-direction: column; gap: 12px; flex: 1; }
+.said { max-width: 78%; padding: 10px 14px; border-radius: 14px; background: var(--panel); box-shadow: var(--shadow); }
+.said p { margin: 0; white-space: pre-wrap; user-select: text; }
+.said .who { font-size: 12px; color: var(--faint); }
+.said .zh { color: var(--soft); margin-top: 4px; }
+.said.you { align-self: flex-end; background: var(--accent-soft); }
+.said.pet { align-self: flex-start; }
+.aside-line { margin: 0; text-align: center; font-size: 14px; color: var(--soft); }
+.aside-line.good { color: var(--good); }
+.aside-line.bad { color: var(--bad); }
+.chat .talk { width: 100%; flex-direction: row; position: sticky; bottom: 0; padding: 12px 0 0; background: var(--bg); }
+.chat .talk input { flex: 1; }
+
+/* Articles */
+
+textarea {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel);
+  resize: vertical;
+  outline: none;
+  line-height: 1.6;
+}
+
+textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.reading { gap: 22px; }
+.paragraph { display: flex; gap: 6px; align-items: flex-start; }
+.paragraph p { margin: 0; user-select: text; font-size: 16px; line-height: 1.75; }
+.paragraph p.second { color: var(--soft); margin-top: 6px; }
+.paragraph .play { margin-top: 2px; }
 
 /* Notes */
 

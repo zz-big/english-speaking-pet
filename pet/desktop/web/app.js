@@ -54,13 +54,15 @@ const app = (() => {
   }
 
   function draw(view) {
+    const main = document.getElementById("main");
+    const stay = shown && view.place && view.place === shown.place ? main.scrollTop : 0; // the same thing again
     shown = view;
     keyHandler = eventHandler = null;
     listening = false;
     document.body.classList.remove("busy");
     const body = VIEWS[view.kind](view);
     document.getElementById("view").replaceChildren(head(view), body, buttons(view.buttons));
-    document.getElementById("main").scrollTop = 0;
+    main.scrollTop = stay;
     const field = document.querySelector("#view [autofocus]");
     if (field) field.focus();
   }
@@ -84,13 +86,22 @@ const app = (() => {
     setTimeout(() => item.remove(), tone === "bad" ? 7400 : 3900);
   }
 
+  function down() {
+    const main = document.getElementById("main");
+    main.scrollTop = main.scrollHeight;
+  }
+
+  function share(part, whole) {
+    return whole ? (100 * part) / whole : 0;
+  }
+
   // Parts every view has
 
   function head(view) {
     const parts = [el("h1", { text: view.title })];
     if (view.progress) {
       const [done, total] = view.progress;
-      parts.push(el("div", { class: "bar" }, el("i", { style: `width: ${total ? (100 * done) / total : 0}%` })),
+      parts.push(el("div", { class: "bar" }, el("i", { style: `width: ${share(done, total)}%` })),
         el("span", { class: "count", text: `${done} / ${total}` }));
     }
     if (view.aside) parts.push(el("span", { class: "aside", text: view.aside }));
@@ -198,12 +209,14 @@ const app = (() => {
       const facts = [
         el("span", { class: "label", text: v.deck.title }),
         el("div", { class: "voice" },
-          el("div", { class: "bar" }, el("i", { style: `width: ${v.deck.total ? (100 * v.deck.learned) / v.deck.total : 0}%` })),
+          el("div", { class: "bar" }, el("i", { style: `width: ${share(v.deck.learned, v.deck.total)}%` })),
           el("span", { class: "soft", text: v.deck.line })),
         el("span", { class: "label", text: v.memory.label }),
         el("span", { text: v.memory.parts.join(" \u00b7 ") }),
       ];
-      if (v.article) facts.push(el("span", { class: "label", text: v.article.label }), el("span", { text: v.article.title }));
+      if (v.article) {
+        facts.push(el("span", { class: "label", text: v.article.label }), el("span", { text: v.article.title }));
+      }
       const next = v.steps.find((s) => s.next);
       keyHandler = (key) => {
         if (key === "enter" && next) {
@@ -355,14 +368,81 @@ const app = (() => {
       if (talk.length) parts.push(el("div", { class: "talk" }, talk));
       if (v.feedback.length) {
         parts.push(el("div", { class: "feedback" }, v.feedback.map((f) => el("p", { class: f.tone }, f.text,
-          f.words ? f.words.map((w, n) => [n ? " " : "", el("span", { class: w.changed ? "changed" : "", text: w.text })])
-            : null))));
+          (f.words || []).map((w, n) => [n ? " " : "",
+            el("span", { class: w.changed ? "changed" : "", text: w.text })])))));
       }
       if (v.answer) {
         parts.push(el("div", { class: "panel answer" }, el("div", { class: "en", text: v.answer.en }),
           el("div", { text: v.answer.zh }), v.answer.lines.map((line) => el("div", { class: "soft", text: line }))));
       }
       return el("div", { class: "body exercise" }, parts);
+    },
+
+    chat(v) {
+      const bubble = (l) => {
+        if (l.who === "you") {
+          return el("div", { class: "said you" }, el("span", { class: "who", text: v.you }), el("p", { text: l.text }));
+        }
+        if (l.who === "pet") {
+          return el("div", { class: "said pet" }, el("span", { class: "who", text: v.pet }), el("p", { text: l.text }),
+            l.zh ? el("p", { class: "zh", text: l.zh }) : null);
+        }
+        return el("p", { class: `aside-line ${l.who}`, text: l.text });
+      };
+      const log = el("div", { class: "log" }, v.lines.map(bubble));
+      let replying = null; // the friend's line coming in
+      eventHandler = (e) => {
+        if (e.kind === "reply") {
+          replying = bubble({ who: "pet", text: "" });
+          log.append(replying);
+        } else if (e.kind === "sentence" && replying) {
+          const said = replying.querySelector("p");
+          said.textContent = `${said.textContent} ${e.text}`.trim();
+        }
+        down();
+      };
+      const field = el("input", { type: "text", placeholder: v.field, spellcheck: "false", autofocus: !v.mic });
+      field.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.isComposing && field.value.trim()) {
+          send("answer", field.value);
+          e.preventDefault();
+        }
+      });
+      if (v.mic) {
+        keyHandler = (key) => {
+          if (key !== "enter" || listening) return false;
+          send("talk");
+          return true;
+        };
+      }
+      setTimeout(down);
+      return el("div", { class: "body chat" },
+        v.about.length || v.targets ? el("div", { class: "about soft" }, v.about.map((a) => el("p", { text: a })),
+          v.targets ? el("p", {}, v.targets.heading, v.targets.words.map((w) =>
+            el("span", { class: `chip${w.used ? " used-good" : ""}`, text: w.text }))) : null) : null,
+        log, el("div", { class: "talk" }, v.mic ? mic(v.mic) : null, field));
+    },
+
+    paste(v) {
+      const preview = el("p", { class: "soft" });
+      const box = el("textarea", { rows: 14, autofocus: true, spellcheck: "false" });
+      let waiting = null;
+      box.addEventListener("input", () => {
+        clearTimeout(waiting);
+        waiting = setTimeout(() => send("preview", box.value), 300);
+      });
+      eventHandler = (e) => {
+        if (e.kind === "preview") preview.textContent = e.text;
+      };
+      return el("div", { class: "body" }, el("p", { class: "soft", text: v.how }), box, preview);
+    },
+
+    article(v) {
+      const paragraphs = v.paragraphs.map((p) => el("div", { class: "paragraph" },
+        p.english ? el("button", { class: "play", text: "\u{1F50A}", onclick: () => send("read", p.n) }) : null,
+        el("div", {}, p.parts.map((part, n) => el("p", {
+          class: `${part.missing ? "faint" : ""}${n ? " second" : ""}`, text: part.text })))));
+      return el("div", { class: "body reading" }, el("p", { class: "faint", text: v.under }), paragraphs);
     },
 
     message(v) {

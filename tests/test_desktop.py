@@ -20,7 +20,7 @@ from zoneinfo import ZoneInfo
 
 from pet.core import profile
 from pet.core.clock import FixedClock
-from pet.core.ports import Heard
+from pet.core.ports import Heard, ModelError
 from pet.desktop import drill, menu
 from pet.desktop.ear import Ear
 from pet.desktop.page import Closed, Page
@@ -247,3 +247,47 @@ class Desktop(unittest.TestCase):
         with mock.patch("pet.sessions.translate.ROUND", 3):
             self.play("translating", records, moves, chat_models(),
                       heard=["We goes there today.", "A cat.", "我们今天需要它。"])
+
+    def test_chat(self):
+        """Talking and typing, a hint, the Chinese, undoing a misheard line, then voting on what was found; with
+        target phrases, one of them used."""
+        records = self.records()
+        records.settings.save(deck="daily", correct="end", chat_level="beginner", silent=False)
+        records.progress.set_step("s:i agree with you.", "done")
+        records.progress.set_step("s:could you say that again?", "done")
+        moves = [("go", "chat"),
+                 ("talk", None), ("stop", None),  # said with a slip
+                 ("hint", None), ("translate", None),
+                 ("answer", "I agree with you."),  # typed, a target used
+                 ("undo", None),  # misheard: taken back
+                 ("talk", None), ("stop", None), ("again", None),
+                 ("talk", None), ("stop", None), ("back", None),  # "goodbye": the learner goes on all the same
+                 ("end", None),
+                 ("vote", "useful"), ("vote", "unneeded"),  # the summary
+                 by_key("esc")]
+        self.play("chat", records, moves, chat_models(), heard=["I goes home.", "It was fun.", "Bye."])
+
+    def test_articles(self):
+        """Pasted with a preview, translated paragraph by paragraph until one fails, read in each view, renamed,
+        picked up again from the list and deleted."""
+        def translate(messages, max_tokens=90):
+            source = messages[-1]["content"]
+            if "storm" in source:
+                raise ModelError("down")
+            return iter(["译文：", source[:24]])
+        records = self.records()
+        records.settings.save(deck="daily")
+        models = types.SimpleNamespace(ensure=lambda: None, chat=translate, ask=lambda *a, **k: {"terms": []})
+        english = ("Why We Sleep\n\nResearchers have found that people who sleep less perform worse.\n\n"
+                   "A storm of studies followed.\n\nThe last paragraph waits.")
+        moves = [("go", "articles"), ("pick", "paste"),
+                 ("preview", "Why"), ("preview", english), ("answer", english),  # translated up to the storm
+                 ("view", None), ("view", None), ("view", None),  # English only, Chinese only, back to both
+                 ("read", 0), ("go_on", None),  # the storm fails again
+                 ("rename", None), ("answer", "Sleep"),
+                 ("back", None), nth(0), ("back", None),  # from the list, still partly translated: it carries on
+                 nth(0), ("delete", None), ("back", None), ("delete", None), ("delete", None),  # asked twice
+                 ("pick", "paste"), ("answer", "  "),  # nothing pasted
+                 ("go", "home")]
+        self.play("articles", records, moves, models)
+        self.assertEqual(records.articles.all(), [])

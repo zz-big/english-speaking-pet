@@ -89,18 +89,18 @@ def memory(page: Page, memories: Memories):
         if (a := page.wait("pick", "back")).name == "back":
             return
         if a.value == "waiting":
-            confirm(page, memories, waiting)
+            confirm(page, memories.confirm, waiting)
             continue
         page.show(views.forget_ask(facts[a.value]))
         if page.wait("forget", "back").name == "forget":
             memories.forget(facts[a.value])
 
 
-def confirm(page: Page, memories: Memories, waiting):
+def confirm(page: Page, answer, waiting):
     """Yes or no for each change; Esc leaves the rest for later."""
     for p in waiting:
         page.show(views.confirm_change(p))
         if (a := page.wait("answer", "back")).name == "back":
             return
-        memories.confirm(p, a.value)
+        answer(p, a.value)
 

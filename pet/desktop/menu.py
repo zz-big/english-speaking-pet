@@ -1,4 +1,5 @@
-from . import stats, views
+from . import articles, stats, views
+from .chat import Chat
 from .drill import Drill
 from .page import Leave, Page
 from .settings import pick_deck, pick_voice, settings
@@ -8,7 +9,7 @@ from ..core.rules import DayStep
 from ..sessions.factory import Sessions
 from ..texts import Common
 
-PAGES = ("home", DayStep.STUDY, DayStep.TEST, DayStep.TRANSLATE, "stats", "settings")
+PAGES = ("home", *DayStep, "articles", "stats", "settings")
 
 
 class Sitting:
@@ -82,6 +83,12 @@ class Sitting:
         if (to_english := translation.direction()) is None:
             return None
         return translation.run(to_english, lambda: self.after(DayStep.TRANSLATE))
+
+    def chat(self):
+        return Chat(self.page, self.sessions, self.ear, self.speaker, self.silent).run(lambda: self.after(DayStep.CHAT))
+
+    def articles(self):
+        articles.run(self.page, self.sessions, self.speaker)
 
     def stats(self):
         stats.show(self.page, self.sessions, lambda item: self.drill().practise_one(item))
