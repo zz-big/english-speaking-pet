@@ -329,6 +329,16 @@ const app = (() => {
     fit();
   }
 
+  // A double click on the strip, away from its buttons and fields, folds it away.
+  const DOUBLE = 250;
+  let turning = null;
+  document.getElementById("bubble").addEventListener("dblclick", (e) => {
+    if (!document.body.classList.contains("strip") || e.target.closest("button, input, textarea, .option")) return;
+    clearTimeout(turning);
+    getSelection().removeAllRanges();
+    foldUp();
+  });
+
   pet.addEventListener("mousedown", (e) => {
     pressedAt = [e.screenX, e.screenY];
   });
@@ -485,7 +495,14 @@ const app = (() => {
           v.back.note ? el("div", { class: "note", text: v.back.note }) : null];
       }
       const card = el("div", { class: `panel card${v.back ? "" : " turnable"}` }, front, back);
-      if (!v.back) card.addEventListener("click", (e) => { if (!e.target.closest("button")) send("turn"); });
+      // A click turns the card, a moment late: a double click folds the strip away instead.
+      if (!v.back) {
+        card.addEventListener("click", (e) => {
+          if (e.target.closest("button") || e.detail > 1) return;
+          clearTimeout(turning);
+          turning = setTimeout(() => send("turn"), DOUBLE);
+        });
+      }
       return el("div", { class: "body center" }, card);
     },
 
