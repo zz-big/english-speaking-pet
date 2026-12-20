@@ -1,10 +1,10 @@
 {"frame": {"nav": [], "title": "小精灵"}}
-{"view": {"buttons": [], "current": "gone", "current_label": "当前", "groups": [{"heading": "日常与专项", "options": [{"detail": "最常用的词", "label": "日常核心词", "value": "daily"}, {"detail": "", "label": "全部词汇", "value": "all"}]}], "kind": "pick", "note": "先选一本词书，以后可以在设置里换。", "progress": null, "title": "欢迎"}}
+{"view": {"aside": "", "buttons": [], "current": "gone", "current_label": "当前", "facts": [], "foot": "", "groups": [{"heading": "日常与专项", "options": [{"detail": "最常用的词", "label": "日常核心词", "off": false, "text": "", "value": "daily"}, {"detail": "", "label": "全部词汇", "off": false, "text": "", "value": "all"}]}], "kind": "pick", "note": "先选一本词书，以后可以在设置里换。", "progress": null, "title": "欢迎"}}
 > back
 > pick "daily"
-{"view": {"buttons": [], "current": null, "current_label": "当前", "groups": [{"heading": "", "options": [{"detail": "", "label": "方便，练习时开口说", "value": false}, {"detail": "", "label": "不方便，默认不出声", "value": true}]}], "kind": "pick", "note": "", "progress": null, "title": "平时练习时方便出声吗"}}
-> pick
-{"frame": {"nav": [{"label": "今日", "page": "home"}, {"label": "学习", "page": "study"}], "title": "小精灵"}}
+{"view": {"aside": "", "buttons": [], "current": null, "current_label": "当前", "facts": [], "foot": "", "groups": [{"heading": "", "options": [{"detail": "", "label": "方便，练习时开口说", "off": false, "text": "", "value": false}, {"detail": "", "label": "不方便，默认不出声", "off": false, "text": "", "value": true}]}], "kind": "pick", "note": "", "progress": null, "title": "平时练习时方便出声吗"}}
+> pick false
+{"frame": {"nav": [{"label": "今日", "page": "home"}, {"label": "学习", "page": "study"}, {"label": "统计", "page": "stats"}, {"label": "设置", "page": "settings"}], "title": "小精灵"}}
 {"at": "home"}
 {"view": {"article": null, "aside": "", "buttons": [], "day_done": "", "deck": {"learned": 0, "line": "已学 0 / 38 · 约 19 天学完", "title": "日常核心词", "total": 38}, "kind": "home", "memory": {"label": "记忆", "parts": ["牢固 0", "在学 0", "快忘 0", "难点 0"]}, "progress": null, "steps": [{"button": {"action": "go", "label": "开始", "primary": true, "value": "study"}, "label": "学习", "next": true, "note": "新词 2", "step": "study"}, {"button": {"action": "go", "label": "开始", "value": "test"}, "label": "巩固", "next": false, "note": "", "step": "test"}, {"button": {"action": "go", "label": "开始", "value": "translate"}, "label": "翻译", "next": false, "note": "", "step": "translate"}, {"button": {"action": "go", "label": "开始", "value": "chat"}, "label": "聊天", "next": false, "note": "", "step": "chat"}], "title": "12月18日", "voice": {"button": {"action": "voice", "label": "切换"}, "label": "出声练习"}}}
 > voice

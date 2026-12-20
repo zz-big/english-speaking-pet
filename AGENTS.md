@@ -2,7 +2,7 @@
 
 Offline English speaking partner for Chinese adults, in the terminal and a desktop window, on macOS and Windows. Read `docs/` first:
 `product.md` (features, page designs), `architecture.md` (layers, modules, data, platforms; the desktop app has its
-home and study pages so far; Windows support is written but not yet tried on Windows), `dictionary.md` (dictionary format).
+home, study, stats and settings pages so far; Windows support is written but not yet tried on Windows), `dictionary.md` (dictionary format).
 
 ## Commands
 

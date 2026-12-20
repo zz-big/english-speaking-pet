@@ -1,9 +1,11 @@
 from ..core.model import Item
-from ..core.rules import DayStep, EntryKind
+from ..core.profile import Fact, Proposal
+from ..core.rules import DayStep, EntryKind, FactStatus, Grade
 from ..sessions.exercises.flash import Card
 from ..sessions.study import Finished
-from ..sessions.views import Ahead, MenuView, StatsView
-from ..texts import App, Common, Done, Drill, Exercises, Menu, Settings, Stats
+from ..sessions.settings import VOICES
+from ..sessions.views import Ahead, MenuView, SettingsView, SkillView, StatsView
+from ..texts import App, Common, Detail, Done, Drill, Errors, Exercises, Memory, Menu, Settings, Stats
 
 
 def button(action, label, key=None, value=None, primary=False):
@@ -45,6 +47,11 @@ def next_step(ahead: Ahead):
     return Menu.next_step.format(step=getattr(Menu, ahead.step)) + (Menu.next_note.format(note=note) if note else "")
 
 
+def memory_parts(s: StatsView):
+    return [text.format(n=s.memory[k]) for k, text in
+            {"strong": Stats.strong, "learning": Stats.learning, "fading": Stats.fading, "weak": Stats.weak}.items()]
+
+
 def home(v: MenuView, s: StatsView):
     notes = {DayStep.STUDY: to_study(v) or Menu.all_done, DayStep.TEST: to_test(v),
              DayStep.TRANSLATE: Menu.translated.format(n=v.translated) if v.translated else "",
@@ -52,27 +59,36 @@ def home(v: MenuView, s: StatsView):
     steps = [{"step": step, "label": getattr(Menu, step), "note": notes[step], "next": step == v.next,
               "button": button("go", App.start, value=step, primary=step == v.next)} for step in DayStep]
     left = Menu.days_left.format(days=v.days) if v.days else Menu.deck_finished
-    memory = {"strong": Stats.strong, "learning": Stats.learning, "fading": Stats.fading, "weak": Stats.weak}
     title = Menu.title if v.day is None else App.date.format(month=v.day.month, day=v.day.day)
     return view("home", title, steps=steps,
                 aside=App.streak.format(n=s.streak) if s.streak else "",
                 deck={"title": v.deck, "learned": v.learned, "total": v.total,
                       "line": App.deck_left.format(learned=v.learned, total=v.total, left=left)},
-                memory={"label": App.memory, "parts": [text.format(n=s.memory[k]) for k, text in memory.items()]},
+                memory={"label": App.memory, "parts": memory_parts(s)},
                 article={"label": App.articles, "title": v.article} if v.article else None,
                 day_done=Menu.day_done if v.next is None else "",
                 voice={"label": App.voice[v.silent],
                        "button": button("voice", App.voice_switch)})
 
 
-def pick(title, options, current=None, note="", cancel=True):
-    """A list to choose one from: options are (value, label, detail) or, in groups, (heading, [(value, ...)])."""
-    groups = options if options and isinstance(options[0][1], list) else [("", options)]
-    return view("pick", title, note=note, current=current, current_label=App.current,
-                groups=[{"heading": heading, "options": [{"value": value, "label": label, "detail": detail}
-                                                         for value, label, detail in rows]}
-                        for heading, rows in groups],
-                buttons=[button("back", Common.cancel, "esc")] if cancel else [])
+def option(value, label, detail="", text="", off=False):
+    """A row of a list: `text` stands at its right; an `off` row is shown, not picked."""
+    return {"value": value, "label": label, "detail": detail, "text": text, "off": off}
+
+
+def pick(title, groups, current=None, note="", cancel=True, facts=(), foot="", aside=""):
+    """A list to choose one from: groups are (heading, [option, ...]); `facts` are (label, text) pairs above it."""
+    return view("pick", title, note=note, current=current, current_label=App.current, aside=aside,
+                facts=[{"label": label, "text": text} for label, text in facts], foot=foot,
+                groups=[{"heading": heading, "options": list(rows)} for heading, rows in groups],
+                buttons=[button("back", Common.back if cancel is True else cancel, "esc")] if cancel else [])
+
+
+def ask(title, prompt, value=""):
+    """A line to type: Enter sends it as "answer", Esc goes back."""
+    return view("ask", title, prompt=prompt, value=value,
+                buttons=[button("back", Common.cancel, "esc"),
+                         {**button("answer", Common.ok, "enter", primary=True), "field": True}])
 
 
 def message(title, lines, buttons, progress=None):
@@ -129,6 +145,124 @@ def nothing_to_test():
     return message(Drill.test, [Drill.nothing_to_test], [button("back", Common.to_menu, "enter", primary=True)])
 
 
-def voice_choices(first):
-    return pick(Settings.voice_ask, [(silent, Settings.voices[silent], "") for silent in (False, True)],
-                cancel=not first)
+def voice_choices(first, current=None):
+    return pick(Settings.voice_ask, [("", [option(silent, Settings.voices[silent]) for silent in VOICES])], current,
+                cancel=not first and Common.cancel)
+
+
+def decks(groups, current, first):
+    return pick(Menu.welcome if first else Settings.deck,
+                [(shelf, [option(d.id, d.title, d.note) for d in group]) for shelf, group in groups], current,
+                Menu.first_run if first else "", cancel=not first and Common.cancel)
+
+
+def choices(title, options, current):
+    return pick(title, [("", [option(value, label) for value, label in options])], current, cancel=Common.cancel)
+
+
+# Settings and what the app remembers
+
+def leaving(w):
+    return Errors.leaves_computer.format(what=Errors.sent_voice if w.kind == "asr" else Errors.sent_text, host=w.host)
+
+
+def model_label(kind, label):
+    return label or (Settings.builtin_llm if kind == "llm" else Settings.builtin_asr)
+
+
+def settings(v: SettingsView):
+    rows = [option("deck", Settings.deck, v.deck_note, v.deck),
+            option("per_day", Settings.per_day, Settings.per_day_note, Settings.per_day_value.format(n=v.per_day)),
+            option("chat_level", Settings.chat_level, text=Settings.chat_levels[v.chat_level]),
+            option("speed", Settings.speed, text=Settings.speeds[v.speed]),
+            option("correct", Settings.correct, text=Settings.timings[v.timing]),
+            option("voice", Settings.voice, text=Settings.voice_states[v.silent]),
+            option("memory", Settings.memory, text=Memory.row.format(n=v.remembered))]
+    if v.models:
+        rows += [option("llm", Settings.llm, text=model_label("llm", v.models[0])),
+                 option("asr", Settings.asr, text=model_label("asr", v.models[1]))]
+    return pick(Settings.title, [("", rows)])
+
+
+def fact_line(f: Fact):
+    return Memory.fact.format(slot=Memory.slots[f.slot], value=f.value,
+                              date=Memory.on.format(date=f.date) if f.date else "")
+
+
+def memory_ask(p: Proposal):
+    if p.observation.status == FactStatus.ENDED:
+        return Memory.end_ask.format(old=p.fact.value)
+    return Memory.replace_ask.format(slot=Memory.slots[p.fact.slot], new=p.observation.value, old=p.fact.value)
+
+
+def memory(facts, waiting, mistakes):
+    """What the app remembers: picking a fact asks to forget it, picking "waiting" asks about each change."""
+    rows = [option(n, fact_line(f), text=Memory.since.format(since=f"{f.since.astimezone():%Y-%m-%d}", times=f.times))
+            for n, f in enumerate(facts)]
+    groups = [("", rows)] if rows else []
+    if waiting:
+        groups.append((Memory.waiting, [option("waiting", Memory.confirm, Memory.list_joiner.join(
+            memory_ask(p) for p in waiting))]))
+    lines = [] if facts or waiting else [Memory.none]
+    if mistakes:
+        lines.append(Memory.mistakes.format(list=Memory.list_joiner.join(
+            Memory.mistake.format(kind=Memory.kinds[k], n=n) for k, n in mistakes)))
+    return pick(Memory.title, groups, note="\n".join(lines), foot=Memory.how)
+
+
+def forget_ask(f: Fact):
+    return message(Memory.title, [Memory.forget_ask.format(value=f.value)],
+                   [button("back", Common.cancel, "esc"), button("forget", Memory.forget, "enter", primary=True)])
+
+
+def confirm_change(p: Proposal):
+    return message(Memory.title, [memory_ask(p)],
+                   [button("back", Memory.skip, "esc"), button("answer", Memory.no, "n", False),
+                    button("answer", Memory.yes, "y", True, True)])
+
+
+# Statistics
+
+def stats(s: StatsView, min_reviews, target, hard_after):
+    plan = Stats.plan.format(due=s.due, new=s.new, minutes=max(1, round(s.minutes))) if s.due or s.new \
+        else Stats.all_done
+    spent = Stats.spent.format(minutes=round(s.spent))
+    if s.graded >= min_reviews:
+        week = f"{Stats.rate.format(rate=s.recalled / s.graded, target=target)}   {spent}"
+    else:
+        week = (f"{Stats.counts.format(graded=s.graded, recalled=s.recalled)}   {spent}  "
+                f"{Stats.too_few.format(n=min_reviews)}")
+    left = Stats.days_left.format(per_day=s.per_day, days=s.days) if s.days else Stats.deck_finished
+    deck = Stats.deck_progress.format(deck=s.deck, learned=s.learned, total=s.total)
+    facts = [(Stats.today, plan), (Stats.deck, f"{deck}   {left}"), (Stats.memory, "   ".join(memory_parts(s))),
+             (Stats.week, week)]
+    groups = []
+    if s.forgotten:
+        groups.append((Stats.forgotten, [
+            option(r.entry_id, r.en, r.zh, Stats.misses.format(n=r.misses) +
+                   ("   " + Stats.mixed.format(en=r.mixed) if r.mixed else "")) for r in s.forgotten]))
+    if s.too_easy:
+        groups.append(("", [option("too_easy", Stats.too_easy.format(n=s.too_easy))]))
+    return pick(Stats.title, groups, facts=facts, foot=Stats.legend.format(n=hard_after),
+                aside=Stats.streak.format(n=s.streak) if s.streak else "")
+
+
+def too_easy(items):
+    return pick(Stats.too_easy_title, [("", [option(i.id, i.en, i.zh, Stats.bring_back) for i in items])],
+                note=Stats.too_easy_how)
+
+
+GRADE_MARKS = {Grade.GOOD: ("\u2713", "good"), Grade.HARD: ("~", ""), Grade.AGAIN: ("\u2717", "bad")}
+
+
+def detail(item: Item, confusions, skills: list[SkillView]):
+    """One word or sentence: what it is mixed up with, and for each skill its curve of forgetting and past grades."""
+    lines = [f"{item.use_en}  {item.use_zh}"] if item.use_en != item.en else []
+    lines += [Detail.confused.format(en=c.item.en, zh=c.item.zh, n=c.n) for c in confusions[:2]]
+    return view("detail", Detail.title, None, [button("back", Common.back, "esc", primary=True)],
+                word={"en": item.en, "zh": item.zh}, lines=lines, foot=Detail.legend,
+                skills=[{"title": Detail.skill.format(name=Detail.skills[s.skill], lapses=s.lapses, due=s.due),
+                         "points": [{"chance": v, "label": Detail.chance.format(days=d, chance=v)}
+                                    for d, v in s.points],
+                         "grades": [{"day": day, "mark": GRADE_MARKS[g][0], "tone": GRADE_MARKS[g][1]}
+                                    for day, g in s.grades]} for s in skills])

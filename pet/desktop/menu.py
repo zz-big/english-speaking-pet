@@ -1,35 +1,13 @@
-from . import views
+from . import stats, views
 from .drill import Drill
 from .page import Leave, Page
+from .settings import pick_deck, pick_voice, settings
 from ..core.ports import ModelError
 from ..core.rules import DayStep
 from ..sessions.factory import Sessions
-from ..sessions.settings import Setting
-from ..texts import Common, Errors, Menu, Settings
+from ..texts import Common
 
-PAGES = ("home", DayStep.STUDY)
-
-
-def leaving(w):
-    return Errors.leaves_computer.format(what=Errors.sent_voice if w.kind == "asr" else Errors.sent_text, host=w.host)
-
-
-def pick_deck(page: Page, setting: Setting, first=False):
-    groups = [(shelf, [(d.id, d.title, d.note) for d in group]) for shelf, group in setting.decks()]
-    page.show(views.pick(Menu.welcome if first else Settings.deck, groups, setting.load().deck,
-                         Menu.first_run if first else "", cancel=not first))
-    while (a := page.wait("pick", "back")).name != "pick":
-        if not first:
-            return
-    setting.pick_deck(a.value)
-
-
-def pick_voice(page: Page, setting: Setting, first=False):
-    page.show(views.voice_choices(first))
-    while (a := page.wait("pick", "back")).name != "pick":
-        if not first:
-            return
-    setting.save(silent=bool(a.value))
+PAGES = ("home", DayStep.STUDY, "stats", "settings")
 
 
 class Sitting:
@@ -55,7 +33,7 @@ class Sitting:
         self.page.frame(views.frame(()))
         setting = self.sessions.setting()
         for w in setting.leaving():  # before anything is sent
-            self.page.note(leaving(w))
+            self.page.note(views.leaving(w))
         if self.sessions.first_run():
             pick_deck(self.page, setting, first=True)
             pick_voice(self.page, setting, first=True)
@@ -90,3 +68,10 @@ class Sitting:
 
     def study(self):
         return self.drill().study(lambda: self.after(DayStep.STUDY))
+
+    def settings(self):
+        settings(self.page, self.sessions.setting(), self.speaker, self.sessions.memories())
+        self.silent = self.sessions.silent()
+
+    def stats(self):
+        stats.show(self.page, self.sessions)

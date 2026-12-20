@@ -224,6 +224,7 @@ button.play:hover { color: var(--accent); background: var(--accent-soft); }
 .today button.act { align-self: flex-start; margin-top: 8px; }
 .facts { display: grid; grid-template-columns: max-content 1fr; gap: 10px 18px; align-items: center; }
 .facts .label { color: var(--soft); }
+.facts > span { white-space: pre-wrap; }
 .voice { display: flex; align-items: center; gap: 12px; }
 
 /* Lists to pick from */
@@ -233,7 +234,7 @@ button.play:hover { color: var(--accent); background: var(--accent-soft); }
 
 .option {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 12px;
   text-align: left;
   font: inherit;
@@ -247,8 +248,27 @@ button.play:hover { color: var(--accent); background: var(--accent-soft); }
 }
 
 .option:hover, .option.lit { border-color: var(--accent); }
+.option .label { display: flex; flex-direction: column; }
 .option .detail { color: var(--soft); font-size: 13px; }
+.option .text { margin-left: auto; color: var(--soft); text-align: right; }
 .option .tag { margin-left: auto; font-size: 12px; color: var(--accent); }
+.option .text + .tag { margin-left: 12px; }
+.option.off { cursor: default; box-shadow: none; background: none; }
+
+/* A line to type */
+
+label.ask { display: flex; flex-direction: column; gap: 10px; }
+
+input[type="text"] {
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel);
+  font-size: 16px;
+  outline: none;
+}
+
+input[type="text"]:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 
 /* Cards */
 
@@ -260,6 +280,20 @@ button.play:hover { color: var(--accent); background: var(--accent-soft); }
 .card .example { margin-top: 18px; }
 .card .example .zh, .card .note { color: var(--soft); }
 .card .note { margin-top: 14px; font-size: 14px; }
+
+/* One word's details */
+
+.word { display: flex; align-items: baseline; gap: 14px; font-size: 17px; }
+.word .en { font-size: 28px; font-weight: 600; }
+.body > p { margin: 0; }
+.skill h3 { margin: 0 0 14px; font-size: 15px; font-weight: 500; }
+.curve { display: flex; gap: 8px; align-items: flex-end; }
+.point { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12px; color: var(--soft); }
+.column { width: 100%; max-width: 44px; height: 70px; display: flex; align-items: flex-end; background: var(--bg); border-radius: 5px; }
+.column i { display: block; width: 100%; background: var(--accent); border-radius: 5px; }
+.grades { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 14px; font-size: 13px; color: var(--soft); }
+.grade.good b { color: var(--good); }
+.grade.bad b { color: var(--bad); }
 
 /* Notes */
 

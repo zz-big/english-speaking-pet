@@ -103,8 +103,10 @@ const app = (() => {
     return el("div", { class: "buttons" }, list.map(action));
   }
 
+  // A button marked "field" sends what was typed in the view's field.
   function press(b) {
-    send(b.action, b.value ?? null);
+    const field = document.querySelector("#view input, #view textarea");
+    send(b.action, b.field && field ? field.value : b.value ?? null);
   }
 
   function keyName(key) {
@@ -214,19 +216,37 @@ const app = (() => {
 
     pick(v) {
       const items = [];
+      const values = [];
+      const row = (o) => {
+        const parts = [el("span", { class: "label" }, el("span", { text: o.label }),
+          o.detail ? el("span", { class: "detail", text: o.detail }) : null),
+        o.text ? el("span", { class: "text", text: o.text }) : null,
+        o.value === v.current ? el("span", { class: "tag", text: v.current_label }) : null];
+        if (o.off) return el("div", { class: "option off" }, parts);
+        const item = el("button", { class: "option", onclick: () => send("pick", o.value) }, parts);
+        items.push(item);
+        values.push(o.value);
+        return item;
+      };
       const groups = v.groups.map((g) => el("div", { class: "group" },
-        g.heading ? el("h3", { text: g.heading }) : null,
-        el("div", { class: "options" }, g.options.map((o) => {
-          const item = el("button", { class: "option", onclick: () => send("pick", o.value) },
-            el("span", { text: o.label }), el("span", { class: "detail", text: o.detail }),
-            o.value === v.current ? el("span", { class: "tag", text: v.current_label }) : null);
-          item.dataset.n = items.length;
-          items.push(item);
-          return item;
-        }))));
-      const values = v.groups.flatMap((g) => g.options.map((o) => o.value));
+        g.heading ? el("h3", { text: g.heading }) : null, el("div", { class: "options" }, g.options.map(row))));
       keyHandler = lit(items, (at) => send("pick", values[at]), Math.max(0, values.indexOf(v.current)));
-      return el("div", { class: "body" }, v.note ? el("p", { class: "soft", text: v.note }) : null, groups);
+      const facts = v.facts.length ? el("div", { class: "panel facts" },
+        v.facts.map((f) => [el("span", { class: "label", text: f.label }), el("span", { text: f.text })])) : null;
+      return el("div", { class: "body" }, facts,
+        v.note ? el("p", { class: "soft lines", text: v.note }) : null, groups,
+        v.foot ? el("p", { class: "faint", text: v.foot }) : null);
+    },
+
+    ask(v) {
+      const field = el("input", { type: "text", value: v.value, autofocus: true, spellcheck: "false" });
+      field.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.isComposing) {
+          press(v.buttons.find((b) => b.field));
+          e.preventDefault();
+        }
+      });
+      return el("div", { class: "body" }, el("label", { class: "ask" }, el("span", { text: v.prompt }), field));
     },
 
     card(v) {
@@ -243,6 +263,20 @@ const app = (() => {
           v.back.note ? el("div", { class: "note", text: v.back.note }) : null];
       }
       return el("div", { class: "body center" }, el("div", { class: "panel card" }, front, back));
+    },
+
+    detail(v) {
+      const skills = v.skills.map((s) => el("div", { class: "panel skill" },
+        el("h3", { text: s.title }),
+        el("div", { class: "curve" }, s.points.map((p) => el("div", { class: "point" },
+          el("div", { class: "column" }, el("i", { style: `height: ${Math.round(100 * p.chance)}%` })),
+          el("span", { text: p.label })))),
+        el("div", { class: "grades" }, s.grades.map((g) => el("span", { class: `grade ${g.tone}` },
+          g.day, " ", el("b", { text: g.mark }))))));
+      return el("div", { class: "body" },
+        el("div", { class: "word" }, el("span", { class: "en", text: v.word.en }), el("span", { text: v.word.zh })),
+        v.lines.map((line) => el("p", { class: "soft", text: line })),
+        skills, el("p", { class: "faint", text: v.foot }));
     },
 
     message(v) {
