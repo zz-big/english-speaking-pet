@@ -52,6 +52,9 @@ class Translating:
             self.records.talk.mark_misheard(self.turn)
         self.turn = None
         ok = v.verdict == "right" or bool(said) and objection is not None
-        self.records.progress.log(q.entry_id, "translate", mistakes=0 if ok else 2, seconds=seconds, answer=said)
+        if v.verdict == "unjudged" and not ok:  # the model did not answer: not a missed translation to bring back
+            self.records.progress.log(q.entry_id, "translate", seconds=seconds, answer="unjudged")
+        else:
+            self.records.progress.log(q.entry_id, "translate", mistakes=0 if ok else 2, seconds=seconds, answer=said)
         self.done, self.right = self.done + 1, self.right + ok
         return ok

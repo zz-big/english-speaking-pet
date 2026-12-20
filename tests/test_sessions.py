@@ -1,6 +1,7 @@
 """The sessions on their own, with no interface: what each feature's flow does, as any interface would drive it."""
 import datetime as dt
 import tempfile
+import time
 import types
 import unittest
 from pathlib import Path
@@ -18,6 +19,8 @@ from pet.sessions.exercises.say import Said
 from pet.sessions.articles import Reading
 from pet.sessions.factory import Sessions
 from pet.sessions.rounds import Round
+from pet.sessions.translate import Verdict
+from pet.sessions import stats
 from test_core import Book
 
 
@@ -165,6 +168,29 @@ class Chatting(SessionCase):
         self.assertEqual(self.q("SELECT outcome FROM model_call WHERE task = 'summarize' ORDER BY id")[:2],
                          [("ok",), ("invalid",)])  # and the failed fold is tried again on the next turn
 
+    def test_taking_back_folded_lines_writes_the_notes_again(self):
+        self.records.settings.save(correct="off", chat_level="intermediate")
+        sent = []
+
+        def ask(system, user, schema, max_tokens=200):
+            return {"notes": "The learner works in sales."} if "notes" in schema["required"] else {"zh": "中文"}
+
+        def chat(messages, max_tokens=90):
+            sent.append(messages)
+            return iter(["Tell me more about that. " * 20])
+        s = Sessions(self.records, types.SimpleNamespace(ensure=lambda: None, ask=ask, chat=chat)).chatting()
+        self.addCleanup(s.close)
+        list(s.open())
+        long = "I work in sales and I travel a lot for my job, mostly to see clients in other cities. " * 3
+        while not s.folding:
+            list(s.turn(long, voice=False))
+        s.folding.result()
+        while s.undo():
+            pass
+        list(s.turn("Hello again.", voice=False))
+        self.assertEqual(sent[-1][-1]["content"], "Hello again.")
+        self.assertNotIn("Earlier in this chat", sent[-1][0]["content"])  # the notes held lines taken back
+
     def talk(self, lines, **kw):
         s = self.chat(**kw)
         list(s.open())
@@ -305,6 +331,23 @@ class TooEasy(SessionCase):
         self.assertIn(first.id, {i.id for i in agenda.more(self.records, 3)})  # new again
 
 
+class Days(SessionCase):
+    def test_a_deck_gone_from_the_library_is_picked_again(self):
+        s = Sessions(self.records)
+        self.assertFalse(s.first_run())
+        self.records.settings.save(deck="gone")
+        self.assertTrue(s.first_run())
+
+    def test_review_dates_are_local_learning_days(self):
+        with mock.patch.dict("os.environ", {"TZ": "Asia/Shanghai"}):
+            time.tzset()
+            try:
+                self.assertEqual(stats.local_day("2026-12-20T02:00:00+00:00"), "2026-12-20")  # 10 am in Beijing
+                self.assertEqual(stats.local_day("2026-12-19T19:00:00+00:00"), "2026-12-19")  # 3 am: the day before
+            finally:
+                time.tzset()
+
+
 class Objections(SessionCase):
     def test_translation_heard_wrong(self):
         t = Sessions(self.records, models()).translating(to_english=True)
@@ -315,6 +358,14 @@ class Objections(SessionCase):
         self.assertFalse(t.record(q, v, "A cat.", None, 1.0))
         self.assertEqual((t.done, t.right), (2, 1))
         self.assertEqual(self.q("SELECT misheard FROM turn"), [(1,)])
+
+    def test_an_unjudged_translation_is_not_missed(self):
+        t = Sessions(self.records, models()).translating(to_english=True)
+        q = t.questions[0]
+        self.assertFalse(t.record(q, Verdict("unjudged"), "A cat.", None, 1.0))
+        self.assertEqual((t.done, t.right), (1, 0))
+        self.assertEqual(self.q("SELECT mistakes, answer FROM review"), [(0, "unjudged")])
+        self.assertEqual(self.records.progress.missed_translations(5, "9999"), [])
 
     def test_spoken_answer_settled(self):
         r = Round(self.records, EXERCISES["say"], [], "review", models=Runner(models()))

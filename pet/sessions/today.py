@@ -21,4 +21,6 @@ def silent(records: Records):
 
 
 def first_run(records: Records):
-    return not records.settings.load().deck
+    """Also when the deck chosen is no longer in the library, rebuilt without it."""
+    deck = records.settings.load().deck
+    return not any(d.id == deck for d in records.library.decks())

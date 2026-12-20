@@ -238,6 +238,10 @@ class Chatting:
         self.pending, self.shown = None, False  # it was the reply to the words taken back
         self.records.talk.mark_misheard(turn.turn_id)
         del self.messages[-2:]
+        # Notes under way or written may hold the lines taken back: they are written again from what is left.
+        self.folding = None
+        if self.folded > len(self.messages):
+            self.notes, self.folded = "", 0
         return turn.text, self.last
 
     @staticmethod

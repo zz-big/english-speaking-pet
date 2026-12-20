@@ -3,7 +3,7 @@ import statistics
 
 from ..core import agenda
 from ..core.ports import Records
-from ..core.rules import DONE, HARD_AFTER, STRONG_DAYS, day_bounds, now
+from ..core.rules import DONE, HARD_AFTER, STRONG_DAYS, learning_day, now
 from .views import SkillView, StatsView
 
 SPARK = "▁▂▃▄▅▆▇█"
@@ -13,7 +13,7 @@ FORGOTTEN = 9
 
 
 def local_day(iso):
-    return day_bounds(dt.datetime.fromisoformat(iso).astimezone())[0][:10] if iso else None
+    return learning_day(dt.datetime.fromisoformat(iso)).isoformat() if iso else None
 
 
 def days_ago(n):
@@ -29,7 +29,7 @@ def minutes_left(records: Records, due, new):
 def streak(records: Records):
     """A day not yet started does not break it."""
     days = sorted({local_day(at) for at in records.stats.practice_times()}, reverse=True)
-    count, day = 0, dt.date.fromisoformat(day_bounds()[0][:10])
+    count, day = 0, learning_day()
     if days and dt.date.fromisoformat(days[0]) < day:
         day -= dt.timedelta(days=1)
     for d in days:
