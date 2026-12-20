@@ -1,3 +1,4 @@
+import time
 from functools import partial
 
 from . import answer as answers, screens, ui
@@ -7,6 +8,7 @@ from ..texts import Exercises as T
 
 PAUSE = 0.35
 PAUSE_NOTE = 2.5
+HINT_GRACE = 1.0
 RATINGS = {"1": Rating.KNEW, "2": Rating.UNSURE, "3": Rating.FORGOT, "report": Rating.REPORTED,
            "known": Rating.KNOWN}
 TITLES = {Step.FLASH: (T.study, T.study_review), Step.CHOOSE: (T.choose, ""), Step.ORDER: (T.order, ""),
@@ -52,11 +54,14 @@ def pick_meaning(p: Practice, item):
 
 
 def type_out(p: Practice, item, task, prompt, answer, render, labels):
+    shown = time.monotonic()
     while not task.finished:
         ui.draw(screens.typing(p.title, p.progress, prompt, render(task.done, task.misses > 0)))
         k = p.key(labels, item, phrase=True)
         if k == "enter":
-            task.hint()
+            # The last question moved on by itself, so an Enter pressed to go on lands here and would cost a hint.
+            if time.monotonic() - shown >= HINT_GRACE:
+                task.hint()
         elif len(k) == 1:
             task.type(k)
     result = task.result()

@@ -20,6 +20,7 @@ from pathlib import Path
 from unittest import mock
 
 from pet.cli import drill, menu, screens, stats, ui
+from pet.sessions.exercises.base import Typing
 from pet.voice.audio import SayVoice
 from pet.storage.store import Database
 from pet.sessions.settings import ModelChoice
@@ -461,6 +462,28 @@ api = "transcriptions"
         records.settings.save(correct="end")
         self.check("failures-chat", lambda: Chat(Sessions(records, models), ear, SayVoice(mute=True)).run(),
                    Keys(["enter", "a", "esc", "enter"]))
+
+
+class TypingKeys(unittest.TestCase):
+    def type_out(self, presses):
+        """presses: (seconds since the question showed, key)."""
+        task = Typing("abc", lambda letter, i: letter == "abc"[i])
+        at, keys = [0.0], iter(presses)
+
+        def key(*_args, **_kwargs):
+            at[0], k = next(keys)
+            return k
+        p = types.SimpleNamespace(title="", progress=(0, 1), key=key, play=lambda *a, **k: None,
+                                  rest=lambda seconds: None, round=types.SimpleNamespace(grade=lambda item, r: r))
+        with mock.patch.object(ui, "draw"), mock.patch.object(exercises.screens, "typed_result"), \
+                mock.patch.object(exercises.time, "monotonic", lambda: at[0]):
+            return exercises.type_out(p, None, task, "", "", lambda done, missed: "", {})
+
+    def test_enter_right_after_the_question_shows_is_not_a_hint(self):
+        self.assertEqual(self.type_out([(0.3, "enter"), (1.5, "a"), (1.6, "b"), (1.7, "c")]).hints, 0)
+
+    def test_enter_after_a_moment_is_a_hint(self):
+        self.assertEqual(self.type_out([(0.3, "a"), (1.5, "enter"), (1.6, "c")]).hints, 1)
 
 
 if __name__ == "__main__":
