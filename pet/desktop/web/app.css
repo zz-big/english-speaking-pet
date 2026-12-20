@@ -609,6 +609,8 @@ body.strip #notes .note { padding: 4px 9px; font-size: 12px; }
 
 /* The button the arrow keys have reached */
 
+/* The system's focus ring is drawn on a button the mouse pressed; the arrow keys' ring is the only one shown */
+button:focus:not(.ring), button:focus-visible:not(.ring) { outline: none; }
 button.ring { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 /* Icons */
