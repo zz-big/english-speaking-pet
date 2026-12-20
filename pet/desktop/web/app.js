@@ -86,7 +86,7 @@ const app = (() => {
     document.getElementById("menu").replaceChildren(...frame.menu.map((b) => el("button", { text: b.label,
       onclick: () => {
         hideMenu();
-        if (b.action === "go") open(false);
+        if (b.action === "go") open();
         else hideMenu();
         send(b.action, b.value ?? null);
       } })));
@@ -340,7 +340,7 @@ const app = (() => {
     return row;
   }
 
-  // The cat: click it to go straight on with the day, click again to fold it away; drag it anywhere. What it opens
+  // The cat: click it to open where the learner left off, click again to fold it away; drag it anywhere. What it opens
   // is a strip beside it for study and practice, one item at a time, and a small panel for every other page.
 
   const pet = document.getElementById("pet");
@@ -423,13 +423,12 @@ const app = (() => {
     fit();
   }
 
-  function open(goOn = true) {
+  function open() {
     hideSay();
     hideMenu();
     if (!folded) return;
     folded = false;
     document.body.classList.remove("folded");
-    if (goOn && shown && shown.kind === "home" && shown.today) press(shown.today);
     fit();
     refocus();
   }

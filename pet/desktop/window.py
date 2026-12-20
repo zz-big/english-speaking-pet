@@ -1,6 +1,7 @@
 import json
 import os
 import signal
+import sys
 import threading
 from pathlib import Path
 
@@ -39,6 +40,8 @@ class Desktop:
         self.page.note(Common.loading)
 
     def run(self, sessions: Sessions, ear, speaker):
+        if sys.platform == "darwin":
+            _take_first_click()
         setting = sessions.setting()
         self.corner = self._on_screen(setting.pet_at())
         x, y = self.corner[0] - FOLDED[0], self.corner[1] - FOLDED[1]
@@ -142,3 +145,15 @@ class Desktop:
 
     def _evaluate(self, message):
         self.window.evaluate_js(f"app.receive({json.dumps(message, ensure_ascii=False)})")
+
+
+def _take_first_click():
+    # On macOS a click on a window that is not in front only brings it forward, so the cat would need two clicks.
+    import objc
+    from webview.platforms.cocoa import BrowserView
+
+    def acceptsFirstMouse_(self, event):
+        return True
+
+    objc.classAddMethods(BrowserView.WebKitHost, [
+        objc.selector(acceptsFirstMouse_, selector=b"acceptsFirstMouse:", signature=b"Z@:@")])
