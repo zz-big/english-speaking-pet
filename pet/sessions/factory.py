@@ -1,58 +1,65 @@
 from ..agent.runtime import Runner
+from ..core.agenda import Agenda
 from ..core.ports import Records
-from . import stats, today
+from . import today
 from .articles import Reading
 from .chat import Chatting
+from .desk import Desk
 from .memory import Remembering
 from .settings import Setting
+from .stats import Stats
 from .study import Studying
 from .test import Testing
 from .translate import Translating
 
 
 class Sessions:
+    """Where each session gets only the parts of the learning records it uses."""
+
     def __init__(self, records: Records, models=None, chosen=None):
         self._records, self._chosen = records, chosen
+        self._desk, self._agenda = Desk.of(records), Agenda.of(records)
         self._models = Runner(models, records.calls, self._model) if models is not None else None
+        self._stats = Stats.of(records)
 
     def _model(self):
         return self._chosen.current("llm").id if self._chosen else ""
 
     def studying(self):
-        return Studying(self._records)
+        return Studying(self._desk, self._agenda)
 
     def testing(self, silent):
-        return Testing(self._records, self._models, silent)
+        return Testing(self._desk, self._agenda, self._models, silent)
 
     def translating(self, to_english):
-        return Translating(self._models, self._records, to_english)
+        return Translating(self._models, self._desk, self._agenda, to_english)
 
     def chatting(self):
-        return Chatting(self._models, self._records)
+        return Chatting(self._models, self._desk, self._agenda, self._records.settings, self._records.profile)
 
     def reading(self):
-        return Reading(self._records, self._models, self._model())
+        return Reading(self._records.articles, self._models, self._model())
 
     def remembering(self):
-        return Remembering(self._records)
+        return Remembering(self._records.profile, self._agenda)
 
     def setting(self):
-        return Setting(self._records, self._chosen)
+        return Setting(self._records.settings, self._records.library, self._records.profile, self._chosen)
 
     def today(self, items, silent):
-        return today.today(self._records, items, silent)
+        return today.today(self._agenda, self._records.library, self._records.articles, items, silent)
 
     def first_run(self):
-        return today.first_run(self._records)
+        return today.first_run(self._records.settings, self._records.library)
 
     def silent(self):
-        return today.silent(self._records)
+        return self._records.settings.load().silent
 
     def summary(self):
-        return stats.summary(self._records)
+        return self._stats.summary()
 
     def detail(self, entry_id):
-        return stats.detail(self._records, entry_id)
+        return self._stats.detail(entry_id)
 
     def too_easy(self):
         return self._records.progress.known()
@@ -61,4 +68,4 @@ class Sessions:
         self._records.progress.bring_back(entry_id)
 
     def tech(self):
-        return stats.tech(self._records)
+        return self._stats.tech()

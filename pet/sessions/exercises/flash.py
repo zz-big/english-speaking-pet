@@ -13,7 +13,7 @@ class Flash(Exercise):
     study = True
 
     def back(self, item):
-        return self.records.library.senses(item.id), self.records.library.sentences(item.id)
+        return self.library.senses(item.id), self.library.sentences(item.id)
 
     @staticmethod
     def rate(rating) -> Graded:

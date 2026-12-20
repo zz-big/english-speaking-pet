@@ -1,16 +1,16 @@
 import random
 
 from ...core.model import Item
-from ...core.ports import Records
+from ...core.ports import Library, Progress
 from ...core.rules import Skill, Step
 from ...core.text import words
 from .base import MISSED, RIGHT, Exercise, register
 
 
-def options(records: Records, item: Item):
-    wrong = [c.item for c in records.progress.confusions(item.id) if c.item.zh != item.zh][:1]
+def options(library: Library, progress: Progress, item: Item):
+    wrong = [c.item for c in progress.confusions(item.id) if c.item.zh != item.zh][:1]
     mine = set(words(item.en))
-    similar_first = sorted(records.library.neighbours(item), key=lambda o: -len(mine & set(words(o.en))))
+    similar_first = sorted(library.neighbours(item), key=lambda o: -len(mine & set(words(o.en))))
     for o in similar_first:
         if len(wrong) == 2:
             break
@@ -27,10 +27,10 @@ class Choose(Exercise):
     skill = Skill.RECALL_ZH
 
     def options(self, item):
-        return options(self.records, item)
+        return options(self.library, self.progress, item)
 
     def pick(self, item: Item, picked: Item):
         if picked.id == item.id:
             return RIGHT
-        self.records.progress.confused(item.id, picked.id)
+        self.progress.confused(item.id, picked.id)
         return MISSED

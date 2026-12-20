@@ -5,7 +5,7 @@ from enum import StrEnum
 
 from ..core import context
 from ..core.model import ARTICLE_VIEWS, Article, Paragraph
-from ..core.ports import ModelError, Records
+from ..core.ports import Articles, ModelError
 from ..core.text import printable, split_article
 from ..agent import render
 
@@ -32,8 +32,8 @@ def chinese(article: Article, p: Paragraph):
 
 
 class Reading:
-    def __init__(self, records: Records, models=None, translator=""):
-        self.articles, self.models, self.translator = records.articles, models, translator
+    def __init__(self, articles: Articles, models=None, translator=""):
+        self.articles, self.models, self.translator = articles, models, translator
         self.pool = ThreadPoolExecutor(1)  # terms are found on the other model slot while the next paragraph renders
         self.finding = []
 

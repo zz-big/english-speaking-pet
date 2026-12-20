@@ -58,7 +58,7 @@
 | `clock.py` | 时间：`Clock` 给出现在（带时区的 UTC）和本地时区，学习日（本地凌晨 4 点切分）和它的起止只在这里算；测试注入 `FixedClock`。时间在各层之间是 `datetime`，只在存储层和 UTC ISO 文本互转 |
 | `profile.py` | 关于学习者的事：`merge(观察, 决定)` 得出当前事实和要确认的改动，`current()` 选出今天还用得上的 |
 | `memory.py` | 基于 `Scheduler` 的评分规则：每项能力每个学习日只评一次，复习顺序 |
-| `agenda.py` | 今天要做什么：到期的复习和按设置来的新内容；为规划取材料（今天练过多少、上次翻错的、快忘的、常犯的错） |
+| `agenda.py` | `Agenda`（由它用到的六个接口构造）：今天要做什么，到期的复习和按设置来的新内容；为规划取材料（今天练过多少、上次翻错的、快忘的、常犯的错） |
 | `coach.py` | 规划规则：下一步做什么、翻译选题、聊天目标、练习重点、开场话题 |
 | `context.py` | 上下文预算：按字符估算 token，聊天什么时候把旧句子压成提要、提要没写好时发哪几句，文章一段该带哪些术语，学习者卡放几条 |
 | `text.py` | 文本规范化和匹配，用于比对口头回答；粘贴文本的分段、标题和语言判断（`split_article`） |
@@ -113,10 +113,11 @@
 | `translate.py` | `Translating`：本轮题目、`judge(question, said)`、`heard()`、`record(question, verdict, said, objection, seconds)`（异议和听错标记在这里处理），统计做了几句、对了几句 |
 | `chat.py` | `Chatting`：`open()` 开场、`turn(text, voice)` 一轮对话，都以事件（`Event`：中文、用上目标词、开始回复、一句回复、回复完、失败、当场纠错）按显示顺序交给界面；后台中文翻译、语法检查和把旧句子压成前情提要、`hint()`、`undo()`；`review()` 结束对话并逐条给出解释好的纠错（`Correction`，带错误类型），`vote(correction, vote)` 记下评价；结束时在后台提取关于学习者的事，`remembered()` 给出新记住的和要确认的改动，`confirm(proposal, yes)` 记下回答 |
 | `memory.py` | `Remembering`：「它记得关于你的事」页面的事实 `facts()`、待确认 `waiting()`、`confirm()`、`forget()`、最近 30 天常犯的错 `mistakes()` |
-| `stats.py` | 统计页数据 `summary()`、单个内容 `detail()`、遗忘曲线 `curve()`、技术数据 `tech()` |
+| `desk.py` | `Desk`：练习、翻译和聊天读写的那几部分学习记录（`library`、`progress`、`talk`、`clock`） |
+| `stats.py` | `Stats`：统计页数据 `summary()`、单个内容 `detail()`、遗忘曲线 `curve()`、技术数据 `tech()` |
 | `settings.py` | `Setting`：设置页数据 `view()`、各项选项、保存、语速、按目标列词书；`ModelChoice`：配置里有哪些模型、当前用哪个、缺哪些文件、数据会不会发到别处（`Leaving`）、切换（`Switched`） |
 | `today.py` | 主菜单 / 首页数据 `today()`、默认是否静音、是否第一次运行 |
-| `factory.py` | `Sessions`：用同一份学习记录和模型创建各个会话，是界面拿到的唯一东西 |
+| `factory.py` | `Sessions`：把学习记录拆开，每个会话只拿它用到的接口（`Desk`、`Agenda` 或单个接口），再加上模型；是界面拿到的唯一东西。整份 `Records` 只在这里和各个 `of()` 里拆开（`test_layers` 检查） |
 | `views.py` | 各页面的数据结构：`MenuView`、`SettingsView`、`StatsView`、`SkillView` |
 | `articles.py` | `Reading`：文章列表 `all()`、粘贴前预览 `preview()` 和粘贴 `paste()`、打开 `open()`、`translate()` 逐段翻译还没有译文的段落（以 `Rendered` 事件给出片段、译好、失败；每段译好就写回，失败即停，下次从这里接着翻；每段译好后在后台提取术语，供后面的段落用）、`retranslate()`、`next_view()`、`rename()`、`delete()`、`close()` |
 

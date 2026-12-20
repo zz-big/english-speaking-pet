@@ -43,12 +43,12 @@ class Fill(Exercise):
     def task(self, item):
         text, prompt, gap = item.use_en, item.use_zh, gap_of(item)
         if item.kind == "word" and item.weak:
-            text, prompt, gap = another_sentence(self.records, item) or (text, prompt, gap)
+            text, prompt, gap = another_sentence(self.library, item) or (text, prompt, gap)
         return Filling(text, prompt, gap, given_first=item.step != DONE)
 
 
-def another_sentence(records, item):
-    others = [c for c in records.library.sentences(item.id) if c.en != item.use_en and c.zh and c.gap in c.en]
+def another_sentence(library, item):
+    others = [c for c in library.sentences(item.id) if c.en != item.use_en and c.zh and c.gap in c.en]
     if others:
         c = random.choice(others)
         return c.en, c.zh, c.gap

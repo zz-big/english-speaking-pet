@@ -19,13 +19,13 @@ import numpy as np
 from fsrs import Card
 
 from pet.cli import drill, menu, ui, view
-from pet.sessions import stats
-from pet.sessions.settings import Setting
 from pet.sessions.factory import Sessions
+from pet.sessions.stats import Stats
 from pet.agent import judge as agent_judge
 from pet.agent.runtime import Runner
 from pet.cli import exercises
 from pet.sessions.exercises import EXERCISES, base, choose, say
+from pet.sessions.desk import Desk
 from pet.sessions.rounds import Round
 from pet.voice.audio import FfmpegMicrophone, SayVoice, quality
 from pet.llm.llama import LlamaServer, form, pieces_of, post, stream
@@ -37,7 +37,8 @@ from pet.agent.chat import sentences
 from pet.sessions.chat import Said, changed
 from pet.storage.sql import CONTENT_SCHEMA
 from pet.core.ports import MicrophoneError, ModelError, Truncated
-from pet.core import agenda, rules
+from pet.core import rules
+from pet.core.agenda import Agenda
 from pet.core import memory as core_memory
 from pet.core.model import Item, Memory, Settings
 from pet.core.clock import FixedClock
@@ -512,7 +513,7 @@ class StoreCase(unittest.TestCase):
         return Player(self.book, **kw)
 
     def counts(self):
-        today = agenda.today(self.records)
+        today = Agenda.of(self.records).today()
         return {k: len(getattr(today, k)) for k in ("new", "untested", "recall_zh", "recall_en", "say")}
 
     def practise(self, player, voice=None, item=None, silent=None):
@@ -545,7 +546,7 @@ class StoreCase(unittest.TestCase):
 
     def test_a_deck_offers_all_its_words_the_most_common_first(self):
         self.records.settings.save(new_per_day=20)
-        words = [r.en for r in agenda.today(self.records).new if r.kind == "word"]
+        words = [r.en for r in Agenda.of(self.records).today().new if r.kind == "word"]
         self.assertEqual(words, ["aterm0", "aterm1", "aterm2", "aterm3", "aterm4", "aterm5", "bterm0", "bterm1",
                                  "bterm2", "bterm3", "bterm4", "bterm5"])
 
@@ -577,11 +578,11 @@ class StoreCase(unittest.TestCase):
 
     def test_longer_answers_allow_more_slips(self):
         self.assertEqual([base.slips_for(n) for n in (3, 9, 10, 11, 15)], [1, 1, 2, 2, 3])
-        item = agenda.more(self.records, 1)[0].id
+        item = Agenda.of(self.records).more(1)[0].id
         self.assertEqual(self.records.progress.log(item, "fill", 2, 0, skill="recall_en", slips=2), "hard")
 
     def test_one_grade_per_skill_per_day(self):
-        item, log = agenda.more(self.records, 1)[0].id, self.records.progress.log
+        item, log = Agenda.of(self.records).more(1)[0].id, self.records.progress.log
         self.assertEqual(log(item, "fill", 3, 0, skill="recall_en"), "again")
         self.assertIsNone(log(item, "fill", 0, 0, skill="recall_en"))  # resumed later the same day
         self.assertEqual(log(item, "say", skill="say"), "good")
@@ -601,10 +602,10 @@ class StoreCase(unittest.TestCase):
 
     def test_learning_goes_on_past_the_daily_goal(self):
         self.practise(self.player(more=1))
-        self.assertEqual(agenda.learned_today(self.records), 8)  # goal of 3, then a batch of 5
-        self.assertEqual(agenda.today(self.records).new, ())
+        self.assertEqual(Agenda.of(self.records).learned_today(), 8)  # goal of 3, then a batch of 5
+        self.assertEqual(Agenda.of(self.records).today().new, ())
         self.practise(self.player())  # nothing due: starts new items straight away
-        self.assertEqual(agenda.learned_today(self.records), 13)
+        self.assertEqual(Agenda.of(self.records).learned_today(), 13)
 
     def test_a_forgotten_card_comes_back_once_and_studying_tests_nothing(self):
         player = self.player(forgot=1)  # the first card forgotten; known when it comes back
@@ -620,12 +621,13 @@ class StoreCase(unittest.TestCase):
     def test_quitting_midway_resumes_at_the_same_step(self):
         self.practise(self.player(quit_at_fill=True))
         self.assertEqual(self.counts()["untested"], 3)
-        self.assertEqual({r.step for r in agenda.today(self.records).untested}, {"fill"})
+        self.assertEqual({r.step for r in Agenda.of(self.records).today().untested}, {"fill"})
 
     def test_wrong_choice_is_remembered_and_offered_again(self):
         self.practise(self.player(wrong_choice=1))
         (entry, other, n), = self.q("SELECT entry_id, other_id, n FROM confusion")
-        self.assertIn(other, [o.id for o in choose.options(self.records, self.records.library.item(entry))])
+        shown = choose.options(self.records.library, self.records.progress, self.records.library.item(entry))
+        self.assertIn(other, [o.id for o in shown])
 
     def test_weak_word_is_practised_in_another_sentence(self):
         self.records.progress.set_step("w:aterm0", DONE)
@@ -739,7 +741,7 @@ class StoreCase(unittest.TestCase):
     def test_own_sentences_come_first(self):
         self.assertTrue(self.records.library.add_item("Mine", "我的", "chat"))
         self.assertFalse(self.records.library.add_item("Mine", "我自己的", "mine"))  # there already: said so
-        self.assertEqual(agenda.today(self.records).new[0].en, "Mine")
+        self.assertEqual(Agenda.of(self.records).today().new[0].en, "Mine")
 
     def test_memory_and_log_are_written_together(self):
         self.db.conn.execute("DROP TABLE review")
@@ -773,7 +775,7 @@ class StoreCase(unittest.TestCase):
         presses = iter(["enter", "w"])
         with mock.patch.object(ui, "key", lambda *a, **k: next(presses)), mock.patch.object(ui, "frame"), \
              mock.patch("builtins.print"):
-            d.practice.round = Round(self.records, EXERCISES["say"], [], "review",
+            d.practice.round = Round(Desk.of(self.records), EXERCISES["say"], [], "review",
                                      models=Runner(self.failing_models()))
             self.assertEqual(exercises.speak(d.practice, self.records.library.item("w:aterm0")), base.RIGHT)
 
@@ -783,7 +785,7 @@ class StoreCase(unittest.TestCase):
         presses = iter(["enter", "enter"])
         with mock.patch.object(ui, "key", lambda *a, **k: next(presses)), mock.patch.object(ui, "frame"), \
              mock.patch("builtins.print"):
-            d.run(Round(self.records, EXERCISES["say"], [self.records.library.item("w:aterm0")], "review",
+            d.run(Round(Desk.of(self.records), EXERCISES["say"], [self.records.library.item("w:aterm0")], "review",
                         models=Runner(self.failing_models())))
         self.assertEqual(self.q("SELECT exercise, skill, grade, answer FROM review"), [("say", None, None, "unjudged")])
         self.assertEqual(self.q("SELECT COUNT(*) FROM skill"), [(0,)])
@@ -798,29 +800,29 @@ class StoreCase(unittest.TestCase):
     def test_deck_is_picked_by_its_number_among_all(self):
         answers = iter(["0", "x", "2"])  # not a deck number twice; then the exam deck, after the everyday one
         with mock.patch.object(ui, "key", lambda *a, **k: next(answers)), mock.patch.object(ui, "draw"):
-            menu.pick_deck(Setting(self.records))
+            menu.pick_deck(Sessions(self.records).setting())
         self.assertEqual(self.records.settings.load().deck, "cet4")
 
     def test_deck_progress_counts_the_whole_deck(self):
         self.records.settings.save(new_per_day=5)
-        p, days = agenda.deck_progress(self.records)
+        p, days = Agenda.of(self.records).deck_progress()
         self.assertEqual((p.learned, p.total, days), (0, 8 + 6 * 6, 9))  # 8 sentences, 6 words at each level
         self.records.progress.set_step("w:aterm0", "flash")
-        p, _ = agenda.deck_progress(self.records)
+        p, _ = Agenda.of(self.records).deck_progress()
         self.assertEqual((p.learned, p.total), (1, 44))
 
     def test_moving_down_picks_the_next_deck_and_esc_keeps_it(self):
         answers = iter(["down", "enter"])
         with mock.patch.object(ui, "key", lambda *a, **k: next(answers)), mock.patch.object(ui, "draw"):
-            menu.pick_deck(Setting(self.records))
+            menu.pick_deck(Sessions(self.records).setting())
         self.assertEqual(self.records.settings.load().deck, "cet4")
         with mock.patch.object(ui, "key", lambda *a, **k: "esc"), mock.patch.object(ui, "draw"):
-            menu.pick_deck(Setting(self.records))
+            menu.pick_deck(Sessions(self.records).setting())
         self.assertEqual(self.records.settings.load().deck, "cet4")
 
     def test_an_empty_answer_keeps_the_deck(self):
         with mock.patch.object(ui, "key", lambda *a, **k: "esc"), mock.patch.object(ui, "draw"):
-            menu.pick_deck(Setting(self.records))
+            menu.pick_deck(Sessions(self.records).setting())
         self.assertEqual(self.records.settings.load().deck, "daily")
 
     def test_library_text_is_printable(self):
@@ -844,12 +846,12 @@ class StoreCase(unittest.TestCase):
         self.assertEqual(missed(5, clock.bounds()[0]), ["w:aterm0"])  # the model could not judge the try: still missed
 
     def test_a_word_is_said_in_chat_not_in_practice(self):
-        unseen = agenda.more(self.records, 50)
+        unseen = Agenda.of(self.records).more(50)
         word, sentence = (next(i for i in unseen if i.kind == kind) for kind in ("word", "sentence"))
         for i in (word, sentence):
             self.records.progress.set_step(i.id, DONE)
-        self.assertEqual([i.id for i in agenda.today(self.records).say], [sentence.id])
-        self.assertEqual({p.id for p in agenda.chat_targets(self.records)}, {word.id, sentence.id})
+        self.assertEqual([i.id for i in Agenda.of(self.records).today().say], [sentence.id])
+        self.assertEqual({p.id for p in Agenda.of(self.records).chat_targets()}, {word.id, sentence.id})
 
     def test_a_failed_commit_leaves_no_transaction_open(self):
         class Busy:
@@ -871,15 +873,15 @@ class StoreCase(unittest.TestCase):
 
     def test_reported_entry_disappears(self):
         self.records.library.report("s:this is sentence0")
-        self.assertNotIn("This is sentence0", [r.en for r in agenda.more(self.records, 5)])
+        self.assertNotIn("This is sentence0", [r.en for r in Agenda.of(self.records).more(5)])
 
     def test_statistics(self):
         self.practise(self.player(wrong_fills=1))
-        s = stats.summary(self.records)
+        s = Sessions(self.records).summary()
         self.assertEqual(s.memory, {"strong": 0, "learning": 3, "fading": 0, "weak": 0})
         self.assertEqual([(r.en, r.misses) for r in s.forgotten], [("This is sentence0", 1)])
         self.assertEqual(s.streak, 1)
-        line, points = stats.curve(self.records, self.q("SELECT card FROM skill LIMIT 1")[0][0])
+        line, points = Stats.of(self.records).curve(self.q("SELECT card FROM skill LIMIT 1")[0][0])
         self.assertEqual(len(line), len(points))
         self.assertGreater(points[0][1], points[-1][1])
 

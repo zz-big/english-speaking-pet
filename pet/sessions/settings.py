@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 
 from ..core import profile
-from ..core.ports import Records
+from ..core.ports import Library, Profile, SettingsStore
 from ..core.rules import CHAT_LEVELS
 from .views import SettingsView
 
@@ -66,29 +66,29 @@ class ModelChoice:
 
 
 class Setting:
-    def __init__(self, records: Records, chosen=None):
-        self.records, self.chosen = records, chosen
+    def __init__(self, settings: SettingsStore, library: Library, log: Profile, chosen=None):
+        self.settings, self.library, self.log, self.chosen = settings, library, log, chosen
 
     def load(self):
-        return self.records.settings.load()
+        return self.settings.load()
 
     def save(self, **changes):
-        self.records.settings.save(**changes)
+        self.settings.save(**changes)
 
     def view(self) -> SettingsView:
         s = self.load()
         deck = self.deck(s.deck)
         models = (self.chosen.label("llm"), self.chosen.label("asr")) if self.chosen else None
-        remembered = len(profile.merge(self.records.profile.observations(), self.records.profile.decisions())[0])
+        remembered = len(profile.merge(self.log.observations(), self.log.decisions())[0])
         return SettingsView(deck.title, deck.note, s.new_per_day, s.chat_level, s.speed, s.correct, s.silent,
                             remembered, models)
 
     def deck(self, deck_id):
-        return next(d for d in self.records.library.decks() if d.id == deck_id)
+        return next(d for d in self.library.decks() if d.id == deck_id)
 
     def decks(self):
         groups = {}
-        for d in self.records.library.decks():
+        for d in self.library.decks():
             groups.setdefault(d.shelf, []).append(d)
         return list(groups.items())
 

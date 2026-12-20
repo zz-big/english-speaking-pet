@@ -121,7 +121,7 @@
 
 ## 5. 规划
 
-规划全部由 `core/coach.py` 的纯规则完成（表格测试在 `test_specs.Planning`），`core/agenda.py` 从学习记录取出它要的材料。每次回到首页、每开始一个活动都重新计算，不存。
+规划全部由 `core/coach.py` 的纯规则完成（表格测试在 `test_specs.Planning`），`core/agenda.py` 的 `Agenda` 从学习记录取出它要的材料。每次回到首页、每开始一个活动都重新计算，不存。
 
 | 规划 | 规则 |
 |---|---|

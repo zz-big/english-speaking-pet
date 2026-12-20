@@ -82,6 +82,16 @@ class Layers(unittest.TestCase):
                     if node.attr in reached.get(owner, ()):
                         self.fail(f"{f.relative_to(PET)}:{node.lineno} uses {owner}.{node.attr}; ask a session")
 
+    def test_sessions_get_only_the_records_they_use(self):
+        """The whole of Records is taken apart in one place: `of` and the factory; everything else names its parts."""
+        for f in [*PET.rglob("sessions/**/*.py"), PET / "core/agenda.py"]:
+            for node in ast.walk(ast.parse(f.read_text())):
+                if not isinstance(node, ast.FunctionDef) or node.name == "of" or f.name == "factory.py":
+                    continue
+                for a in node.args.args:
+                    named = a.arg == "records" or getattr(a.annotation, "id", "") == "Records"
+                    self.assertFalse(named, f"{f.relative_to(PET)}:{node.lineno} {node.name} takes all the records")
+
     def test_wording_needs_nothing(self):
         self.check([PET / "texts.py"], set())
 

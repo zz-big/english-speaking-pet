@@ -52,11 +52,11 @@ class Exercise:
     skill = None
     needs_voice = False
     study = False
-    records = models = None
+    library = progress = models = None
 
-    def bind(self, records, models=None):
+    def bind(self, desk, models=None):
         bound = copy.copy(self)
-        bound.records, bound.models = records, models
+        bound.library, bound.progress, bound.models = desk.library, desk.progress, models
         return bound
 
 

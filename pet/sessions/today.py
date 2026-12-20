@@ -1,14 +1,15 @@
-from ..core import agenda, coach
-from ..core.ports import Records
+from ..core import coach
+from ..core.agenda import Agenda
+from ..core.ports import Articles, Library, SettingsStore
 from .views import MenuView
 
 
-def today(records: Records, items, silent) -> MenuView:
-    todo, s = agenda.today(records), records.settings.load()
-    progress, days = agenda.deck_progress(records, s)
-    deck = next(d for d in records.library.decks() if d.id == s.deck)
-    last = next(iter(records.articles.all()), None)
-    translated, chatted = agenda.done_today(records)
+def today(agenda: Agenda, library: Library, articles: Articles, items, silent) -> MenuView:
+    todo, s = agenda.today(), agenda.settings.load()
+    progress, days = agenda.deck_progress(s)
+    deck = next(d for d in library.decks() if d.id == s.deck)
+    last = next(iter(articles.all()), None)
+    translated, chatted = agenda.done_today()
     return MenuView(items, new=len(todo.new), due=len(todo.recall_zh), tests=todo.to_write(),
                     to_say=0 if silent else todo.to_say(), deck=deck.title,
                     silent=silent, learned=progress.learned, total=progress.total, days=days,
@@ -16,11 +17,7 @@ def today(records: Records, items, silent) -> MenuView:
                     translated=translated, chatted=chatted)
 
 
-def silent(records: Records):
-    return records.settings.load().silent
-
-
-def first_run(records: Records):
+def first_run(settings: SettingsStore, library: Library):
     """Also when the deck chosen is no longer in the library, rebuilt without it."""
-    deck = records.settings.load().deck
-    return not any(d.id == deck for d in records.library.decks())
+    deck = settings.load().deck
+    return not any(d.id == deck for d in library.decks())

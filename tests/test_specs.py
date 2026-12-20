@@ -155,14 +155,8 @@ class Judging(unittest.TestCase):
             ("wrong", True, "misheard"): True, ("wrong", True, "fine"): True, ("unjudged", True, "fine"): True,
             ("wrong", False, "fine"): False,
         }
-        records = types.SimpleNamespace(settings=types.SimpleNamespace(load=Settings),
-                                        library=types.SimpleNamespace(to_translate=lambda most, n: [],
-                                                                      translations_of=lambda ids: []),
-                                        progress=types.SimpleNamespace(log=lambda *a, **k: None,
-                                                                       due=lambda skill, before: [],
-                                                                       missed_translations=lambda n, before: []),
-                                        clock=FixedClock(dt.datetime(2026, 12, 19, 10, tzinfo=dt.timezone.utc)))
-        t = Translating(None, records, to_english=True)
+        desk = types.SimpleNamespace(progress=types.SimpleNamespace(log=lambda *a, **k: None))
+        t = Translating(None, desk, types.SimpleNamespace(translations=lambda n: []), to_english=True)
         q = types.SimpleNamespace(entry_id="s:x")
         for (verdict, said, objection), ok in table.items():
             self.assertIs(t.record(q, Verdict(Judged(verdict)), "x" if said else None, objection, 1.0), ok,
@@ -189,8 +183,7 @@ class Settled(unittest.TestCase):
     def test_article_views_cycle(self):
         self.assertEqual(ARTICLE_VIEWS, ("both", "en", "zh"))
         kept = []
-        records = types.SimpleNamespace(articles=types.SimpleNamespace(set_view=lambda i, v: kept.append(v)))
-        reading = Reading(records)
+        reading = Reading(types.SimpleNamespace(set_view=lambda i, v: kept.append(v)))
         table = {"both": "en", "en": "zh", "zh": "both"}
         for view, after in table.items():
             self.assertEqual(reading.next_view(Article(1, "t", "en", "", view=view)), after)

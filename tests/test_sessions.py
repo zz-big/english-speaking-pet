@@ -8,7 +8,8 @@ from pathlib import Path
 
 from pet.agent.runtime import Runner
 from pet.storage.store import Database
-from pet.core import agenda, context, profile
+from pet.core import context, profile
+from pet.core.agenda import Agenda
 from pet.core.model import Item, Memory, Term
 from pet.core.ports import MalformedAnswer, ModelError, Truncated
 from pet.core.clock import FixedClock
@@ -19,9 +20,10 @@ from pet.sessions.exercises import EXERCISES, KNOWN, base
 from pet.sessions.exercises.say import Said
 from pet.sessions.articles import Reading
 from pet.sessions.factory import Sessions
+from pet.sessions.stats import Stats
+from pet.sessions.desk import Desk
 from pet.sessions.rounds import Round
 from pet.sessions.translate import Verdict
-from pet.sessions import stats
 from test_core import Book
 
 
@@ -337,14 +339,14 @@ class TooEasy(SessionCase):
         self.assertEqual(len(cards.queue), 2)
         self.assertNotIn(first.id, {i.id for i in cards.queue})
         progress = self.records.progress
-        self.assertEqual(agenda.learned_today(self.records), 0)  # the day's new words are still all to come
+        self.assertEqual(Agenda.of(self.records).learned_today(), 0)  # the day's new words are still all to come
         self.assertEqual([i.id for i in progress.known()], [first.id])
         self.db.conn.execute("UPDATE skill SET due = '2000-01-01'")
         self.assertEqual((progress.untested(), progress.due("recall_zh", "9999")), ([], []))
         self.assertEqual(self.records.library.deck_progress("daily").learned, 1)
         Sessions(self.records, models()).bring_back(first.id)
         self.assertEqual(progress.known(), [])
-        self.assertIn(first.id, {i.id for i in agenda.more(self.records, 3)})  # new again
+        self.assertIn(first.id, {i.id for i in Agenda.of(self.records).more(3)})  # new again
 
 
 class Rebuilding(unittest.TestCase):
@@ -372,9 +374,9 @@ class Days(SessionCase):
         for at in ("2026-12-18T19:00:00+00:00", "2026-12-20T02:00:00+00:00"):  # 3 am and 10 am in Beijing
             self.clock.at = dt.datetime.fromisoformat(at)
             self.records.progress.log("w:aterm0", "fill", skill="recall_en")
-        _, _, skills = stats.detail(self.records, "w:aterm0")
+        _, _, skills = Sessions(self.records).detail("w:aterm0")
         self.assertEqual([day for day, _ in skills[0].grades], ["12-18", "12-20"])
-        self.assertEqual(stats.streak(self.records), 1)  # nothing on the 19th
+        self.assertEqual(Stats.of(self.records).streak(), 1)  # nothing on the 19th
 
 
 class Objections(SessionCase):
@@ -397,7 +399,7 @@ class Objections(SessionCase):
         self.assertEqual(self.records.progress.missed_translations(5, self.clock.bounds()[1]), [])
 
     def test_spoken_answer_settled(self):
-        r = Round(self.records, EXERCISES["say"], [], "review", models=Runner(models()))
+        r = Round(Desk.of(self.records), EXERCISES["say"], [], "review", models=Runner(models()))
         r.heard("I like it", 5)
         self.assertIs(r.settle(Said(Judged.WRONG), Objection.FINE), base.RIGHT)
         self.assertEqual(self.q("SELECT misheard FROM turn"), [(0,)])
@@ -423,7 +425,7 @@ class Articles(SessionCase):
 
         def ask(system, user, schema, max_tokens=200):
             return {"terms": [{"source": s, "target": t} for s, t in terms]}
-        return Reading(self.records, Runner(types.SimpleNamespace(chat=chat, ask=ask)), "builtin")
+        return Reading(self.records.articles, Runner(types.SimpleNamespace(chat=chat, ask=ask)), "builtin")
 
     def test_pasted_text_splits_into_a_title_and_paragraphs(self):
         self.assertEqual(split_article("Title\n\nOne line\nand its rest.\r\n\r\n\n Two. "),
@@ -454,7 +456,7 @@ class Articles(SessionCase):
         def cut(messages, max_tokens=90):
             yield "<half"
             raise Truncated("length")
-        r = Reading(self.records, Runner(types.SimpleNamespace(chat=cut), self.records.calls), "builtin")
+        r = Reading(self.records.articles, Runner(types.SimpleNamespace(chat=cut), self.records.calls), "builtin")
         self.addCleanup(r.close)
         article_id = r.paste("T\n\nOne.\n\nTwo.")
         self.assertEqual([(e.kind, e.n) for e in r.translate(article_id) if e.kind != "piece"], [("failed", 0)])

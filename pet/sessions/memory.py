@@ -1,10 +1,11 @@
-from ..core import agenda, profile
-from ..core.ports import Records
+from ..core import profile
+from ..core.agenda import Agenda
+from ..core.ports import Profile
 
 
 class Remembering:
-    def __init__(self, records: Records):
-        self.records, self.log = records, records.profile
+    def __init__(self, log: Profile, agenda: Agenda):
+        self.log, self.agenda = log, agenda
 
     def facts(self) -> list[profile.Fact]:
         return profile.ordered(profile.merge(self.log.observations(), self.log.decisions())[0])
@@ -20,4 +21,4 @@ class Remembering:
         self.log.decide(profile.Decision("forget", None, fact.slot, fact.value))
 
     def mistakes(self):
-        return agenda.mistakes(self.records)
+        return self.agenda.mistakes()

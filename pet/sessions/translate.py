@@ -1,10 +1,12 @@
 """Answers are logged, but no memory is graded: a misjudged answer must not move a review."""
 from dataclasses import dataclass
 
-from ..core import agenda, coach
-from ..core.ports import ModelError, Records
+from ..core import coach
+from ..core.agenda import Agenda
+from ..core.ports import ModelError
 from ..core.rules import Judged, Objection
 from ..agent.judge import changed_words, judge
+from .desk import Desk
 
 ROUND = coach.TRANSLATIONS
 
@@ -25,10 +27,10 @@ class Verdict:
 
 
 class Translating:
-    def __init__(self, models, records: Records, to_english):
-        self.models, self.records, self.to_english = models, records, to_english
+    def __init__(self, models, desk: Desk, agenda: Agenda, to_english):
+        self.models, self.desk, self.to_english = models, desk, to_english
         self.questions = [Question(r.entry_id, *((r.zh, r.en) if to_english else (r.en, r.zh)), r.en)
-                          for r in agenda.translations(records, ROUND)]
+                          for r in agenda.translations(ROUND)]
         self.done = self.right = 0
         self.turn = None
 
@@ -44,17 +46,17 @@ class Translating:
         return Verdict(Judged.RIGHT, better, frozenset(changed_words(said, better)) if self.to_english else frozenset())
 
     def heard(self, text, asr_ms):
-        self.turn = self.records.talk.log_turn("translate", text, True, asr_ms)
+        self.turn = self.desk.talk.log_turn("translate", text, True, asr_ms)
         return self.turn
 
     def record(self, q: Question, v: Verdict, said, objection, seconds):
         if objection == Objection.MISHEARD and self.turn is not None:
-            self.records.talk.mark_misheard(self.turn)
+            self.desk.talk.mark_misheard(self.turn)
         self.turn = None
         ok = v.verdict == Judged.RIGHT or bool(said) and objection is not None
         if v.verdict == Judged.UNJUDGED and not ok:  # the model did not answer: not a missed translation to bring back
-            self.records.progress.log(q.entry_id, "translate", seconds=seconds, answer=Judged.UNJUDGED)
+            self.desk.progress.log(q.entry_id, "translate", seconds=seconds, answer=Judged.UNJUDGED)
         else:
-            self.records.progress.log(q.entry_id, "translate", mistakes=0 if ok else 2, seconds=seconds, answer=said)
+            self.desk.progress.log(q.entry_id, "translate", mistakes=0 if ok else 2, seconds=seconds, answer=said)
         self.done, self.right = self.done + 1, self.right + ok
         return ok

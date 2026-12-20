@@ -27,7 +27,8 @@ uv run python scripts/content/review.py   # confirm, edit or reject draft words
   `llm` (the local model runtime) and `voice` (microphone, speech, recognition) implement core's ports and import
   only `core`. `agent` holds every prompt, schema and parse of a model's answer, over core's model ports only.
   `sessions` import only `core` and `agent`. Interfaces (`cli`, later `mac`) import only `sessions`, `core` and
-  `texts`, and get only `Sessions` (`sessions/factory.py`). Only `app.py` wires the layers; only `config.py` reads
+  `texts`, and get only `Sessions` (`sessions/factory.py`), which hands each session only the ports it uses (never
+  the whole `Records`, `tests/test_layers.py`). Only `app.py` wires the layers; only `config.py` reads
   the environment.
 - A feature's flow (what to ask, how it grades, what is logged, what comes next, how a failure is undone) is written
   once, in `sessions/`. Long work reaches the interface as a generator of events (`chat.Event`,

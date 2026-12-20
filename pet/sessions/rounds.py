@@ -1,10 +1,10 @@
 from enum import StrEnum
 
-from ..core import agenda
+from ..core.agenda import Agenda
 from ..core.memory import due_today
 from ..core.model import Item
-from ..core.ports import Records
 from ..core.rules import KNOWN, STUDY, Grade, Judged, Objection, Skill, next_step
+from .desk import Desk
 from .exercises import EXERCISES, Graded, Known, Reported, Unjudged
 
 
@@ -17,9 +17,9 @@ class RoundKind(StrEnum):
 
 
 class Round:
-    def __init__(self, records: Records, exercise, items, kind, advance=None, models=None):
-        self.records, self.kind, self.advance = records, kind, advance
-        self.exercise = exercise.bind(records, models)
+    def __init__(self, desk: Desk, exercise, items, kind, advance=None, models=None):
+        self.desk, self.kind, self.advance = desk, kind, advance
+        self.exercise = exercise.bind(desk, models)
         self.queue, self.total = list(items), len(items)
         self.progress = (0, self.total)
         self.turn = None
@@ -32,7 +32,7 @@ class Round:
         return item
 
     def record(self, item, outcome, seconds):
-        progress, exercise = self.records.progress, self.exercise
+        progress, exercise = self.desk.progress, self.exercise
         if isinstance(outcome, Unjudged):  # nothing is known about memory, and asking again would fail again
             progress.log(item.id, exercise.name, seconds=seconds, answer=Judged.UNJUDGED)
             return
@@ -47,33 +47,33 @@ class Round:
             self.advance(item)
 
     def confusions(self, item):
-        return self.records.progress.confusions(item.id)
+        return self.desk.progress.confusions(item.id)
 
     def heard(self, text, asr_ms):
-        self.turn = self.records.talk.log_turn("drill", text, True, asr_ms)
+        self.turn = self.desk.talk.log_turn("drill", text, True, asr_ms)
         return self.turn
 
     def settle(self, judged, objection=None):
         if objection == Objection.MISHEARD and self.turn is not None:
-            self.records.talk.mark_misheard(self.turn)
+            self.desk.talk.mark_misheard(self.turn)
         self.turn = None
         return self.exercise.outcome(judged, objection)
 
     def credit(self, entry_id, skill):
         """Writing it from Chinese shows it is also recognised."""
-        if due_today(self.records.progress.memory(entry_id, skill), self.records.clock):
-            self.records.progress.log(entry_id, "implied", skill=skill)
+        if due_today(self.desk.progress.memory(entry_id, skill), self.desk.clock):
+            self.desk.progress.log(entry_id, "implied", skill=skill)
 
 
 class Cards(Round):
-    def __init__(self, records: Records, items, kind):
-        super().__init__(records, EXERCISES[STUDY], items, kind)
-        self.again = set()
+    def __init__(self, desk: Desk, agenda: Agenda, items, kind):
+        super().__init__(desk, EXERCISES[STUDY], items, kind)
+        self.agenda, self.again = agenda, set()
 
     def record(self, item, outcome, seconds):
-        progress = self.records.progress
+        progress = self.desk.progress
         if isinstance(outcome, Reported):
-            self.records.library.report(item.id)
+            self.desk.library.report(item.id)
             progress.log(item.id, STUDY, seconds=seconds, answer="reported")
             return
         if isinstance(outcome, Known):
@@ -92,7 +92,7 @@ class Cards(Round):
     def take_another(self):
         """A word found too easy takes no place in the day's new words: the next unseen one comes instead."""
         waiting = {i.id for i in self.queue}
-        if fresh := [i for i in agenda.more(self.records, len(waiting) + 1) if i.id not in waiting][:1]:
+        if fresh := [i for i in self.agenda.more(len(waiting) + 1) if i.id not in waiting][:1]:
             self.queue += fresh
             self.total += 1
 

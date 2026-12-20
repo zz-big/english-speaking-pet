@@ -6,13 +6,15 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from enum import StrEnum
 
-from ..core import agenda, coach, context, profile
-from ..core.ports import ModelError, Records
+from ..core import coach, context, profile
+from ..core.agenda import Agenda
+from ..core.ports import ModelError, Profile, SettingsStore
 from ..core.rules import Skill, Vote
 from ..core.text import contains, words
 from ..agent import chat as talk
 from ..agent import memory
 from ..agent.correct import check, explain
+from .desk import Desk
 
 STOP = {"quit", "please quit", "stop", "please stop", "exit", "bye", "goodbye", "bye bye"}
 LOST = re.compile(r"(don't|do not|didn't|can't|cannot) (really )?(understand|get it|know what you)"
@@ -72,17 +74,17 @@ class Said:
 
 
 class Chatting:
-    def __init__(self, models, records: Records):
-        self.models, self.records = models, records
-        settings = records.settings.load()
-        self.timing, self.level = settings.correct, settings.chat_level
-        self.targets = agenda.chat_targets(records)
-        self.practise = agenda.chat_focus(records)
+    def __init__(self, models, desk: Desk, agenda: Agenda, settings: SettingsStore, log: Profile):
+        self.models, self.desk, self.profile = models, desk, log
+        chosen = settings.load()
+        self.timing, self.level = chosen.correct, chosen.chat_level
+        self.targets = agenda.chat_targets()
+        self.practise = agenda.chat_focus()
         self.used = set()
-        facts, _ = profile.merge(records.profile.observations(), records.profile.decisions())
-        in_use = profile.current(facts, self.records.clock)
+        facts, _ = profile.merge(log.observations(), log.decisions())
+        in_use = profile.current(facts, desk.clock)
         known = context.card(in_use)
-        self.topic = coach.topic(in_use, records.profile.topics(coach.TOPIC_GAP))
+        self.topic = coach.topic(in_use, log.topics(coach.TOPIC_GAP))
         self.system = talk.persona(self.level, [t.en for t in self.targets], known, self.practise)
         self.remembering = None
         self.messages = []
@@ -103,11 +105,11 @@ class Chatting:
     def open(self):
         self.models.ensure()
         failed = False
-        for e in self.reply(talk.opening(self.topic, self.records.clock.day().isoformat()), task="open"):
+        for e in self.reply(talk.opening(self.topic, self.desk.clock.day().isoformat()), task="open"):
             failed = failed or e.kind == EventKind.FAILED
             yield e
         if not failed:  # a topic is used up only by an opening that was heard
-            self.records.profile.opened_with(self.topic)
+            self.profile.opened_with(self.topic)
 
     def turn(self, text, voice, asr_ms=None, started=None):
         started = time.perf_counter() if started is None else started
@@ -206,7 +208,7 @@ class Chatting:
         last = self.said[-1]
         last.graded = True
         for entry_id in last.used if last.voice else ():
-            self.records.progress.log(entry_id, "chat", skill=Skill.SAY, answer=last.text)
+            self.desk.progress.log(entry_id, "chat", skill=Skill.SAY, answer=last.text)
 
     def answer(self, text):
         lost = bool(LOST.search(text))
@@ -232,7 +234,7 @@ class Chatting:
         self.messages.pop()
 
     def log(self, text, voice, asr_ms, first_ms, used=()):
-        turn_id = self.records.talk.log_turn("chat", text, voice, asr_ms, self.last, first_ms)
+        turn_id = self.desk.talk.log_turn("chat", text, voice, asr_ms, self.last, first_ms)
         self.said.append(Said(turn_id, text, used=used, voice=voice))
         if self.timing == "now":
             self.start_check()
@@ -248,7 +250,7 @@ class Chatting:
         turn = self.said.pop()
         self.used -= set(turn.used)
         self.pending, self.shown = None, False  # it was the reply to the words taken back
-        self.records.talk.mark_misheard(turn.turn_id)
+        self.desk.talk.mark_misheard(turn.turn_id)
         del self.messages[-2:]
         # Notes under way or written may hold the lines taken back: they are written again from what is left.
         self.folding = None
@@ -278,12 +280,12 @@ class Chatting:
 
     def remember(self, said):
         """What the learner said about themselves goes into the log; what it changes waits for their answer."""
-        log = self.records.profile
+        log = self.profile
         before = log.observations()
         facts, _ = profile.merge(before, log.decisions())
-        found = memory.extract(self.models, self.records.clock.day().isoformat(), [(f.slot, f.value) for f in facts],
+        found = memory.extract(self.models, self.desk.clock.day().isoformat(), [(f.slot, f.value) for f in facts],
                                [text for text, _ in said])
-        at = self.records.clock.now()
+        at = self.desk.clock.now()
         log.observe([profile.Observation(0, at, slot, value, status, date, said[line][0], said[line][1])
                      for slot, value, status, date, line in found])
         seen = max((o.id for o in before), default=0)
@@ -298,7 +300,7 @@ class Chatting:
             return None
 
     def confirm(self, proposal: profile.Proposal, yes):
-        self.records.profile.decide(profile.Decision("yes" if yes else "no", proposal.observation.id))
+        self.profile.decide(profile.Decision("yes" if yes else "no", proposal.observation.id))
 
     def corrections(self):
         if self.timing == "off":
@@ -323,9 +325,9 @@ class Chatting:
             yield Correction(heard, better, reason, zh, kind)
 
     def vote(self, c: Correction, vote):
-        self.records.talk.log_correction(c.heard, c.better, vote, c.kind)
+        self.desk.talk.log_correction(c.heard, c.better, vote, c.kind)
         if vote == Vote.USEFUL:
-            return self.records.library.add_item(c.better, c.zh, "chat", changed(c.heard, c.better), c.reason or "")
+            return self.desk.library.add_item(c.better, c.zh, "chat", changed(c.heard, c.better), c.reason or "")
         return None
 
     def close(self):

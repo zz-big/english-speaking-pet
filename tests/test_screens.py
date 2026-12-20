@@ -88,8 +88,8 @@ class Keys:
             self.finished = True
             return ended
 
-        def options(records, item):
-            shown = real_options(records, item)
+        def options(library, progress, item):
+            shown = real_options(library, progress, item)
             right = next(n for n, o in enumerate(shown, 1) if o.id == item.id)
             self.answers = [self.slip("choose", str(right % len(shown) + 1)) or str(right)]
             return shown
