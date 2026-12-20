@@ -324,7 +324,7 @@ button.page:hover { border-color: var(--accent); }
   cursor: pointer;
 }
 
-.option:hover, .option.lit { border-color: var(--accent); }
+.option.lit { border-color: var(--accent); }
 .option .label { display: flex; flex-direction: column; }
 .option .detail { color: var(--soft); font-size: 13px; }
 .option .text { margin-left: auto; color: var(--soft); text-align: right; }
@@ -641,7 +641,9 @@ button.switch:hover { color: var(--ink); }
   padding: 6px 10px; gap: 8px; font-size: 13px; background: none;
 }
 .group .option:last-child { border-bottom: 0; }
-.group .option:hover, .group .option.lit { background: var(--accent-soft); }
+.group .option.lit { background: var(--accent-soft); }
+body.ringing .option.lit { background: none; border-color: var(--line); }
+body.ringing .group .option.lit { border-color: transparent transparent var(--line); }
 .group .option .detail { font-size: 11px; }
 .group .option .text { font-size: 12px; }
 

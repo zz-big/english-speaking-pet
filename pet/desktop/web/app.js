@@ -206,6 +206,7 @@ const app = (() => {
 
   function lightRing() {
     ring.forEach((b, n) => b.classList.toggle("ring", ringMoved && n === ringAt));
+    document.body.classList.toggle("ringing", ringMoved);
   }
 
   // Gathered when an arrow is pressed: drawn while folded, the buttons are not laid out yet. `to` picks a button.
@@ -572,9 +573,18 @@ const app = (() => {
   });
 
   // Lists moved through with the arrow keys and picked with Enter.
+  // One highlight only: the mouse moves it too, and the arrow keys' ring hides it while that is showing.
   function lit(items, onPick, start = 0) {
     let at = Math.max(0, Math.min(start, items.length - 1));
-    const light = () => items.forEach((item, n) => item.classList.toggle("lit", n === at));
+    const light = () => {
+      items.forEach((item, n) => item.classList.toggle("lit", n === at));
+      ringMoved = false;
+      lightRing();
+    };
+    items.forEach((item, n) => item.addEventListener("mouseenter", () => {
+      at = n;
+      light();
+    }));
     if (items.length) light();
     return (key) => {
       if (!items.length) return false;
