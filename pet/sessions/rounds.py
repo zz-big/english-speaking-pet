@@ -3,7 +3,7 @@ from enum import StrEnum
 from ..core.agenda import Agenda
 from ..core.memory import due_today
 from ..core.model import Item
-from ..core.rules import KNOWN, STUDY, Grade, Judged, Objection, Skill, next_step
+from ..core.rules import KNOWN, STUDY, Grade, Objection, Result, Skill, next_step
 from .desk import Desk
 from .exercises import EXERCISES, Graded, Known, Reported, Unjudged
 
@@ -17,8 +17,8 @@ class RoundKind(StrEnum):
 
 
 class Round:
-    def __init__(self, desk: Desk, exercise, items, kind, advance=None, models=None):
-        self.desk, self.kind, self.advance = desk, kind, advance
+    def __init__(self, desk: Desk, exercise, items, kind, step_after=None, models=None):
+        self.desk, self.kind, self.step_after = desk, kind, step_after
         self.exercise = exercise.bind(desk, models)
         self.queue, self.total = list(items), len(items)
         self.progress = (0, self.total)
@@ -34,17 +34,16 @@ class Round:
     def record(self, item, outcome, seconds):
         progress, exercise = self.desk.progress, self.exercise
         if isinstance(outcome, Unjudged):  # nothing is known about memory, and asking again would fail again
-            progress.log(item.id, exercise.name, seconds=seconds, answer=Judged.UNJUDGED)
+            progress.log(item.id, exercise.name, seconds=seconds, outcome=Result.UNJUDGED)
             return
         assert isinstance(outcome, Graded), outcome
+        moves_on = self.kind == RoundKind.LEARN and outcome.grade != Grade.AGAIN
         grade = progress.log(item.id, exercise.name, outcome.mistakes, outcome.hints, seconds, exercise.skill,
-                             slips=outcome.slips)
+                             slips=outcome.slips, step=self.step_after(item) if moves_on else None)
         if exercise.skill == Skill.RECALL_EN and grade in (Grade.GOOD, Grade.HARD):
             self.credit(item.id, Skill.RECALL_ZH)
         if outcome.grade == Grade.AGAIN:
             self.queue.insert(min(2, len(self.queue)), item)
-        elif self.kind == RoundKind.LEARN:
-            self.advance(item)
 
     def confusions(self, item):
         return self.desk.progress.confusions(item.id)
@@ -73,18 +72,16 @@ class Cards(Round):
     def record(self, item, outcome, seconds):
         progress = self.desk.progress
         if isinstance(outcome, Reported):
-            self.desk.library.report(item.id)
-            progress.log(item.id, STUDY, seconds=seconds, answer="reported")
+            progress.log(item.id, STUDY, seconds=seconds, outcome=Result.REPORTED)
             return
         if isinstance(outcome, Known):
-            progress.set_step(item.id, KNOWN)
-            progress.log(item.id, STUDY, seconds=seconds, answer=KNOWN)
+            progress.log(item.id, STUDY, seconds=seconds, outcome=Result.KNOWN, step=KNOWN)
             if self.kind == RoundKind.STUDY:
                 self.take_another()
             return
-        progress.log(item.id, STUDY, outcome.mistakes, outcome.hints, seconds, self.exercise.skill)
-        if self.kind == RoundKind.STUDY and item.id not in self.again:
-            progress.set_step(item.id, next_step(item.kind, STUDY))
+        first = self.kind == RoundKind.STUDY and item.id not in self.again
+        progress.log(item.id, STUDY, outcome.mistakes, outcome.hints, seconds, self.exercise.skill,
+                     step=next_step(item.kind, STUDY) if first else None)
         if outcome.grade != Grade.GOOD and item.id not in self.again:
             self.again.add(item.id)
             self.queue.insert(min(3, len(self.queue)), item)

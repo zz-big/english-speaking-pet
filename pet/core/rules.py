@@ -52,6 +52,14 @@ class Judged(StrEnum):
     NONE = "none"  # nothing was said
 
 
+class Result(StrEnum):
+    """What became of an answer, as logged."""
+    ANSWERED = "answered"  # graded: its mistakes and hints are what the learner made
+    UNJUDGED = "unjudged"  # the model could not judge it
+    KNOWN = "known"  # found too easy
+    REPORTED = "reported"  # the entry was reported wrong
+
+
 class Vote(StrEnum):
     USEFUL = "useful"
     UNNEEDED = "unneeded"

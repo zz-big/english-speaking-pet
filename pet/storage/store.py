@@ -13,7 +13,7 @@ from ..core.model import (Article, CallStat, CardState, Confusion, Deck, DeckPro
 from ..core.ports import Records
 from ..core.profile import Decision, Observation
 from ..core.clock import Clock
-from ..core.rules import DONE, KNOWN, NEW, STUDY, Judged, grade_of
+from ..core.rules import DONE, KNOWN, NEW, STUDY, Result, grade_of
 from ..core.text import printable
 from . import sql
 from .fsrs import FsrsScheduler
@@ -146,9 +146,6 @@ class SqlLibrary:
     def add_item(self, en, zh, origin, gap="", note=""):
         return self.db.run(sql.ADD_ITEM, en, zh, gap, note, origin, self.db.now()).rowcount == 1
 
-    def report(self, entry_id):
-        self.db.run(sql.REPORT, entry_id, self.db.now())
-
 
 class SqlProgress:
     def __init__(self, db: Database, scheduler):
@@ -187,17 +184,22 @@ class SqlProgress:
     def history(self, entry_id, skill):
         return [Graded(_time(r["at"]), r["grade"]) for r in self.db.all(sql.HISTORY, entry_id, skill)]
 
-    def log(self, entry_id, exercise, mistakes=0, hints=0, seconds=0.0, skill=None, answer=None, slips=1):
+    def log(self, entry_id, exercise, mistakes=0, hints=0, seconds=0.0, skill=None, answer=None, slips=1,
+            outcome=Result.ANSWERED, step=None):
         review = None
         with self.db.transaction():
-            if skill:
+            if outcome == Result.REPORTED:
+                self.db.run(sql.REPORT, entry_id, self.db.now())
+            if step:
+                self.db.run(sql.SET_STEP, id=entry_id, step=step, at=self.db.now())
+            if skill and outcome == Result.ANSWERED:
                 review = rules_of_memory.review(self.scheduler, self.memory(entry_id, skill),
                                                 grade_of(mistakes, hints, slips), self.db.clock)
                 if review:
                     self.db.run(sql.SET_SKILL, entry_id, skill, review.card, stamp(review.due), review.lapses)
             self.db.run(sql.ADD_REVIEW, self.db.now(), entry_id, exercise, skill if review else None,
                         review and review.grade, mistakes, hints, round(seconds * 1000), answer,
-                        review and review.elapsed)
+                        review and review.elapsed, outcome)
         return review.grade if review else None
 
     def confused(self, entry_id, other_id):
@@ -214,7 +216,7 @@ class SqlProgress:
         return [found[i] for i in entry_ids if i in found]
 
     def missed_translations(self, n, before):
-        rows = self.db.all(sql.MISSED_TRANSLATIONS, n=n, before=stamp(before), unjudged=Judged.UNJUDGED)
+        rows = self.db.all(sql.MISSED_TRANSLATIONS, n=n, before=stamp(before), answered=Result.ANSWERED)
         return [r["entry_id"] for r in rows]
 
 
@@ -287,7 +289,7 @@ class SqlStatistics:
         return [Forgotten(**r) for r in map(_values, self.db.all(sql.FORGOTTEN, n=n, known=KNOWN))]
 
     def exercise_stats(self):
-        return [ExerciseStat(**r) for r in map(_values, self.db.all(sql.EXERCISE_STATS))]
+        return [ExerciseStat(**r) for r in map(_values, self.db.all(sql.EXERCISE_STATS, answered=Result.ANSWERED))]
 
     def tech(self):
         return Tech(turns={(r["kind"], r["misheard"]): r["n"] for r in self.db.all(sql.TURNS)},

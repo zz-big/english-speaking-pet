@@ -4,6 +4,7 @@ from enum import StrEnum
 from typing import Iterator, Protocol, runtime_checkable
 
 from .clock import Clock
+from .rules import Result
 from .profile import Decision, Fact, Observation
 from .model import (Article, CardState, Confusion, Deck, DeckProgress, Example, ExerciseStat, Forgotten, Graded,
                     Item, Memory, ModelCall, Paragraph, Term, Phrase, Sense, Sentence, Settings, Tech)
@@ -112,8 +113,6 @@ class Library(Protocol):
 
     def add_item(self, en: str, zh: str, origin: str, gap: str = "", note: str = "") -> bool: ...
 
-    def report(self, entry_id: str) -> None: ...
-
 
 class Progress(Protocol):
     """Grading a skill and logging the answer happen together, so the log can always rebuild the memory."""
@@ -141,7 +140,10 @@ class Progress(Protocol):
     def history(self, entry_id: str, skill: str) -> list[Graded]: ...
 
     def log(self, entry_id: str, exercise: str, mistakes: int = 0, hints: int = 0, seconds: float = 0.0,
-            skill: str | None = None, answer: str | None = None, slips: int = 1) -> str | None: ...
+            skill: str | None = None, answer: str | None = None, slips: int = 1, outcome: Result = Result.ANSWERED,
+            step: str | None = None) -> str | None:
+        """One answer, all it changes in one transaction: the skill's memory if graded, the step if given, a report
+        if reported. Returns the grade given, if any."""
 
     def confused(self, entry_id: str, other_id: str) -> None: ...
 

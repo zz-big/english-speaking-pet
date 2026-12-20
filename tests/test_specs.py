@@ -15,7 +15,7 @@ from pet.core import coach, context, profile, rules
 from pet.core.clock import FixedClock
 from pet.core.model import Outcome
 from pet.core.ports import Problem
-from pet.core.rules import Grade, Judged, Objection, Skill, Step, Vote
+from pet.core.rules import Grade, Judged, Objection, Result, Skill, Step, Vote
 from pet.core.model import ARTICLE_VIEWS, Article, Sentence, Settings, Term, Today
 from pet.core.text import language
 from pet.sessions import settings
@@ -430,6 +430,12 @@ class Stored(unittest.TestCase):
                                for p in (PET / "sessions").rglob("*.py")))
         self.assertEqual(logged | set(EXERCISES), {"flash", "choose", "order", "fill", "say", "translate", "implied",
                                                    "chat"})
+
+    def test_review_outcome(self):
+        table = ("answered", "unjudged", "known", "reported")
+        self.assertEqual(tuple(Result), table)
+        written = set().union(*(members(p.relative_to(PET), Result) for p in (PET / "sessions").rglob("*.py")))
+        self.assertEqual(written, set(table) - {"answered"})  # answered is what a log is unless it says otherwise
 
     def test_turn_kind(self):
         kinds = set().union(*(literals(p.relative_to(PET), call_arg("log_turn", 0))

@@ -22,9 +22,9 @@ class Testing:
             items = [i for i in self.desk.progress.untested() if i.step == step]
             if self.voiceless(step):
                 for item in items:  # left for when there is a voice: it waits among the items to say
-                    self.advance(item)
+                    self.desk.progress.set_step(item.id, self.step_after(item))
                 continue
-            yield Round(self.desk, EXERCISES[step], items, RoundKind.LEARN, self.advance, self.models)
+            yield Round(self.desk, EXERCISES[step], items, RoundKind.LEARN, self.step_after, self.models)
         for exercise in reviews(self.silent):
             yield Round(self.desk, exercise, self.agenda.today().due(exercise.skill), RoundKind.REVIEW,
                         models=self.models)
@@ -35,8 +35,8 @@ class Testing:
     def voiceless(self, step):
         return self.silent and step in EXERCISES and EXERCISES[step].needs_voice
 
-    def advance(self, item: Item):
+    def step_after(self, item: Item):
         step = next_step(item.kind, item.step)
         while step != DONE and self.voiceless(step):
             step = next_step(item.kind, step)
-        self.desk.progress.set_step(item.id, step)
+        return step

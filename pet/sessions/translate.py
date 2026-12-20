@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from ..core import coach
 from ..core.agenda import Agenda
 from ..core.ports import ModelError
-from ..core.rules import Judged, Objection
+from ..core.rules import Judged, Objection, Result
 from ..agent.judge import changed_words, judge
 from .desk import Desk
 
@@ -55,7 +55,7 @@ class Translating:
         self.turn = None
         ok = v.verdict == Judged.RIGHT or bool(said) and objection is not None
         if v.verdict == Judged.UNJUDGED and not ok:  # the model did not answer: not a missed translation to bring back
-            self.desk.progress.log(q.entry_id, "translate", seconds=seconds, answer=Judged.UNJUDGED)
+            self.desk.progress.log(q.entry_id, "translate", seconds=seconds, answer=said, outcome=Result.UNJUDGED)
         else:
             self.desk.progress.log(q.entry_id, "translate", mistakes=0 if ok else 2, seconds=seconds, answer=said)
         self.done, self.right = self.done + 1, self.right + ok

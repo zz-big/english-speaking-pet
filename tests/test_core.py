@@ -787,7 +787,8 @@ class StoreCase(unittest.TestCase):
              mock.patch("builtins.print"):
             d.run(Round(Desk.of(self.records), EXERCISES["say"], [self.records.library.item("w:aterm0")], "review",
                         models=Runner(self.failing_models())))
-        self.assertEqual(self.q("SELECT exercise, skill, grade, answer FROM review"), [("say", None, None, "unjudged")])
+        logged = self.q("SELECT exercise, skill, grade, outcome FROM review")
+        self.assertEqual(logged, [("say", None, None, "unjudged")])
         self.assertEqual(self.q("SELECT COUNT(*) FROM skill"), [(0,)])
 
     def test_settings_keep_their_types(self):
@@ -841,7 +842,7 @@ class StoreCase(unittest.TestCase):
         self.assertEqual(missed(5, clock.bounds()[0]), [])  # not again the same day
         self.assertEqual(missed(5, clock.bounds()[1]), ["w:aterm0"])
         clock.advance(days=1)
-        log("w:aterm0", "translate", answer=rules.Judged.UNJUDGED)
+        log("w:aterm0", "translate", answer="A cat.", outcome=rules.Result.UNJUDGED)
         clock.advance(days=2)
         self.assertEqual(missed(5, clock.bounds()[0]), ["w:aterm0"])  # the model could not judge the try: still missed
 
@@ -871,9 +872,33 @@ class StoreCase(unittest.TestCase):
         self.records.progress.log("w:aterm0", "translate")  # the next write goes through
         self.assertEqual(self.q("SELECT mistakes FROM review"), [(0,)])
 
+    def test_an_answer_and_the_step_it_takes_are_one_write(self):
+        real = self.db.conn
+
+        class Busy:
+            def execute(self, query, *args):
+                if query == "COMMIT":
+                    raise sqlite3.OperationalError("database is locked")
+                return real.execute(query, *args)
+        self.db.conn = Busy()
+        with self.assertRaises(sqlite3.OperationalError):
+            self.records.progress.log("w:aterm0", "flash", outcome=rules.Result.KNOWN, step=rules.KNOWN)
+        self.db.conn = real
+        self.assertEqual(self.q("SELECT COUNT(*) FROM review"), [(0,)])
+        self.assertEqual(self.q("SELECT COUNT(*) FROM progress"), [(0,)])  # not known without the answer that said so
+
+    def test_only_answered_rows_count_towards_the_clean_rate(self):
+        log = self.records.progress.log
+        log("w:aterm0", "fill", 1, skill="recall_en")
+        log("w:aterm1", "fill", skill="recall_en", outcome=rules.Result.UNJUDGED)
+        fill = next(e for e in self.records.stats.exercise_stats() if e.exercise == "fill")
+        self.assertEqual((fill.n, fill.clean), (2, 0.0))
+
     def test_reported_entry_disappears(self):
-        self.records.library.report("s:this is sentence0")
+        self.records.progress.log("s:this is sentence0", "flash", 3, skill="recall_zh", outcome=rules.Result.REPORTED)
         self.assertNotIn("This is sentence0", [r.en for r in Agenda.of(self.records).more(5)])
+        self.assertEqual(self.q("SELECT outcome, grade FROM review"), [("reported", None)])  # nothing graded
+        self.assertEqual(self.q("SELECT COUNT(*) FROM skill"), [(0,)])
 
     def test_statistics(self):
         self.practise(self.player(wrong_fills=1))

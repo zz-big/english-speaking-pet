@@ -395,7 +395,7 @@ class Objections(SessionCase):
         q = t.questions[0]
         self.assertFalse(t.record(q, Verdict(Judged.UNJUDGED), "A cat.", None, 1.0))
         self.assertEqual((t.done, t.right), (1, 0))
-        self.assertEqual(self.q("SELECT mistakes, answer FROM review"), [(0, "unjudged")])
+        self.assertEqual(self.q("SELECT mistakes, answer, outcome FROM review"), [(0, "A cat.", "unjudged")])
         self.assertEqual(self.records.progress.missed_translations(5, self.clock.bounds()[1]), [])
 
     def test_spoken_answer_settled(self):

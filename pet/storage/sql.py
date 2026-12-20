@@ -21,7 +21,8 @@ CREATE TABLE IF NOT EXISTS review (     -- every answer, append only
   skill TEXT,
   grade TEXT,
   mistakes INTEGER NOT NULL DEFAULT 0, hints INTEGER NOT NULL DEFAULT 0, ms INTEGER NOT NULL DEFAULT 0,
-  answer TEXT, elapsed_days REAL);
+  answer TEXT, elapsed_days REAL,
+  outcome TEXT NOT NULL);         -- only an answered row's grade, mistakes and hints say anything
 CREATE INDEX IF NOT EXISTS review_entry ON review (entry_id, skill);
 CREATE TABLE IF NOT EXISTS confusion (
   entry_id TEXT NOT NULL, other_id TEXT NOT NULL, n INTEGER NOT NULL, last_at TEXT NOT NULL,
@@ -176,7 +177,7 @@ MISSED_TRANSLATIONS = """
 SELECT entry_id FROM review r
  WHERE exercise = 'translate' AND mistakes > 0 AND at < :before
    AND id = (SELECT MAX(id) FROM review  -- a try the model could not judge leaves it missed
-              WHERE entry_id = r.entry_id AND exercise = 'translate' AND answer IS NOT :unjudged)
+              WHERE entry_id = r.entry_id AND exercise = 'translate' AND outcome = :answered)
  ORDER BY id DESC LIMIT :n
 """
 KNOWN = """
@@ -212,8 +213,8 @@ RECENT_PHRASES = PHRASE + "WHERE p.step != :known ORDER BY p.last_seen DESC LIMI
 PHRASES_OF = PHRASE + "WHERE i.id IN (SELECT value FROM json_each(?))"
 
 ADD_REVIEW = """
-INSERT INTO review (at, entry_id, exercise, skill, grade, mistakes, hints, ms, answer, elapsed_days)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO review (at, entry_id, exercise, skill, grade, mistakes, hints, ms, answer, elapsed_days, outcome)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 """
 SKILL = "SELECT skill, card, due, lapses FROM skill WHERE entry_id = ? AND skill = ?"
 SKILLS_OF = "SELECT skill, card, due, lapses FROM skill WHERE entry_id = ? ORDER BY skill"
@@ -266,7 +267,8 @@ SELECT r.entry_id, i.en, i.zh, COUNT(*) AS misses,
  LIMIT :n
 """
 EXERCISE_STATS = """
-SELECT exercise, COUNT(*) AS n, AVG(MIN(ms, 60000)) AS ms, AVG(mistakes + hints = 0) AS clean
+SELECT exercise, COUNT(*) AS n, AVG(MIN(ms, 60000)) AS ms,
+       COALESCE(AVG(CASE WHEN outcome = :answered THEN mistakes + hints = 0 END), 0) AS clean
   FROM review
  WHERE exercise != 'implied'
  GROUP BY exercise

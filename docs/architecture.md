@@ -173,8 +173,9 @@ setting(key, value)              -- deck, chat_level, new_per_day, speed, correc
 my_entry(id, kind, en, zh, gap, note, origin, created_at)   -- origin: mine | chat
 progress(entry_id, step, first_seen, last_seen)             -- step: the next exercise, done, or known (too easy)
 skill(entry_id, skill, card, due, lapses)    -- FSRS state; skill: recall_zh | recall_en | say
-review(id, at, entry_id, exercise, skill, grade, mistakes, hints, ms, answer, elapsed_days)
-    -- append only; skill can always be rebuilt from it
+review(id, at, entry_id, exercise, skill, grade, mistakes, hints, ms, answer, elapsed_days, outcome)
+    -- append only; skill can always be rebuilt from it; answer: what the learner said or wrote
+    -- outcome: answered | unjudged | known | reported; only answered rows have meaningful grade/mistakes/hints
 confusion(entry_id, other_id, n, last_at)
 report(entry_id, at)
 turn(...), correction(...)       -- chat turns and correction votes, for tuning
@@ -191,7 +192,7 @@ memory_decision(id, at, kind, observation_id, slot, value)       -- append only;
 
 文章的原文永远保留，重译只覆盖 `target`，并清掉来自旧译文的 `article_term`。软件只在聊天纠错时新建 `my_entry`（`origin = 'chat'`）；已有的 `origin = 'mine'` 条目照常学习和复习。
 
-`Progress.log` 在一个事务里同时更新 `skill` 和追加 `review`，所以随时可以从作答记录重建记忆状态。
+`Progress.log` 在一个事务里写下一次作答带来的全部改动：追加 `review`，评了分就更新 `skill`，推进了步骤就改 `progress`，报错就加 `report`。所以随时可以从作答记录重建记忆状态，也不会出现“步骤变了、作答却没记下”的半截状态。读 `review` 的查询按 `outcome` 判断一行能不能当作答结果用（翻错再出、一次答对率），不再从 `mistakes` 和 `answer` 去猜。
 
 标成太简单的词 `step = 'known'`：不进待巩固、到期复习、记忆分布、最容易忘和聊天的近期词，不计入当天学了几个；词书进度把它算作已学。找回就是删掉它的 `progress` 行，它重新成为没见过的词；`skill` 和 `review` 留着，再学时接着用。
 
