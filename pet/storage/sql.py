@@ -1,6 +1,12 @@
 """Values are always passed as ? parameters, never put into the text."""
 
 # user.db is the learner's own and never rebuilt.
+# Each step changes an existing table of user.db, which keeps the learner's records: step n takes a database from
+# version n to n + 1 (PRAGMA user_version), and USER_SCHEMA always describes the version after the last step.
+MIGRATIONS: tuple[str, ...] = ()
+VERSION = "PRAGMA user_version"
+SET_VERSION = "PRAGMA user_version = {}"  # a pragma takes no parameters
+ANY_TABLE = "SELECT 1 FROM sqlite_master WHERE type = 'table'"
 USER_SCHEMA = """
 CREATE TABLE IF NOT EXISTS setting (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS my_entry (

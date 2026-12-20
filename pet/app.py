@@ -5,7 +5,7 @@ import sys
 
 from .voice.audio import FfmpegMicrophone, SayVoice
 from .llm.models import ServerModels
-from .storage.store import LibraryMissing, open_records
+from .storage.store import LibraryMissing, NewerDatabase, open_records
 from .cli import menu, stats
 from .cli.ear import Ear
 from .config import Config, ConfigError
@@ -32,6 +32,8 @@ def main():
         records = open_records(config.user_db, config.content_db)
     except LibraryMissing:
         raise SystemExit(Errors.no_library) from None
+    except NewerDatabase:
+        raise SystemExit(Errors.newer_db) from None
     if args.tech:
         return stats.tech(Sessions(records))
     voice = SayVoice(mute=args.mute, voice=config.voice)

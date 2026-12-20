@@ -68,7 +68,7 @@
 | 模块 | 实现 | 依靠 |
 |---|---|---|
 | `sql.py` | — | 两个建表语句和全部查询，都是具名常量 |
-| `store.py` | `Records` | SQLite：打开 `user.db`，以只读方式挂上 `content.db`，把下面各部分装成 `Records`；一个连接加一把锁，聊天后台线程记录模型调用时不会插进别的事务 |
+| `store.py` | `Records` | SQLite：打开 `user.db`（先按版本迁移，见下文），以只读方式挂上 `content.db`，把下面各部分装成 `Records`；一个连接加一把锁，聊天后台线程记录模型调用时不会插进别的事务 |
 | `rows.py` | — | 行和值之间的转换：时间按 UTC ISO 文本存（`stamp`），读出时转回 `datetime`；文本读出时先变成可打印的 |
 | `learning.py` | `Library`、`Progress`、`SettingsStore` | 词条、学习进度和作答记录、设置 |
 | `logs.py` | `TalkLog`、`Statistics`、`CallLog`、`Profile` | 说过的话和纠错、统计、模型调用、关于学习者的观察和决定 |
@@ -176,6 +176,8 @@ deck_entry(deck_id, entry_id)
 ```
 
 ### user.db
+
+`user.db` 用 `PRAGMA user_version` 记版本。改动已有的表，是在 `sql.MIGRATIONS` 末尾加一步，同时改 `USER_SCHEMA`，让它描述最后一步之后的样子；已有的步骤不再改动或调换。打开时：新库直接按 `USER_SCHEMA` 建表、记为最新版本；旧库从缺的那一步起逐步执行，每一步和它的版本号在同一个事务里，失败就停在上一步；之后再建新加的表。版本比软件还新的库不打开、不改动（`NewerDatabase`）。
 
 ```sql
 setting(key, value)              -- deck, chat_level, new_per_day, speed, correct, silent, llm_model, asr_model

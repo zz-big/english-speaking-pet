@@ -42,7 +42,8 @@ uv run python scripts/content/review.py   # confirm, edit or reject draft words
 
 - `data/user.db` is the learner's and is never deleted or rebuilt; experiment with `PET_DB`. `data/content.db` is
   built from `dictionary/` and can be rebuilt at any time. Never commit `data/` or `models/`.
-- `user.db` grows by `CREATE TABLE IF NOT EXISTS` only; changing an existing table needs a migration: ask first.
+- `user.db` grows by `CREATE TABLE IF NOT EXISTS`. Changing an existing table is a step appended to
+  `sql.MIGRATIONS` (never edit or reorder one) with `USER_SCHEMA` changed to match: ask first.
 - `Progress.log` updates `skill` and appends to `review` in one transaction, so memory can be rebuilt from `review`.
 - Entry ids (`w:<word>`, `s:<lowercase english>`, `m:<n>` for the learner's own) key the learning records; never
   change how they are made. An article's pasted text never changes; translating again replaces only translations.

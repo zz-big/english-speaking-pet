@@ -34,11 +34,12 @@ from pet.voice.audio import FfmpegMicrophone, SayVoice, quality
 from pet.llm.llama import LlamaServer, form, pieces_of, post, stream
 from pet.llm.models import Endpoint, ServerModels, unlike
 from pet.config import Config, ConfigError, Model
-from pet.storage.store import Database, stamp
+from pet.storage.store import Database, NewerDatabase, migrate, stamp
 from pet.cli.chat import Chat
 from pet.agent.chat import sentences
 from pet.sessions.checking import Checker, LearnerLine, changed
 from pet.sessions.last_line import LastLine
+from pet.storage import sql
 from pet.storage.sql import CONTENT_SCHEMA
 from pet.core.ports import MicrophoneError, ModelError, Truncated
 from pet.core import rules
@@ -535,6 +536,52 @@ class ModelRequests(unittest.TestCase):
         self.assertTrue(body.endswith(f"--{boundary}--\r\n".encode()))
 
 
+class Migrations(unittest.TestCase):
+    """user.db keeps the learner's records: an older one is moved on step by step, never rebuilt."""
+    SCHEMA = "CREATE TABLE IF NOT EXISTS t (a TEXT, b TEXT); CREATE TABLE IF NOT EXISTS u (c TEXT);"
+    STEPS = ("ALTER TABLE t ADD COLUMN b TEXT", "UPDATE t SET b = a || '!'")
+
+    def db(self, version, steps_done):
+        conn = sqlite3.connect(":memory:", isolation_level=None)
+        if version is not None:
+            conn.execute("CREATE TABLE t (a TEXT)")
+            conn.execute("INSERT INTO t (a) VALUES ('kept')")
+            for step in self.STEPS[:steps_done]:
+                conn.execute(step)
+            conn.execute(f"PRAGMA user_version = {version}")
+        return conn
+
+    def state(self, conn):
+        tables = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")]
+        rows = conn.execute("SELECT * FROM t").fetchall()
+        return conn.execute("PRAGMA user_version").fetchone()[0], tables, rows
+
+    def test_versions(self):
+        table = [  # (version on disk, steps already in it): (version, tables, rows of t)
+            ((None, 0), (2, ["t", "u"], [])),  # new: the schema as it is now, no step run
+            ((0, 0), (2, ["t", "u"], [("kept", "kept!")])),
+            ((1, 1), (2, ["t", "u"], [("kept", "kept!")])),
+            ((2, 2), (2, ["t", "u"], [("kept", "kept!")])),  # nothing to do but new tables
+        ]
+        for (version, done), expected in table:
+            conn = self.db(version, done)
+            migrate(conn, self.STEPS, self.SCHEMA)
+            self.assertEqual(self.state(conn), expected, (version, done))
+
+    def test_a_failed_step_leaves_the_database_at_the_step_before(self):
+        conn = self.db(0, 0)
+        with self.assertRaises(sqlite3.OperationalError):
+            migrate(conn, (self.STEPS[0], "UPDATE nowhere SET x = 1"), self.SCHEMA)
+        self.assertFalse(conn.in_transaction)
+        self.assertEqual(self.state(conn), (1, ["t"], [("kept", None)]))  # the first step stands, the second not
+
+    def test_a_newer_database_is_not_touched(self):
+        conn = self.db(3, 2)
+        with self.assertRaises(NewerDatabase):
+            migrate(conn, self.STEPS, self.SCHEMA)
+        self.assertEqual(self.state(conn), (3, ["t"], [("kept", "kept!")]))
+
+
 class StoreCase(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
@@ -896,6 +943,9 @@ class StoreCase(unittest.TestCase):
             self.records.progress.set_step(i.id, DONE)
         self.assertEqual([i.id for i in Agenda.of(self.records).today().say], [sentence.id])
         self.assertEqual({p.id for p in Agenda.of(self.records).chat_targets()}, {word.id, sentence.id})
+
+    def test_a_new_user_db_is_at_the_latest_version(self):
+        self.assertEqual(self.q("PRAGMA user_version"), [(len(sql.MIGRATIONS),)])
 
     def test_a_failed_commit_leaves_no_transaction_open(self):
         class Busy:

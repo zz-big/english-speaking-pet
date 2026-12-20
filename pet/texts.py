@@ -329,6 +329,7 @@ class Review:
 
 class Errors:
     no_library = "缺少词库 data/content.db，请先运行：./setup"
+    newer_db = "data/user.db 是新版本写的，这个版本不能打开。请更新软件；学习记录没有改动。"
     no_models = "缺少模型文件：\n{files}\n内置模型请运行 ./setup 下载；自己配置的模型请检查 config.toml。"
     bad_config = "config.toml 有问题：{problem}\n写法见 config.example.toml。"
     leaves_computer = "注意：{what}会发送到 {host}，不在本机处理。"
