@@ -7,6 +7,7 @@ from .background import Background
 from .chat import Chatting
 from .desk import Desk
 from .memory import Memories
+from .quiz import Quizzing
 from .settings import Setting
 from .stats import Stats
 from .study import Studying
@@ -31,6 +32,9 @@ class Sessions:
 
     def testing(self, silent):
         return Testing(self._desk, self._agenda, self._models, silent)
+
+    def quizzing(self, silent):
+        return Quizzing(self._desk, self._agenda, silent)
 
     def translating(self, to_english):
         return Translating(self._models, self._desk, self._agenda, to_english)

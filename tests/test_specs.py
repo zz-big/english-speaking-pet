@@ -164,9 +164,10 @@ class Settled(unittest.TestCase):
         self.assertEqual(tuple(rules.Language), ("en", "zh"))
         self.assertEqual(tuple(rules.ArticleView), ("both", "en", "zh"))
         self.assertEqual(tuple(rules.DayStep), ("study", "test", "translate", "chat"))
+        self.assertEqual(tuple(rules.Greeting), ("morning", "quick", "evening", "go_on", "chat", "more"))
         self.assertEqual((settings.PER_DAY, settings.MOST_PER_DAY), (("10", "20", "30"), 200))
         self.assertEqual(settings.VOICES, (False, True))
-        self.assertEqual(settings.REMINDERS, (15, 30, 60, 0))
+        self.assertEqual(settings.REMINDERS, (30, 10, 0))
         self.assertEqual(settings.KINDS, ("llm", "asr"))
         table = {  # level: (speed when the speed setting is auto, most common rank of unstudied translations)
             "beginner": ("slow", 2000), "intermediate": ("normal", 5000), "advanced": ("fast", 20000),

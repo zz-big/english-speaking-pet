@@ -30,6 +30,7 @@ class Page:
         self._send = send
         self._inputs = queue.Queue()
         self.framed = self.shown = self.pet_state = None
+        self.aside = {}  # actions taken on the way, whatever page waits, e.g. the folded pet's questions
 
     # The window's side.
 
@@ -65,6 +66,10 @@ class Page:
     def note(self, text, tone=""):
         self._send({"note": {"text": text, "tone": tone}})
 
+    def quiz(self, quiz):
+        """A question by the folded pet, or its answer: see views.quiz."""
+        self._send({"quiz": quiz})
+
     def busy(self):
         """Until the next view: the app is thinking, e.g. a model is judging."""
         self._send({"busy": True})
@@ -80,6 +85,9 @@ class Page:
                 return None
             if action.name == "closed":
                 raise Closed
+            if action.name in self.aside:
+                self.aside[action.name](action.value)
+                continue
             if action.name == "go":
                 raise Leave(action.value)
             if action.name == "back" and "back" not in names:

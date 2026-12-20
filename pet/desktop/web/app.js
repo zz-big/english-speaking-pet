@@ -69,6 +69,7 @@ const app = (() => {
     if ("open" in message) open();
     if ("event" in message) take(message.event);
     if ("note" in message) note(message.note);
+    if ("quiz" in message) showQuiz(message.quiz);
     if ("busy" in message) document.body.classList.toggle("busy", message.busy);
   }
 
@@ -402,7 +403,7 @@ const app = (() => {
     requestAnimationFrame(() => {
       let w = 0;
       let h = 0;
-      for (const id of ["pet", "bubble", "say", "menu"]) {
+      for (const id of ["pet", "bubble", "say", "quiz", "menu"]) {
         const node = document.getElementById(id);
         if (node.hidden || getComputedStyle(node).display === "none") continue;
         const r = node.getBoundingClientRect();
@@ -425,6 +426,7 @@ const app = (() => {
 
   function open() {
     hideSay();
+    dropQuiz();
     hideMenu();
     if (!folded) return;
     folded = false;
@@ -513,14 +515,75 @@ const app = (() => {
     if (!e.target.closest("#menu, #pet")) hideMenu();
   });
 
-  // Reminders: while folded and left alone, now and then the cat says what is waiting.
+  // Questions: while folded and left alone, now and then the cat asks one, beside it; left unanswered twice, it
+  // asks half as often until the learner answers again.
+  let quizzing = null;
+  let quizTimer = null;
+  let ignored = 0;
   setInterval(() => {
     const minutes = framed && framed.remind.minutes;
-    if (!folded || !minutes || Date.now() - lastActive < minutes * 60000) return;
+    const gap = minutes * 60000 * (ignored >= 2 ? 2 : 1);
+    if (!folded || !minutes || quizzing || Date.now() - lastActive < gap) return;
     lastActive = Date.now();
-    const text = shown && shown.kind !== "home" ? framed.remind.resume : petState && petState.say;
-    if (text) say(text, 10000);
+    if (api) api.act("quiz");
   }, 30000);
+
+  function showQuiz(q) {
+    if (!folded) return;
+    hideSay();
+    hideMenu();
+    quizzing = q;
+    const answered = q.picked !== undefined;
+    const choices = q.word && el("div", { class: "choices" }, q.options.map((text, n) => el("button", {
+      class: "choice" + (answered && n === q.right ? " right" : answered && n === q.picked ? " wrong" : ""),
+      disabled: answered, onclick: () => pickQuiz(n) }, el("kbd", { text: String(n + 1) }), el("span", { text }))));
+    document.getElementById("quiz").replaceChildren(...[
+      el("div", { class: "greet" }, el("b", { text: q.en }), el("span", { text: q.zh })),
+      q.word && el("div", { class: "word", text: q.word }),
+      choices,
+      q.note && el("div", { class: "said " + (q.picked === q.right ? "good" : "bad"), text: q.note }),
+      q.buttons.map((b) => el("button", { class: "act primary", onclick: () => quizPress(b) },
+        el("span", { text: b.label }), el("kbd", { text: keyName(b.key) }))),
+      el("button", { class: "close", title: keyName("esc"), onclick: () => dropQuiz(), text: "×" })].flat().filter(Boolean));
+    document.getElementById("quiz").hidden = false;
+    if (answered) {
+      ignored = 0;
+      drawCat(q.picked === q.right ? "happy" : "shut");
+      setTimeout(mood, 1500);
+    }
+    clearTimeout(quizTimer);
+    quizTimer = setTimeout(() => dropQuiz(!answered), answered ? 12000 : 30000);
+    fit();
+  }
+
+  function pickQuiz(n) {
+    if (quizzing && quizzing.word && quizzing.picked === undefined) send("quiz_pick", n);
+  }
+
+  function quizPress(b) {
+    dropQuiz();
+    ignored = 0;
+    if (b.action === "go") open();
+    send(b.action, b.value ?? null);
+  }
+
+  // Put away, by the learner or by the time running out: only the latter counts as left unanswered.
+  function dropQuiz(unanswered = false) {
+    if (!quizzing) return;
+    if (unanswered) ignored += 1;
+    quizzing = null;
+    clearTimeout(quizTimer);
+    document.getElementById("quiz").hidden = true;
+    fit();
+  }
+
+  function quizKey(key) {
+    if (key === "esc") dropQuiz();
+    else if (key === "enter" && quizzing.buttons.length) quizPress(quizzing.buttons[0]);
+    else if (/^[1-9]$/.test(key)) pickQuiz(Number(key) - 1);
+    else return false;
+    return true;
+  }
 
   drawCat("open");
 
@@ -537,6 +600,10 @@ const app = (() => {
     const inField = e.target.matches("input, textarea");
     let key = KEYS[e.key] ?? (e.key.length === 1 ? e.key.toLowerCase() : null);
     if (folded) {
+      if (quizzing && quizKey(key)) {
+        e.preventDefault();
+        return;
+      }
       if (key === "enter") {
         open();
         e.preventDefault();

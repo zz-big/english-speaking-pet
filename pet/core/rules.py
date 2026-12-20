@@ -43,6 +43,16 @@ class ArticleView(StrEnum):
     CHINESE = "zh"
 
 
+class Greeting(StrEnum):
+    """How the pet starts a question by the folded window, or asks the learner back when it has none."""
+    MORNING = "morning"
+    QUICK = "quick"
+    EVENING = "evening"
+    GO_ON = "go_on"  # the day is not done
+    CHAT = "chat"  # the day's next step is a chat
+    MORE = "more"  # the day is done
+
+
 class DayStep(StrEnum):
     """The day's practice, in the order the menu suggests it."""
     STUDY = "study"

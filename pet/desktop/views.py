@@ -39,7 +39,22 @@ def frame(back=True, remind_every=0):
     return {"title": Menu.title, "back": Common.back if back else None, "fold": App.fold,
             "menu": [*(button("go", App.home if p == "home" else getattr(Menu, p), value=p)
                        for p in ("home", "articles", "stats", "settings")), button("quit", Menu.quit)],
-            "remind": {"minutes": remind_every, "resume": App.resume}}
+            "remind": {"minutes": remind_every}}
+
+
+def quiz(greeting, asked=None, step=None, picked=None, right=None):
+    """A bubble by the folded pet: a greeting in English and Chinese, then a word and its options to pick with 1 2 3,
+    once answered which was right; with nothing to ask, a button to the day's next step."""
+    en, zh = App.greetings[greeting]
+    if asked is None:
+        return {"en": en, "zh": zh, "buttons": [button("go", App.quiz_go, "enter", step or DayStep.STUDY, True)]}
+    item, options = asked
+    shown = {"en": en, "zh": zh, "word": item.en, "options": [o.zh for o in options], "buttons": []}
+    if picked is None:
+        return shown
+    note = App.quiz_right if picked == right else App.quiz_wrong.format(zh=options[right].zh)
+    return {**shown, "picked": picked, "right": right, "note": note,
+            "buttons": [button("quiz", App.quiz_again, "enter", primary=True)]}
 
 
 def pet(v: MenuView):

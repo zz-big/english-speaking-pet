@@ -15,7 +15,7 @@ from pet.core.agenda import Agenda
 from pet.core.model import Item, Memory, Term
 from pet.core.ports import MalformedAnswer, ModelError, Truncated
 from pet.core.clock import FixedClock
-from pet.core.rules import DONE, HARD_AFTER, DayStep, Judged, Objection, Slot, Step
+from pet.core.rules import DONE, HARD_AFTER, DayStep, Greeting, Judged, Objection, Slot, Step
 
 from pet.core.text import language, split_article
 from pet.sessions.exercises import EXERCISES, KNOWN, base
@@ -560,6 +560,47 @@ class Practice(SessionCase):
         self.assertIn(Step.SAY, steps(False))
         self.assertNotIn(Step.SAY, steps(True))
         self.assertEqual(self.records.library.item("s:this is sentence0").step, DONE)  # waits among the items to say
+
+
+class Quizzes(SessionCase):
+    """The folded pet's questions: a word of the day to test first, then one due for review, each logged."""
+
+    def test_the_day_first_then_reviews_then_nothing(self):
+        self.records.progress.set_step("s:this is sentence0", Step.CHOOSE)
+        self.records.progress.set_step("w:aterm1", DONE)
+        self.records.progress.log("w:aterm1", Step.FLASH, skill="recall_zh")
+        self.db.conn.execute("UPDATE skill SET due = '2000-01-01T00:00:00+00:00'")
+        quiz = Sessions(self.records, models()).quizzing(silent=True)
+        asked = []
+        while (q := quiz.ask()) is not None:
+            item, options = q
+            right = next(n for n, o in enumerate(options) if o.id == item.id)
+            self.assertEqual(quiz.answer(right), right)
+            asked.append(item.id)
+        self.assertEqual(asked, ["s:this is sentence0", "w:aterm1"])
+        self.assertFalse(quiz.asking)
+        self.assertEqual(self.q("SELECT entry_id, exercise FROM review WHERE exercise = 'choose'"),
+                         [("s:this is sentence0", "choose"), ("w:aterm1", "choose")])
+        untested = self.records.progress.untested()
+        self.assertNotIn("s:this is sentence0", [i.id for i in untested if i.step == Step.CHOOSE])
+
+    def test_a_wrong_pick_is_remembered_and_not_asked_again_straight_away(self):
+        self.records.progress.set_step("s:this is sentence0", Step.CHOOSE)
+        quiz = Sessions(self.records, models()).quizzing(silent=True)
+        item, options = quiz.ask()
+        wrong = next(n for n, o in enumerate(options) if o.id != item.id)
+        quiz.answer(wrong)
+        self.assertEqual([c.item.id for c in self.records.progress.confusions(item.id)], [options[wrong].id])
+        self.assertIsNone(quiz.ask())  # due again, but just asked
+        self.assertEqual(quiz.ask()[0].id, item.id)
+
+    def test_greetings(self):
+        quiz = Sessions(self.records, models()).quizzing(silent=True)
+        self.assertEqual(quiz.greeting(True, None), Greeting.EVENING)  # 18:00 in Shanghai
+        self.clock.advance(hours=-10)
+        self.assertEqual(quiz.greeting(True, None), Greeting.MORNING)
+        self.assertEqual([quiz.greeting(False, s) for s in (DayStep.CHAT, DayStep.TEST, None)],
+                         [Greeting.CHAT, Greeting.GO_ON, Greeting.MORE])
 
 
 class Articles(SessionCase):

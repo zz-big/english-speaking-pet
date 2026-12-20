@@ -12,7 +12,7 @@ MOST_PER_DAY = 200
 RATES = {Speed.SLOW: 130, Speed.NORMAL: 165, Speed.FAST: 195}  # words a minute
 LEVELS = tuple(CHAT_LEVELS)
 VOICES = (False, True)
-REMINDERS = (15, 30, 60, 0)  # minutes; 0: never
+REMINDERS = (30, 10, 0)  # minutes between the pet's questions; 0: never
 KINDS = ("llm", "asr")
 
 

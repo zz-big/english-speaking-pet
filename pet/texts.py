@@ -78,7 +78,15 @@ class App:
     fold = "收起"
     nudge = "来练 {n} 个？"
     nudge_step = "该{step}了，点我"
-    resume = "接着学？"
+    greetings = {"morning": ("Morning! Quick one?", "早！来一题？"), "quick": ("Quick one?", "来一题？"),
+                 "evening": ("One before you go?", "走之前来一题？"),
+                 "go_on": ("Got two minutes?", "有两分钟吗？接着学吧"),
+                 "chat": ("How's your day going?", "今天过得怎么样？聊两句？"),
+                 "more": ("Nice work today. A few more?", "今天不错，再学几个？")}
+    quiz_right = "答对了"
+    quiz_wrong = "是「{zh}」"
+    quiz_again = "再来一题"
+    quiz_go = "好"
     soon = "{n} 秒后自动开始"
 
 
@@ -110,8 +118,8 @@ class Settings:
     voice_ask = "平时练习时方便出声吗"
     voices = {False: "方便，练习时开口说", True: "不方便，默认不出声"}
     voice_states = {False: "开", True: "关"}
-    remind = "小猫提醒"
-    reminds = {15: "每 15 分钟", 30: "每 30 分钟", 60: "每小时", 0: "不提醒"}
+    remind = "小猫考你"
+    reminds = {30: "偶尔（约半小时一题）", 10: "常常（约 10 分钟一题）", 0: "关"}
 
 
 class Articles:

@@ -20,6 +20,8 @@ class Sitting:
         self.page, self.sessions, self.ear, self.speaker = page, sessions, ear, speaker
         self.silent = sessions.silent()
         self.to_english = True  # the way the last translation went, while the window is open
+        self.quizzing = sessions.quizzing(self.silent)
+        page.aside.update(quiz=self.quiz, quiz_pick=self.quiz_pick)
 
     def run(self):
         try:
@@ -49,6 +51,24 @@ class Sitting:
 
     def frame(self):
         self.page.frame(views.frame(remind_every=self.sessions.setting().load().remind_every))
+
+    # The folded pet's questions, asked for by the window now and then, whatever page is open.
+
+    def quiz(self, _=None):
+        self.quizzing.testing.silent = self.silent
+        asked = self.quizzing.ask()
+        step = self.sessions.today(PAGES, self.silent).next
+        if greeting := self.quizzing.greeting(asked is not None, step):
+            self.page.quiz(views.quiz(greeting, asked, step))
+
+    def quiz_pick(self, picked):
+        q = self.quizzing
+        if not q.asking or not 0 <= int(picked) < len(q.options):
+            return
+        asked = (q.item, q.options)
+        right = q.answer(int(picked))
+        self.page.quiz(views.quiz(q.greeting(True, None), asked, picked=int(picked), right=right))
+        self.page.pet(views.pet(self.sessions.today(PAGES, self.silent)))
 
     # Each page returns the day's step to go to straight after it, or None for the home page.
 

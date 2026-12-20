@@ -124,7 +124,7 @@ class Played(Page):
         if timeout is not None and self._inputs.empty():
             if (move := self.scripted()) is None and not (self.learner and self.learner.answers):
                 raise Closed  # the script is over: nothing more would ever happen
-            if move is None or move[0] not in (*names, "go"):
+            if move is None or move[0] not in (*names, "go", *self.aside):
                 return None
             self.moves.pop(0)
             self.act(move)
@@ -216,13 +216,13 @@ class Desktop(unittest.TestCase):
                  nth(5), ("pick", True),  # practise without speaking
                  nth(6), ("pick", "waiting"), ("answer", True),  # memory: a new job, once the learner says so
                  nth(0), ("back", None), nth(0), ("forget", None), ("back", None),  # forgetting, given a second look
-                 nth(7), ("pick", 60),  # the pet reminds every hour: its frame says so at once
+                 nth(7), ("pick", 10),  # the pet asks often: its frame says so at once
                  ("go", "stats"), ("pick", "w:a1word0"), ("back", None),
                  ("pick", "too_easy"), ("pick", "w:a1word5")]  # brought back: nothing is left there
         self.play("settings", records, moves)
         s = records.settings.load()
         self.assertEqual((s.deck, s.new_per_day, s.chat_level, s.silent, s.remind_every),
-                         ("all", 25, "advanced", True, 60))
+                         ("all", 25, "advanced", True, 10))
         self.assertEqual(records.progress.known(), [])
 
     def test_testing(self):
@@ -239,6 +239,22 @@ class Desktop(unittest.TestCase):
         self.conn.execute("UPDATE skill SET lapses = 3 WHERE entry_id != 'w:a1word4'")  # weak spots
         moves = [("go", "test"), ("back", None)]  # tested: home before the day's next step starts
         self.play("testing", records, moves, learner=Learner())
+
+    def test_pet_questions(self):
+        """Asked by the folded pet while the home page waits: a sentence of the day, picked right, then a word due
+        for review, picked wrong; that one is not asked again at once, so the pet asks to go on with the day instead,
+        and a pick with no question does nothing."""
+        records = self.records()
+        records.settings.save(deck="daily", silent=True)
+        records.progress.set_step("s:i agree with you.", "choose")
+        records.progress.set_step("w:a1word3", "done")
+        records.progress.log("w:a1word3", "flash", skill="recall_zh")
+        self.conn.execute("UPDATE skill SET due = '2000-01-01T00:00:00+00:00'")
+        page = self.play("quiz", records, [("quiz", None), ("quiz_pick", 0), ("quiz", None), ("quiz_pick", 2),
+                                           ("quiz", None), ("quiz_pick", 0), ("go", "test"), ("back", None)])
+        sent = [json.loads(line)["quiz"] for line in page.lines if line.startswith('{"quiz"')]
+        self.assertEqual([("word" in q, q.get("picked")) for q in sent],
+                         [(True, None), (True, 0), (True, None), (True, 2), (False, None)])
 
     def test_speaking(self):
         records = self.records()
