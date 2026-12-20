@@ -1,5 +1,4 @@
 from collections.abc import Iterator
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -8,6 +7,7 @@ from ..core.model import ARTICLE_VIEWS, Article, Paragraph
 from ..core.ports import Articles, ModelError
 from ..core.text import printable, split_article
 from ..agent import render
+from .background import Background
 
 
 class RenderKind(StrEnum):
@@ -32,9 +32,9 @@ def chinese(article: Article, p: Paragraph):
 
 
 class Reading:
-    def __init__(self, articles: Articles, models=None, translator=""):
+    def __init__(self, articles: Articles, models=None, translator="", background: Background | None = None):
         self.articles, self.models, self.translator = articles, models, translator
-        self.pool = ThreadPoolExecutor(1)  # terms are found on the other model slot while the next paragraph renders
+        self.pool = background or Background()  # terms are found on the other model slot while the next one renders
         self.finding = []
 
     def all(self) -> list[Article]:
@@ -114,4 +114,4 @@ class Reading:
         self.articles.delete(article_id)
 
     def close(self):
-        self.pool.shutdown(wait=False, cancel_futures=True)
+        self.pool.close(wait=False)

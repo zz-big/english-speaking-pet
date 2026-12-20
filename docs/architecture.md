@@ -111,17 +111,19 @@
 | `rounds.py` | `Round` / `Cards`：一轮里的排队，`next()` 给下一个内容和进度，`record(item, outcome, seconds)` 记录作答、决定是否重出、推进步骤；`confusions()` 给出混淆词，`heard()` 记录口头回答，`settle(judged, objection)` 在学习者提出异议（听错了 / 我这样说也行）后给出结果并标记听错 |
 | `exercises/` | 每种练习一个模块，`@register` 注册，只有逻辑；每轮用 `bind()` 拿到学习记录和模型：`flash` 的评分、`choose` 的选项和混淆记录、`order` / `fill` 的逐键输入状态（`Typing`）、`fill` 对常忘的句子先拼句子（`rebuild()`，拼不出就不再填空：`goes_on()`）、`say` 的判分结果（`Said`）和争议处理 |
 | `translate.py` | `Translating`：本轮题目、`judge(question, said)`、`heard()`、`record(question, verdict, said, objection, seconds)`（异议和听错标记在这里处理），统计做了几句、对了几句 |
-| `chat.py` | `Chatting`：`open()` 开场、`turn(text, voice)` 一轮对话，都以事件（`Event`：中文、用上目标词、开始回复、一句回复、回复完、失败、当场纠错）按显示顺序交给界面；后台中文翻译、语法检查和把旧句子压成前情提要、`hint()`、`undo()`；`review()` 结束对话并逐条给出解释好的纠错（`Correction`，带错误类型），`vote(correction, vote)` 记下评价；结束时在后台提取关于学习者的事，`remembered()` 给出新记住的和要确认的改动，`confirm(proposal, yes)` 记下回答 |
+| `conversation.py` | `Conversation`：模型看到的对话，一个不可变值（各行、前情提要和它盖住了前几行、说过的目标词）。说一句、回一句、写好提要、撤回一轮都返回新值：撤回就是回到这一轮之前的值，只保留没盖住撤回内容的提要；提要只落在它写的那几行上，这几行变了就丢弃 |
+| `chat.py` | `Chatting`：`view()` 给界面一个 `ChatView`（目标词、练习重点、开场话题、用上几个、说了几轮、对方最后一句），界面不读会话内部；`open()` 开场、`turn(text, voice)` 一轮对话，都以事件（`Event`：中文、用上目标词、开始回复、一句回复、回复完、失败、当场纠错）按显示顺序交给界面；后台中文翻译、语法检查和把旧句子压成前情提要、`hint()`、`undo()`；`review()` 结束对话并逐条给出解释好的纠错（`Correction`，带错误类型），`vote(correction, vote)` 记下评价；结束时在后台提取关于学习者的事，`remembered()` 给出新记住的和要确认的改动，`confirm(proposal, yes)` 记下回答 |
 | `memory.py` | `Remembering`：「它记得关于你的事」页面的事实 `facts()`、待确认 `waiting()`、`confirm()`、`forget()`、最近 30 天常犯的错 `mistakes()` |
 | `desk.py` | `Desk`：练习、翻译和聊天读写的那几部分学习记录（`library`、`progress`、`talk`、`clock`） |
 | `stats.py` | `Stats`：统计页数据 `summary()`、单个内容 `detail()`、遗忘曲线 `curve()`、技术数据 `tech()` |
 | `settings.py` | `Setting`：设置页数据 `view()`、各项选项、保存、语速、按目标列词书；`ModelChoice`：配置里有哪些模型、当前用哪个、缺哪些文件、数据会不会发到别处（`Leaving`）、切换（`Switched`） |
 | `today.py` | 主菜单 / 首页数据 `today()`、默认是否静音、是否第一次运行 |
+| `background.py` | `Background`：后台模型任务的唯一入口，`submit()` 和 `close()`；`Inline` 是测试用的同步版本 |
 | `factory.py` | `Sessions`：把学习记录拆开，每个会话只拿它用到的接口（`Desk`、`Agenda` 或单个接口），再加上模型；是界面拿到的唯一东西。整份 `Records` 只在这里和各个 `of()` 里拆开（`test_layers` 检查） |
 | `views.py` | 各页面的数据结构：`MenuView`、`SettingsView`、`StatsView`、`SkillView` |
 | `articles.py` | `Reading`：文章列表 `all()`、粘贴前预览 `preview()` 和粘贴 `paste()`、打开 `open()`、`translate()` 逐段翻译还没有译文的段落（以 `Rendered` 事件给出片段、译好、失败；每段译好就写回，失败即停，下次从这里接着翻；每段译好后在后台提取术语，供后面的段落用）、`retranslate()`、`next_view()`、`rename()`、`delete()`、`close()` |
 
-耗时的结果以生成器交给界面：聊天的一轮是事件流，回复逐句 `yield`，界面边收边显示、边朗读；模型失败也是一个事件，会话自己把这一轮撤出对话。中文翻译和语法检查在会话的后台线程里做，界面在需要时取。界面只把按键翻译成动作（比如 `q` → `Objection.MISHEARD`），一轮要调用什么、出错后怎么收拾都由会话决定。
+耗时的结果以生成器交给界面：聊天的一轮是事件流，回复逐句 `yield`，界面边收边显示、边朗读；模型失败也是一个事件，会话自己把这一轮撤出对话。中文翻译、语法检查、前情提要、提取学习者信息和文章术语都交给会话的 `Background`（`sessions/background.py`，一次只跑一件，给前台留出另一个模型槽位），界面在需要时取结果；测试里换成 `Inline`，提交即执行，不用等线程。界面只把按键翻译成动作（比如 `q` → `Objection.MISHEARD`），一轮要调用什么、出错后怎么收拾都由会话决定。
 
 ### 界面
 

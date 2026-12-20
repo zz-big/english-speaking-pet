@@ -16,7 +16,8 @@ class Chat:
 
     def run(self):
         s = self.session
-        ui.draw(screens.chat_start([t.en for t in s.targets], s.practise, s.topic))
+        v = s.view()
+        ui.draw(screens.chat_start(list(v.targets), v.practise, v.topic))
         try:
             opening = s.open()
         except ModelError:
@@ -42,8 +43,8 @@ class Chat:
         finally:
             self.speaker.stop()
         self.summary()
-        if s.targets and s.said:
-            ui.show(*screens.targets_result(len(s.used), len(s.targets)))
+        if (v := s.view()).targets and v.said:
+            ui.show(*screens.targets_result(v.used, len(v.targets)))
         s.close()
 
     def handle(self, k):
@@ -60,7 +61,7 @@ class Chat:
             if text := ui.line(T.typing, margin=False):
                 self.turn(text, voice=False)
         elif k == "tab":
-            self.speaker.say(s.last)
+            self.speaker.say(s.view().last)
         elif k == "r":
             ui.show(*screens.hint(*s.hint()))
         elif k == "a":

@@ -21,6 +21,7 @@ from pet.core.text import language
 from pet.sessions import settings
 from pet.sessions.articles import Reading, RenderKind
 from pet.sessions.chat import EventKind
+from pet.sessions.conversation import Conversation
 from pet.sessions.exercises import EXERCISES, MISSED, RIGHT, UNJUDGED
 from pet.sessions.exercises.base import slips_for
 from pet.sessions.exercises.flash import Flash
@@ -214,6 +215,44 @@ class Events(unittest.TestCase):
         self.assertEqual(set(RenderKind), table)
         self.assertEqual(members("sessions/articles.py", RenderKind), table)
         self.assertLessEqual(members("cli/articles.py", RenderKind), table)
+
+
+class Talking(unittest.TestCase):
+    """The talk as the model sees it, a value: each step gives a new one."""
+
+    def talk(self, *turns, notes=False):
+        t = Conversation().replied("Hi!")
+        for said in turns:
+            t = t.said(said, [said[:1]]).replied("Nice.")
+        return t.noted("notes", 3, t.lines[:3]) if notes else t
+
+    def test_taking_a_turn_back(self):
+        table = [  # (turns before, turns after it, notes written over the first 3 lines): (lines, folded, used)
+            ((), ("a",), False, (1, 0, set())),
+            (("a",), ("b",), False, (3, 0, {"a"})),
+            (("a",), ("b",), True, (3, 3, {"a"})),  # the notes hold none of the lines taken back: kept
+            ((), ("a",), True, (1, 0, set())),  # they hold a line taken back: written again later
+        ]
+        for before, after, notes, (lines, folded, used) in table:
+            start = self.talk(*before)
+            now = self.talk(*before, *after, notes=notes)
+            back = now.taken_back(start)
+            self.assertEqual((len(back.lines), back.folded, set(back.used)), (lines, folded, used),
+                             (before, after, notes))
+            self.assertEqual(back.notes, "notes" if folded else "")
+
+    def test_notes_land_only_on_the_lines_they_were_written_for(self):
+        t = self.talk("a", "b")
+        basis = t.lines[:3]
+        self.assertEqual(t.noted("n", 3, basis).folded, 3)
+        changed = self.talk("x", "b")
+        self.assertEqual(changed.noted("n", 3, basis), changed)  # taken back and said again meanwhile
+
+    def test_lines_are_never_changed(self):
+        t = self.talk("a")
+        later = t.said("b")
+        self.assertEqual(len(t.lines), 3)
+        self.assertIs(later.lines[1], t.lines[1])
 
 
 class Context(unittest.TestCase):

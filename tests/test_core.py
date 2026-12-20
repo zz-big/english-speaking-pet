@@ -1,4 +1,5 @@
 """Logic that needs no model or microphone. Run: uv run python -m unittest discover tests"""
+import functools
 import contextlib
 import datetime as dt
 import io
@@ -19,7 +20,9 @@ import numpy as np
 from fsrs import Card
 
 from pet.cli import drill, menu, ui, view
-from pet.sessions.factory import Sessions
+from pet.sessions import factory
+from pet.sessions.background import Inline
+from pet.sessions.conversation import Conversation
 from pet.sessions.stats import Stats
 from pet.agent import judge as agent_judge
 from pet.agent.runtime import Runner
@@ -45,6 +48,8 @@ from pet.core.clock import FixedClock
 from pet.core.rules import DONE
 from pet.core.text import contains, printable, same
 from pet.texts import Done, Exercises
+
+Sessions = functools.partial(factory.Sessions, background=Inline)  # model work in the background runs at once
 
 
 class Text(unittest.TestCase):
@@ -149,6 +154,13 @@ class Pieces(unittest.TestCase):
             self.assertEqual(local_bounds, [start, end], (name, local))
             stored = dt.datetime.fromisoformat(stamp(at))  # UTC text in user.db
             self.assertEqual(clock.day(stored).isoformat(), day, (name, local))
+
+    def test_inline_background_keeps_a_failure_for_its_result(self):
+        job = Inline().submit(lambda: (_ for _ in ()).throw(ModelError("busy")))
+        self.assertTrue(job.done())
+        with self.assertRaises(ModelError):
+            job.result()
+        self.assertEqual(Inline().submit(lambda a, b: a + b, 1, 2).result(), 3)
 
     def test_changed_part_becomes_the_gap(self):
         self.assertEqual(changed("Yesterday I go to the park.", "Yesterday I went to the park."), "went to")
@@ -674,14 +686,14 @@ class StoreCase(unittest.TestCase):
                                        ensure=lambda: None)
         ear = types.SimpleNamespace(released_at=0.0, asr_ms=1)
         c = Chat(Sessions(self.records, models), ear, SayVoice(mute=True))
-        c.session.messages = [{"role": "assistant", "content": "What is this?"}]
+        c.session.talk = Conversation().replied("What is this?")
         self.assertEqual([t.en for t in c.session.targets], ["This is sentence0"])
         with mock.patch("builtins.print"):
             c.turn("Well, this is sentence 0 I think", voice=True)
             c.turn("This is sentence0", voice=True)
         c.session.end()
         c.session.close()
-        self.assertEqual(c.session.used, {"s:this is sentence0"})
+        self.assertEqual(c.session.talk.used, {"s:this is sentence0"})
         self.assertEqual(self.q("SELECT exercise, skill, grade FROM review"), [("chat", "say", "good")])
 
     def test_a_word_target_is_the_word_in_any_form(self):
@@ -691,12 +703,12 @@ class StoreCase(unittest.TestCase):
                                        ensure=lambda: None)
         ear = types.SimpleNamespace(released_at=0.0, asr_ms=1)
         c = Chat(Sessions(self.records, models), ear, SayVoice(mute=True))
-        c.session.messages = [{"role": "assistant", "content": "What is this?"}]
+        c.session.talk = Conversation().replied("What is this?")
         self.assertEqual([(t.en, t.forms) for t in c.session.targets], [("aterm0", ("aterms", "atermed"))])
         with mock.patch("builtins.print"):
             c.turn("Yesterday I atermed it twice", voice=True)
         c.session.close()
-        self.assertEqual(c.session.used, {"w:aterm0"})
+        self.assertEqual(c.session.talk.used, {"w:aterm0"})
 
     def test_previous_line_in_chinese_after_answering(self):
         self.records.settings.save(chat_level="intermediate")  # beginners get it at once instead
@@ -756,10 +768,10 @@ class StoreCase(unittest.TestCase):
 
     def test_failed_reply_leaves_the_talk_as_it_was(self):
         c = Chat(Sessions(self.records, self.failing_models()), None, SayVoice(mute=True))
-        c.session.messages = [{"role": "assistant", "content": "How was your day?"}]
+        c.session.talk = Conversation().replied("How was your day?")
         with mock.patch("builtins.print"):
             self.assertFalse(c.turn("It was good", voice=False))
-        self.assertEqual(len(c.session.messages), 1)
+        self.assertEqual(len(c.session.talk.lines), 1)
         self.assertEqual(c.session.said, [])
 
     def test_failed_check_finds_nothing(self):

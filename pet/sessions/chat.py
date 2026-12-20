@@ -2,7 +2,7 @@ import difflib
 import re
 import time
 from collections.abc import Iterator
-from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import Future
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -14,6 +14,8 @@ from ..core.text import contains, words
 from ..agent import chat as talk
 from ..agent import memory
 from ..agent.correct import check, explain
+from .background import Background
+from .conversation import Conversation
 from .desk import Desk
 
 STOP = {"quit", "please quit", "stop", "please stop", "exit", "bye", "goodbye", "bye bye"}
@@ -63,6 +65,17 @@ class Review:
     more: int
 
 
+@dataclass(frozen=True)
+class ChatView:
+    """What an interface shows of a chat."""
+    targets: tuple[str, ...]
+    practise: str | None  # a kind of mistake the friend steers towards
+    topic: profile.Fact | None
+    used: int  # targets said so far
+    said: int  # turns the learner has taken
+    last: str  # the friend's last line
+
+
 @dataclass
 class Said:
     turn_id: int
@@ -74,24 +87,24 @@ class Said:
 
 
 class Chatting:
-    def __init__(self, models, desk: Desk, agenda: Agenda, settings: SettingsStore, log: Profile):
+    def __init__(self, models, desk: Desk, agenda: Agenda, settings: SettingsStore, log: Profile,
+                 background: Background):
         self.models, self.desk, self.profile = models, desk, log
         chosen = settings.load()
         self.timing, self.level = chosen.correct, chosen.chat_level
         self.targets = agenda.chat_targets()
         self.practise = agenda.chat_focus()
-        self.used = set()
         facts, _ = profile.merge(log.observations(), log.decisions())
         in_use = profile.current(facts, desk.clock)
         known = context.card(in_use)
         self.topic = coach.topic(in_use, log.topics(coach.TOPIC_GAP))
         self.system = talk.persona(self.level, [t.en for t in self.targets], known, self.practise)
         self.remembering = None
-        self.messages = []
-        # The oldest lines go into notes the model keeps, written in the background; messages[:folded] are in them.
-        self.notes, self.folded, self.folding = "", 0, None
+        self.talk = Conversation()
+        self.before: list[Conversation] = []  # the talk before each of the learner's turns, for taking one back
+        self.folding = None  # notes being written in the background
         self.said: list[Said] = []
-        self.pool = ThreadPoolExecutor(1)
+        self.pool = background
         # The Chinese of the friend's last line. From intermediate level on, it is made while the learner thinks and
         # shown once they have answered: first try to understand, then see whether you did.
         self.pending = None
@@ -100,7 +113,11 @@ class Chatting:
 
     @property
     def last(self):
-        return self.messages[-1]["content"]
+        return self.talk.last
+
+    def view(self) -> ChatView:
+        return ChatView(tuple(t.en for t in self.targets), self.practise, self.topic, len(self.talk.used),
+                        len(self.said), self.talk.last if self.talk.lines else "")
 
     def open(self):
         self.models.ensure()
@@ -120,17 +137,18 @@ class Chatting:
         used = self.notice(text)
         for t in used:
             yield Event(EventKind.USED, t.en)
-        messages, at_once = self.answer(text)
+        before = self.talk
+        messages, at_once = self.answer(text, used)
         first = None
         for e in self.reply(messages, at_once, "easier" if at_once else "reply"):
             if e.kind == EventKind.FAILED:
-                self.unanswered()
-                self.used -= {t.id for t in used}
+                self.talk = self.talk.taken_back(before)
             yield e
             if e.kind == EventKind.SENTENCE and first is None:
                 first = time.perf_counter()
             if e.kind == EventKind.FAILED:
                 return
+        self.before.append(before)
         if better := self.log(text, voice, asr_ms, round((first - started) * 1000) if first else None,
                               tuple(t.id for t in used)):
             yield Event(EventKind.BETTER, better)
@@ -139,7 +157,7 @@ class Chatting:
         yield Event(EventKind.REPLY)
         self.parts = []
         try:
-            for s in talk.reply(self.models, task, talk.with_notes(self.system, self.notes), messages):
+            for s in talk.reply(self.models, task, talk.with_notes(self.system, self.talk.notes), messages):
                 self.parts.append(s)
                 yield Event(EventKind.SENTENCE, s)
         except ModelError:
@@ -156,7 +174,7 @@ class Chatting:
 
     def replied(self, translate=False):
         fallback = None if self.parts else talk.SORRY
-        self.messages.append({"role": "assistant", "content": " ".join(self.parts or [talk.SORRY])})
+        self.talk = self.talk.replied(" ".join(self.parts or [talk.SORRY]))
         self.shown = False
         at_once = translate or self.level == "beginner"
         if not at_once:
@@ -194,10 +212,8 @@ class Chatting:
     def notice(self, text):
         used = []
         for t in self.targets:
-            if t.id in self.used or not any(contains(text, form) for form in (t.en, *t.forms)):
-                continue
-            self.used.add(t.id)
-            used.append(t)
+            if t.id not in self.talk.used and any(contains(text, form) for form in (t.en, *t.forms)):
+                used.append(t)
         return used
 
     def settle(self):
@@ -210,28 +226,25 @@ class Chatting:
         for entry_id in last.used if last.voice else ():
             self.desk.progress.log(entry_id, "chat", skill=Skill.SAY, answer=last.text)
 
-    def answer(self, text):
-        lost = bool(LOST.search(text))
+    def answer(self, text, used=()):
         last = self.last
-        self.messages.append({"role": "user", "content": text})
-        if lost:
+        self.talk = self.talk.said(text, (t.id for t in used))
+        if LOST.search(text):
             return talk.easier(last), True
         self.fold()
-        return context.fit(self.messages[self.folded:]), False
+        return self.talk.window(), False
 
     def fold(self):
         if self.folding and self.folding.done():
             try:
-                self.notes, self.folded = self.folding.result()
+                self.talk = self.talk.noted(*self.folding.result())
             except ModelError:
                 pass  # the newest lines that fit still go along; folding is tried again
             self.folding = None
-        if self.folding is None and (n := context.to_fold(self.messages[self.folded:])):
-            notes, lines, end = self.notes, self.messages[self.folded:self.folded + n], self.folded + n
-            self.folding = self.pool.submit(lambda: (talk.notes(self.models, notes, lines), end))
-
-    def unanswered(self):
-        self.messages.pop()
+        if self.folding is None and (oldest := self.talk.to_fold()):
+            lines, end = oldest
+            notes, basis = self.talk.notes, self.talk.lines[:end]
+            self.folding = self.pool.submit(lambda: (talk.notes(self.models, notes, list(lines)), end, basis))
 
     def log(self, text, voice, asr_ms, first_ms, used=()):
         turn_id = self.desk.talk.log_turn("chat", text, voice, asr_ms, self.last, first_ms)
@@ -248,14 +261,9 @@ class Chatting:
         if not self.said:
             return None
         turn = self.said.pop()
-        self.used -= set(turn.used)
         self.pending, self.shown = None, False  # it was the reply to the words taken back
         self.desk.talk.mark_misheard(turn.turn_id)
-        del self.messages[-2:]
-        # Notes under way or written may hold the lines taken back: they are written again from what is left.
-        self.folding = None
-        if self.folded > len(self.messages):
-            self.notes, self.folded = "", 0
+        self.talk = self.talk.taken_back(self.before.pop())
         return turn.text, self.last
 
     @staticmethod
@@ -331,7 +339,7 @@ class Chatting:
         return None
 
     def close(self):
-        self.pool.shutdown()
+        self.pool.close()
 
 
 def changed(before, after):

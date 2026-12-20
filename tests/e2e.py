@@ -75,11 +75,13 @@ with tempfile.TemporaryDirectory() as tmp:
             "esc", "esc"])
         Drill(Sessions(records, models), ear, speaker).test()
         script(tmp, [
-            speak("I am good. Yesterday I go to the park with my friends."), "h",
+            speak("I am good. Yesterday I go to the park with my friends."), "r",
             speak("I don't know what you say. Please speak Chinese."),
-            speak("He don't like spicy food, so we ordered noodles."), "k",
+            speak("He don't like spicy food, so we ordered noodles."), "a",
             speak("My friend enjoys to cook on weekends."),
-            "i", "I have two brother.", speak("Please quit."), "enter", "enter", "n", "k"])
+            "e", "I have two brother.", speak("Please quit."), "enter",
+            *["enter", "w", "q"],  # a vote for each correction explained, at most three
+            *["esc"] * 3])  # what the chat learned about the learner waits for later
         Chat(Sessions(records, models), ear, speaker).run()
     print([tuple(r) for r in db.conn.execute("SELECT en, zh, gap, note, origin FROM my_entry")],
           [tuple(r) for r in db.conn.execute("SELECT entry_id, grade FROM review WHERE skill = 'say'")],

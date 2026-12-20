@@ -3,6 +3,7 @@ from ..core.agenda import Agenda
 from ..core.ports import Records
 from . import today
 from .articles import Reading
+from .background import Background
 from .chat import Chatting
 from .desk import Desk
 from .memory import Remembering
@@ -16,8 +17,8 @@ from .translate import Translating
 class Sessions:
     """Where each session gets only the parts of the learning records it uses."""
 
-    def __init__(self, records: Records, models=None, chosen=None):
-        self._records, self._chosen = records, chosen
+    def __init__(self, records: Records, models=None, chosen=None, background=Background):
+        self._records, self._chosen, self._background = records, chosen, background
         self._desk, self._agenda = Desk.of(records), Agenda.of(records)
         self._models = Runner(models, records.calls, self._model) if models is not None else None
         self._stats = Stats.of(records)
@@ -35,10 +36,11 @@ class Sessions:
         return Translating(self._models, self._desk, self._agenda, to_english)
 
     def chatting(self):
-        return Chatting(self._models, self._desk, self._agenda, self._records.settings, self._records.profile)
+        return Chatting(self._models, self._desk, self._agenda, self._records.settings, self._records.profile,
+                        self._background())
 
     def reading(self):
-        return Reading(self._records.articles, self._models, self._model())
+        return Reading(self._records.articles, self._models, self._model(), self._background())
 
     def remembering(self):
         return Remembering(self._records.profile, self._agenda)

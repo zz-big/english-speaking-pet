@@ -1,4 +1,5 @@
 """The sessions on their own, with no interface: what each feature's flow does, as any interface would drive it."""
+import functools
 import datetime as dt
 import tempfile
 import types
@@ -19,12 +20,16 @@ from pet.core.text import language, split_article
 from pet.sessions.exercises import EXERCISES, KNOWN, base
 from pet.sessions.exercises.say import Said
 from pet.sessions.articles import Reading
-from pet.sessions.factory import Sessions
+from pet.sessions import factory
+from pet.sessions.background import Inline
+from pet.sessions.conversation import Conversation
 from pet.sessions.stats import Stats
 from pet.sessions.desk import Desk
 from pet.sessions.rounds import Round
 from pet.sessions.translate import Verdict
 from test_core import Book
+
+Sessions = functools.partial(factory.Sessions, background=Inline)  # model work in the background runs at once
 
 
 def models(reply=("Hi! ", "How was your day?"), fail=(), facts=(), sent=None):
@@ -110,11 +115,11 @@ class Chatting(SessionCase):
         list(s.open())
         list(s.turn("I like aterm0.", voice=True))
         s.undo()
-        self.assertEqual(s.used, set())
+        self.assertEqual(s.talk.used, frozenset())
         s = self.chat(fail=("chat",))
-        s.messages = [{"role": "assistant", "content": "Hi!"}]
+        s.talk = Conversation().replied("Hi!")
         self.assertEqual(self.kinds(s.turn("I like aterm0.", voice=True))[-1], ("failed", ""))
-        self.assertEqual(s.used, set())
+        self.assertEqual(s.talk.used, frozenset())
         s.end()
         self.assertEqual(self.q("SELECT COUNT(*) FROM review"), [(0,)])
 
@@ -130,15 +135,15 @@ class Chatting(SessionCase):
 
     def test_a_failed_turn_leaves_the_talk_as_it_was(self):
         s = self.chat(fail=("chat",))
-        s.messages = [{"role": "assistant", "content": "How was your day?"}]
+        s.talk = Conversation().replied("How was your day?")
         self.assertEqual(self.kinds(s.turn("It was good", voice=False)), [("reply", ""), ("failed", "")])
-        self.assertEqual(len(s.messages), 1)
+        self.assertEqual(len(s.talk.lines), 1)
         self.assertEqual((s.said, self.q("SELECT COUNT(*) FROM turn")), ([], [(0,)]))
 
     def test_review_explains_and_keeps_a_useful_correction(self):
         self.records.settings.save(correct="end")
         s = self.chat()
-        s.messages = [{"role": "assistant", "content": "Hi!"}]
+        s.talk = Conversation().replied("Hi!")
         for line in ("I goes home.", "It was fine."):
             list(s.turn(line, voice=False))
         r = s.review()
@@ -173,7 +178,7 @@ class Chatting(SessionCase):
         s.folding.result()
         list(s.turn("Bye for now.", voice=False))
         self.assertIn("Earlier in this chat (your notes): The learner works in sales.", sent[-1][0]["content"])
-        self.assertLess(len(sent[-1]) - 1, len(s.messages))
+        self.assertLess(len(sent[-1]) - 1, len(s.talk.lines))
         self.assertLessEqual(context.tokens_of(sent[-1][1:]), context.CHAT_WINDOW)
         self.assertEqual(sent[-1][-1]["content"], "Bye for now.")
         while not s.folding:
@@ -255,7 +260,7 @@ class Chatting(SessionCase):
     def test_review_without_explanations_or_corrections(self):
         self.records.settings.save(correct="end")
         s = self.chat(fail=("reason_zh",))
-        s.messages = [{"role": "assistant", "content": "Hi!"}]
+        s.talk = Conversation().replied("Hi!")
         list(s.turn("I goes home.", voice=False))
         c, = list(s.review().corrections)
         self.assertIsNone(c.reason)
@@ -425,7 +430,8 @@ class Articles(SessionCase):
 
         def ask(system, user, schema, max_tokens=200):
             return {"terms": [{"source": s, "target": t} for s, t in terms]}
-        return Reading(self.records.articles, Runner(types.SimpleNamespace(chat=chat, ask=ask)), "builtin")
+        return Reading(self.records.articles, Runner(types.SimpleNamespace(chat=chat, ask=ask)), "builtin",
+                       Inline())
 
     def test_pasted_text_splits_into_a_title_and_paragraphs(self):
         self.assertEqual(split_article("Title\n\nOne line\nand its rest.\r\n\r\n\n Two. "),
@@ -456,7 +462,8 @@ class Articles(SessionCase):
         def cut(messages, max_tokens=90):
             yield "<half"
             raise Truncated("length")
-        r = Reading(self.records.articles, Runner(types.SimpleNamespace(chat=cut), self.records.calls), "builtin")
+        r = Reading(self.records.articles, Runner(types.SimpleNamespace(chat=cut), self.records.calls), "builtin",
+                    Inline())
         self.addCleanup(r.close)
         article_id = r.paste("T\n\nOne.\n\nTwo.")
         self.assertEqual([(e.kind, e.n) for e in r.translate(article_id) if e.kind != "piece"], [("failed", 0)])

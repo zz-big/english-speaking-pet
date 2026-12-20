@@ -3,6 +3,7 @@
 A change to any wording or layout shows up here as a diff. When the change is meant,
 rewrite the snapshots and review them: UPDATE_SNAPSHOTS=1 uv run python -m unittest tests.test_screens
 """
+import functools
 import contextlib
 import datetime as dt
 import io
@@ -22,7 +23,8 @@ from pet.cli import drill, menu, screens, stats, ui
 from pet.voice.audio import SayVoice
 from pet.storage.store import Database
 from pet.sessions.settings import ModelChoice
-from pet.sessions.factory import Sessions
+from pet.sessions import factory
+from pet.sessions.background import Inline
 from pet.config import Config
 from pet.cli.chat import Chat
 from pet.storage.sql import CONTENT_SCHEMA
@@ -35,6 +37,8 @@ from pet.sessions.exercises import choose
 
 SNAPSHOTS = Path(__file__).resolve().parent / "snapshots"
 NOW = dt.datetime(2026, 12, 18, 2, 0, tzinfo=dt.timezone.utc)  # 10:00 in Shanghai
+
+Sessions = functools.partial(factory.Sessions, background=Inline)  # model work in the background runs at once
 
 
 def library(path):

@@ -92,6 +92,15 @@ class Layers(unittest.TestCase):
                     named = a.arg == "records" or getattr(a.annotation, "id", "") == "Records"
                     self.assertFalse(named, f"{f.relative_to(PET)}:{node.lineno} {node.name} takes all the records")
 
+    def test_the_chat_screen_asks_the_chat_only_through_its_methods(self):
+        """Its state comes as a ChatView, the same for every interface."""
+        from pet.sessions.chat import Chatting
+        tree = ast.parse((PET / "cli/chat.py").read_text())
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Attribute) and (getattr(node.value, "id", "") == "s" or (
+                    isinstance(node.value, ast.Attribute) and node.value.attr == "session")):
+                self.assertTrue(callable(getattr(Chatting, node.attr, None)), f"cli/chat.py:{node.lineno} {node.attr}")
+
     def test_wording_needs_nothing(self):
         self.check([PET / "texts.py"], set())
 
