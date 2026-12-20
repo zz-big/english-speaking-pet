@@ -2,7 +2,7 @@ from ..core import agenda
 from ..core.memory import due_today
 from ..core.model import Item
 from ..core.ports import Records
-from ..core.rules import KNOWN, MISHEARD, STUDY, next_step
+from ..core.rules import KNOWN, MISHEARD, STUDY, UNJUDGED_ANSWER, next_step
 from .exercises import EXERCISES, Graded, Known, Reported, Unjudged
 
 
@@ -24,7 +24,7 @@ class Round:
     def record(self, item, outcome, seconds):
         progress, exercise = self.records.progress, self.exercise
         if isinstance(outcome, Unjudged):  # nothing is known about memory, and asking again would fail again
-            progress.log(item.id, exercise.name, seconds=seconds, answer="unjudged")
+            progress.log(item.id, exercise.name, seconds=seconds, answer=UNJUDGED_ANSWER)
             return
         assert isinstance(outcome, Graded), outcome
         grade = progress.log(item.id, exercise.name, outcome.mistakes, outcome.hints, seconds, exercise.skill,

@@ -11,7 +11,7 @@ from ..core.model import (Article, CallStat, CardState, Confusion, Deck, DeckPro
                           Graded, Item, Memory, Paragraph, Phrase, Sense, Sentence, Settings, Tech, Term)
 from ..core.ports import Records
 from ..core.profile import Decision, Observation
-from ..core.rules import DONE, KNOWN, NEW, STUDY, grade_of, now
+from ..core.rules import DONE, KNOWN, NEW, STUDY, UNJUDGED_ANSWER, grade_of, now
 from ..core.text import printable
 from . import sql
 from .fsrs import FsrsScheduler
@@ -72,10 +72,10 @@ class Database:
             self.conn.execute("BEGIN")
             try:
                 yield
+                self.conn.execute("COMMIT")
             except BaseException:
                 self.conn.execute("ROLLBACK")
                 raise
-            self.conn.execute("COMMIT")
 
     def records(self, scheduler=None):
         scheduler = scheduler or FsrsScheduler()
@@ -195,7 +195,8 @@ class SqlProgress:
         return [found[i] for i in entry_ids if i in found]
 
     def missed_translations(self, n, before):
-        return [r["entry_id"] for r in self.db.all(sql.MISSED_TRANSLATIONS, n=n, before=before)]
+        rows = self.db.all(sql.MISSED_TRANSLATIONS, n=n, before=before, unjudged=UNJUDGED_ANSWER)
+        return [r["entry_id"] for r in rows]
 
 
 class SqlSettings:

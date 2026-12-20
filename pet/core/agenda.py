@@ -3,7 +3,7 @@ import datetime as dt
 from . import coach
 from .model import Settings, Today
 from .ports import Records
-from .rules import CHAT_LEVELS, day_bounds, learning_day
+from .rules import CHAT_LEVELS, day_bounds, learning_day, path
 
 MISTAKE_DAYS = 30
 
@@ -31,7 +31,7 @@ def today(records: Records) -> Today:
                  untested=tuple(progress.untested()),
                  recall_zh=tuple(progress.due("recall_zh", end)),
                  recall_en=tuple(progress.due("recall_en", end)),
-                 say=(*progress.due("say", end), *progress.never_said()))
+                 say=tuple(i for i in (*progress.due("say", end), *progress.never_said()) if "say" in path(i.kind)))
 
 
 def done_today(records: Records):

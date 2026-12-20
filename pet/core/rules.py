@@ -16,6 +16,7 @@ CHAT_LEVELS = {
 DAY_STARTS = 4
 NEW, DONE, STUDY = "new", "done", "flash"
 KNOWN = "known"  # too easy: never practised again, until brought back
+UNJUDGED_ANSWER = "unjudged"  # logged as the answer when the model could not judge it
 # A word's only test is writing it: choosing its meaning would only repeat what studying rated.
 PATHS = {"word": (STUDY, "fill"), "sentence": (STUDY, "choose", "order", "fill", "say")}
 SKILLS = ("recall_zh", "recall_en", "say")

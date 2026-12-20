@@ -805,6 +805,36 @@ class StoreCase(unittest.TestCase):
         today, tomorrow = rules.day_bounds(start), rules.day_bounds(start + dt.timedelta(days=1))
         self.assertEqual(missed(5, today[0]), [])  # not again the same day
         self.assertEqual(missed(5, tomorrow[0]), ["w:aterm0"])
+        with mock.patch("pet.storage.store.now", return_value=start + dt.timedelta(days=1)):
+            log("w:aterm0", "translate", answer=rules.UNJUDGED_ANSWER)
+        later = rules.day_bounds(start + dt.timedelta(days=3))
+        self.assertEqual(missed(5, later[0]), ["w:aterm0"])  # the model could not judge the try: still missed
+
+    def test_a_word_is_said_in_chat_not_in_practice(self):
+        unseen = agenda.more(self.records, 50)
+        word, sentence = (next(i for i in unseen if i.kind == kind) for kind in ("word", "sentence"))
+        for i in (word, sentence):
+            self.records.progress.set_step(i.id, DONE)
+        self.assertEqual([i.id for i in agenda.today(self.records).say], [sentence.id])
+        self.assertEqual({p.id for p in agenda.chat_targets(self.records)}, {word.id, sentence.id})
+
+    def test_a_failed_commit_leaves_no_transaction_open(self):
+        class Busy:
+            def __init__(self, conn):
+                self.conn = conn
+
+            def execute(self, query, *args):
+                if query == "COMMIT":
+                    raise sqlite3.OperationalError("database is locked")
+                return self.conn.execute(query, *args)
+        real = self.db.conn
+        self.db.conn = Busy(real)
+        with self.assertRaises(sqlite3.OperationalError):
+            self.records.progress.log("w:aterm0", "translate", mistakes=2)
+        self.db.conn = real
+        self.assertFalse(real.in_transaction)
+        self.records.progress.log("w:aterm0", "translate")  # the next write goes through
+        self.assertEqual(self.q("SELECT mistakes FROM review"), [(0,)])
 
     def test_reported_entry_disappears(self):
         self.records.library.report("s:this is sentence0")

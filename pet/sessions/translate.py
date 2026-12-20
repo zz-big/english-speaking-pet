@@ -3,7 +3,7 @@ from dataclasses import dataclass
 
 from ..core import agenda, coach
 from ..core.ports import ModelError, Records
-from ..core.rules import MISHEARD
+from ..core.rules import MISHEARD, UNJUDGED_ANSWER
 from ..agent.judge import changed_words, judge
 
 ROUND = coach.TRANSLATIONS
@@ -53,7 +53,7 @@ class Translating:
         self.turn = None
         ok = v.verdict == "right" or bool(said) and objection is not None
         if v.verdict == "unjudged" and not ok:  # the model did not answer: not a missed translation to bring back
-            self.records.progress.log(q.entry_id, "translate", seconds=seconds, answer="unjudged")
+            self.records.progress.log(q.entry_id, "translate", seconds=seconds, answer=UNJUDGED_ANSWER)
         else:
             self.records.progress.log(q.entry_id, "translate", mistakes=0 if ok else 2, seconds=seconds, answer=said)
         self.done, self.right = self.done + 1, self.right + ok
