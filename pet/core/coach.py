@@ -1,5 +1,6 @@
 from .model import Today
 from .profile import same_thing
+from .rules import Step, path
 
 TRANSLATIONS = 10
 MISSED_MOST = 3  # of a round of translations, the rest new
@@ -18,6 +19,16 @@ def first(*groups, n, key=lambda x: x):
                 seen.add(key(x))
                 chosen.append(x)
     return chosen
+
+
+def new_today(per_day, learned):
+    """New entries still to learn today: none once the day's goal is met."""
+    return max(0, per_day - learned)
+
+
+def to_say(due, never_said):
+    """What practice asks to say aloud: due first, then never said; a word is said only in chat."""
+    return tuple(i for i in (*due, *never_said) if Step.SAY in path(i.kind))
 
 
 def translations(missed, weak, filler, n):

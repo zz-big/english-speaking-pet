@@ -273,6 +273,20 @@ class Planning(unittest.TestCase):
         for today, counts in table:
             self.assertEqual((today.to_write(), today.to_say(), today.tests(False), today.tests(True)), counts, today)
 
+    def test_new_entries_left_today(self):
+        table = {(10, 0): 10, (10, 4): 6, (10, 10): 0, (10, 13): 0}  # (per day, learned today): still to learn
+        self.assertEqual({k: coach.new_today(*k) for k in table}, table)
+
+    def test_what_practice_asks_to_say(self):
+        word, sentence, mine, other = (types.SimpleNamespace(id=k, kind=k) for k in ("word", "sentence", "mine", "x"))
+        table = [  # (due to say, never said): said in practice
+            (([sentence], [mine]), ["sentence", "mine"]),  # due first
+            (([], [word, sentence]), ["sentence"]),  # a word is said only in chat
+            (([other], []), ["x"]),  # an unknown kind takes a sentence's path
+        ]
+        for (due, never), said in table:
+            self.assertEqual([i.id for i in coach.to_say(due, never)], said, (due, never))
+
     def test_translations_missed_first_each_sentence_once(self):
         s = [Sentence(f"w:{n}", f"Sentence {n}.", "") for n in range(12)]
         self.assertEqual([x.entry_id for x in coach.translations([s[3]], [s[3], s[5]], s, 10)],

@@ -4,7 +4,7 @@ from . import coach
 from .clock import Clock
 from .model import Settings, Today
 from .ports import Library, Profile, Progress, Records, SettingsStore, TalkLog
-from .rules import CHAT_LEVELS, Skill, Step, path
+from .rules import CHAT_LEVELS, Skill
 
 MISTAKE_DAYS = 30
 
@@ -37,12 +37,11 @@ class Agenda:
         s = self.settings.load()
         end = self.clock.bounds()[1]
         progress = self.progress
-        return Today(new=tuple(self.more(max(0, s.new_per_day - self.learned_today()), s)),
+        return Today(new=tuple(self.more(coach.new_today(s.new_per_day, self.learned_today()), s)),
                      untested=tuple(progress.untested()),
                      recall_zh=tuple(progress.due(Skill.RECALL_ZH, end)),
                      recall_en=tuple(progress.due(Skill.RECALL_EN, end)),
-                     say=tuple(i for i in (*progress.due(Skill.SAY, end), *progress.never_said())
-                               if Step.SAY in path(i.kind)))
+                     say=coach.to_say(progress.due(Skill.SAY, end), progress.never_said()))
 
     def done_today(self):
         done = self.talk.done_since(self.clock.bounds()[0])
