@@ -16,8 +16,8 @@ from pet.llm.models import ServerModels  # noqa: E402
 from pet.storage.store import Database  # noqa: E402
 from pet.cli.chat import Chat  # noqa: E402
 from pet.config import Config  # noqa: E402
-from pet.core.model import OwnEntry  # noqa: E402
-from pet.core.rules import DONE, Step  # noqa: E402
+from pet.core.model import Answer, OwnEntry  # noqa: E402
+from pet.core.rules import DONE, ModelKind, Skill, Step  # noqa: E402
 from pet.cli.drill import Drill  # noqa: E402
 from pet.cli.ear import Ear  # noqa: E402
 from pet.voice import ear as voice_ear  # noqa: E402
@@ -74,16 +74,16 @@ with tempfile.TemporaryDirectory() as tmp:
     records.settings.save(deck="daily", chat_level="beginner", silent=False, new_per_day=0)
     for entry in ("w:coffee", "w:think", "w:weekend"):
         records.progress.set_step(entry, DONE)
-        records.progress.log(entry, "fill", skill="recall_en")
-        records.progress.log(entry, "choose", skill="recall_zh")
+        records.progress.log(entry, Answer("fill", skill=Skill.RECALL_EN))
+        records.progress.log(entry, Answer("choose", skill=Skill.RECALL_ZH))
     # Only sentences are said, and the dictionary has none: these are the learner's own, learned up to saying.
     own = (("Would you like more coffee?", "你还要咖啡吗？"), ("Don't you think so?", "你不这么认为吗？"),
            ("Have a good weekend!", "周末愉快！"))
     for en, zh in own:
-        records.talk.log_correction(en, en, "useful", keep=OwnEntry(en, zh, "chat"))
+        records.turns.log_correction(en, en, "useful", keep=OwnEntry(en, zh, "chat"))
     for (n,) in db.conn.execute("SELECT id FROM my_entry ORDER BY id"):
         records.progress.set_step(f"m:{n}", Step.SAY)
-    with ServerModels(config.asr, config.llm, config.logs) as models:
+    with ServerModels({k: config.default(k).model for k in ModelKind}, config.logs) as models:
         ear, speaker = Ear(voice_ear.Ear(models, mic)), SayVoice(mute=True)
         script(tmp, [
             speak("A cup of tea."), "enter",  # wrong: it comes back after the next two

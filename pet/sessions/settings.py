@@ -1,9 +1,9 @@
 import re
 from dataclasses import dataclass
 
-from ..core import profile
-from ..core.ports import WORDS_A_MINUTE, Library, Profile, SettingsStore
+from ..core.ports import WORDS_A_MINUTE, Library, SettingsStore
 from ..core.rules import CHAT_LEVELS, Coat, Liveliness, ModelKind, PetSize, Speed, Theme, Timing
+from .about_learner import AboutLearner
 from .views import SettingsView
 
 SPEEDS = tuple(Speed)
@@ -13,6 +13,7 @@ THEMES = tuple(Theme)
 PET_SIZES = tuple(PetSize)
 LIVELINESS = tuple(Liveliness)
 PER_DAY = ("10", "20", "30")
+OWN = "own"  # picked instead of one of a few numbers: the learner types their own
 MOST_PER_DAY = 200
 RATES = {Speed.SLOW: 130, Speed.NORMAL: WORDS_A_MINUTE, Speed.FAST: 195}  # words a minute
 LEVELS = tuple(CHAT_LEVELS)
@@ -48,19 +49,14 @@ class ModelChoice:
         self.config, self.settings, self.models = config, settings, models
 
     def choices(self, kind):
-        return getattr(self.config, f"{kind}_choices")
+        return self.config.choices[kind]
 
     def options(self, kind):
         return [(c.id, c.label) for c in self.choices(kind)]
 
-    def label(self, kind):
-        return self.current(kind).label
-
     def current(self, kind):
         saved = getattr(self.settings.load(), f"{kind}_model")
-        default = getattr(self.config, kind)
-        return next((c for c in self.choices(kind) if c.id == saved),
-                    next(c for c in self.choices(kind) if c.model == default))
+        return next((c for c in self.choices(kind) if c.id == saved), self.config.default(kind))
 
     def missing(self, model):
         return tuple(str(p.relative_to(self.config.root) if p.is_relative_to(self.config.root) else p)
@@ -75,12 +71,12 @@ class ModelChoice:
         if missing := self.missing(choice.model):
             return Switched(missing)
         self.settings.save(**{f"{kind}_model": id})
-        self.models.use(**{kind: choice.model})
+        self.models.use(kind, choice.model)
         return Switched(leaving=self.leaving(kind, choice.model))
 
 
 class Setting:
-    def __init__(self, settings: SettingsStore, library: Library, learner: Profile, chosen=None):
+    def __init__(self, settings: SettingsStore, library: Library, learner: AboutLearner, chosen=None):
         self.settings, self.library, self.learner, self.chosen = settings, library, learner, chosen
 
     def load(self):
@@ -92,9 +88,8 @@ class Setting:
     def view(self) -> SettingsView:
         s = self.load()
         deck = self.deck(s.deck)
-        models = (self.chosen.label(ModelKind.LLM), self.chosen.label(ModelKind.ASR)) if self.chosen else None
-        remembered = len(profile.merge(self.learner.observations(), self.learner.decisions())[0])
-        return SettingsView(s, deck.title, deck.note, remembered, models)
+        models = {kind: self.chosen.current(kind).label for kind in ModelKind} if self.chosen else {}
+        return SettingsView(s, deck.title, deck.note, len(self.learner.facts()), models)
 
     def deck(self, deck_id):
         return next(d for d in self.library.decks() if d.id == deck_id)

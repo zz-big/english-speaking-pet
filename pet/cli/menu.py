@@ -6,10 +6,10 @@ from .drill import Drill
 from .. import wording
 from ..core.ports import BackupError, DownloadError, ModelError, ModelFiles
 from ..core.rules import DayStep, Language, ModelKind
+from ..sessions.about_learner import AboutLearner
 from ..sessions.backups import Keeping
 from ..sessions.factory import Sessions
-from ..sessions.memory import Memories
-from ..sessions.settings import LEVELS, MOST_PER_DAY, PER_DAY, SPEEDS, TIMINGS, VOICES, Setting
+from ..sessions.settings import LEVELS, MOST_PER_DAY, OWN, PER_DAY, SPEEDS, TIMINGS, VOICES, Setting
 from ..texts import Backups, Common, Fetching, Memory, Menu, Settings, Translate
 from .translate import Translation
 
@@ -53,14 +53,14 @@ def pick_voice(setting: Setting, first=False):
 def pick_per_day(setting: Setting):
     now = str(setting.load().new_per_day)
     n = choose(Settings.per_day_pick, [*((n, Settings.per_day_option.format(n=n)) for n in PER_DAY),
-                                       ("own", Settings.per_day_own)], now if now in PER_DAY else "own")
+                                       (OWN, Settings.per_day_own)], now if now in PER_DAY else OWN)
     if n is None:
         return
-    while n == "own":
+    while n == OWN:
         answer = ui.line(screens.per_day_ask(MOST_PER_DAY))
         if not answer:
             return
-        n = setting.per_day(answer) or "own"
+        n = setting.per_day(answer) or OWN
     setting.save(new_per_day=int(n))
 
 
@@ -105,7 +105,7 @@ def settings(sessions: Sessions, speaker):
         elif pick == "voice":
             pick_voice(setting)
         elif pick == "memory":
-            memory(sessions.memories())
+            memory(sessions.about_learner())
         elif pick == "backups":
             if backups(sessions.keeping()) and sessions.first_run():  # its deck is no longer in the library
                 pick_deck(setting, first=True)
@@ -147,18 +147,18 @@ def backups(keeping: Keeping):
             return True
 
 
-def memory(memories: Memories):
+def memory(learner: AboutLearner):
     at = 0
     while True:
-        facts, waiting, mistakes = memories.facts(), memories.waiting(), memories.mistakes()
+        facts, waiting, mistakes = learner.facts(), learner.waiting(), learner.mistakes()
         at = min(at, max(0, len(facts) - 1))
         k, at = ui.pick(partial(screens.memory_page, facts, waiting, mistakes), len(facts) + bool(waiting), at)
         if k == "enter" and at < len(facts):
             if ui.press({"esc": Common.cancel, "forget": Memory.forget}, screens.forget_ask(facts[at]) + "  ") \
                     == "forget":
-                memories.forget(facts[at])
+                learner.forget(facts[at])
         elif k == "enter" and waiting:
-            confirm(memories.confirm, waiting)
+            confirm(learner.confirm, waiting)
         elif k == "esc":
             return
 

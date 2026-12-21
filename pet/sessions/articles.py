@@ -84,12 +84,12 @@ class Reading:
                 return
             self.articles.translated(article_id, p.n, target, self.translator)
             paragraphs[i] = Paragraph(p.n, p.source, target, self.translator)
-            finding.append(self.background.submit(self.find_terms, article_id, article.lang, p.n, p.source, target))
+            finding.append(self.background.submit(self._find_terms, article_id, article.lang, p.n, p.source, target))
             yield Rendered(RenderKind.DONE, p.n, target)
         for f in finding:
             f.result()
 
-    def find_terms(self, article_id, lang, n, source, target):
+    def _find_terms(self, article_id, lang, n, source, target):
         try:
             self.articles.add_terms(article_id, n, render.terms(self.models, lang, source, target))
         except ModelError:
@@ -106,13 +106,13 @@ class Reading:
     def add_word(self, entry_id):
         self.memories.want(entry_id)
 
-    def terms_found(self):
+    def _wait_for_terms(self):
         """Terms still being found come from the old translation: they land before it is cleared, not after."""
         for f in self.finding:
             f.result()
 
     def retranslate(self, article_id) -> Iterator[Rendered]:
-        self.terms_found()
+        self._wait_for_terms()
         self.articles.untranslate(article_id)
         return self.translate(article_id)
 
@@ -128,7 +128,7 @@ class Reading:
         return view
 
     def delete(self, article_id):
-        self.terms_found()
+        self._wait_for_terms()
         self.articles.delete(article_id)
 
     def close(self):

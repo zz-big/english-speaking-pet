@@ -259,11 +259,16 @@ SLOTS = tuple(Slot)
 SINGLE_SLOTS = (Slot.JOB, Slot.CITY)  # each holds one value at a time
 ERROR_KINDS = tuple(ErrorKind)
 HARD_AFTER = 3  # lapses
+SLIPS = 1  # mistakes and hints an answer may have and still not be forgotten
 STRONG_DAYS = 21  # FSRS stability
 
 
-def grade_of(mistakes, hints, slips=1):
+def grade_of(mistakes, hints, slips=SLIPS):
     return Grade.GOOD if mistakes + hints == 0 else Grade.HARD if mistakes + hints <= slips else Grade.AGAIN
+
+
+def often_forgotten(lapses):
+    return lapses >= HARD_AFTER
 
 
 def path(kind):

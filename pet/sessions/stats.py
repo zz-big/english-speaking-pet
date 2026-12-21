@@ -3,7 +3,7 @@ import statistics
 
 from ..core.agenda import Agenda
 from ..core.ports import Memories, Records, Scheduler, SettingsStore, Statistics
-from ..core.rules import DONE, HARD_AFTER, STRONG_DAYS, Grade, Step, Strength
+from ..core.rules import DONE, STRONG_DAYS, Grade, Step, Strength, often_forgotten
 from .desk import Desk
 from .views import SkillView, StatsView
 
@@ -26,11 +26,11 @@ class Stats:
         return cls(records.stats, records.progress, Desk.of(records), Agenda.of(records), records.settings,
                    records.scheduler)
 
-    def days_ago(self, n):
+    def _days_ago(self, n):
         return self.clock.now() - dt.timedelta(days=n)
 
-    def minutes_left(self, due, new):
-        pace = self.stats.pace(self.days_ago(MONTH))
+    def _minutes_left(self, due, new):
+        pace = self.stats.pace(self._days_ago(MONTH))
         per_new = sum(pace.get(e, default) for e, default in ((Step.FLASH, FLASH_MS), (Step.FILL, FILL_MS)))
         return (due * pace.get(Step.FILL, FILL_MS) + new * per_new) / 60000
 
@@ -49,19 +49,19 @@ class Stats:
     def summary(self) -> StatsView:
         todo = self.agenda.today()
         due, new = todo.reviews(), len(todo.new) + len(todo.untested)
-        graded = self.stats.spaced_grades(self.days_ago(WEEK))
+        graded = self.stats.spaced_grades(self._days_ago(WEEK))
         s = self.settings.load()
         progress, days = self.agenda.deck_progress(s)
         deck = next(d.title for d in self.desk.library.decks() if d.id == s.deck)
         return StatsView(deck=deck, learned=progress.learned, total=progress.total, days=days, per_day=s.new_per_day,
-                         due=due, new=new, minutes=self.minutes_left(due, new), streak=self.streak(),
-                         memory={k: len(v) for k, v in self.memory().items()},
+                         due=due, new=new, minutes=self._minutes_left(due, new), streak=self.streak(),
+                         memory={k: len(v) for k, v in self._by_strength().items()},
                          recalled=sum(g != Grade.AGAIN for g in graded), graded=len(graded),
-                         spent=self.stats.minutes_spent(self.days_ago(WEEK)),
+                         spent=self.stats.minutes_spent(self._days_ago(WEEK)),
                          forgotten=tuple(self.stats.forgotten(FORGOTTEN)),
                          too_easy=len(self.memories.known()))
 
-    def memory(self):
+    def _by_strength(self):
         buckets = {kind: [] for kind in Strength}
         items = {}
         for c in self.stats.card_states():
@@ -69,7 +69,7 @@ class Stats:
         t = self.clock.now()
         for entry, states in items.items():
             cards = [s for s in states if s.card]
-            if max((s.lapses or 0) for s in states) >= HARD_AFTER:
+            if often_forgotten(max((s.lapses or 0) for s in states)):
                 buckets[Strength.WEAK].append(entry)
             elif states[0].step != DONE or not cards:
                 buckets[Strength.LEARNING].append(entry)

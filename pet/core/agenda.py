@@ -3,7 +3,7 @@ import datetime as dt
 from . import coach
 from .clock import Clock
 from .model import Settings, Today
-from .ports import Library, Profile, Queue, Records, SettingsStore, TalkLog
+from .ports import Library, Profile, Queue, Records, SettingsStore, TurnLog
 from .rules import CHAT_LEVELS, Activity, Language, Skill, TurnKind
 from .text import language
 
@@ -13,14 +13,14 @@ MISTAKE_DAYS = 30
 class Agenda:
     """What there is to do, read from the learning records when asked."""
 
-    def __init__(self, library: Library, progress: Queue, settings: SettingsStore, talk: TalkLog,
+    def __init__(self, library: Library, progress: Queue, settings: SettingsStore, turns: TurnLog,
                  profile: Profile, clock: Clock):
         self.library, self.progress, self.settings = library, progress, settings
-        self.talk, self.profile, self.clock = talk, profile, clock
+        self.turns, self.profile, self.clock = turns, profile, clock
 
     @classmethod
     def of(cls, records: Records):
-        return cls(records.library, records.progress, records.settings, records.talk, records.profile, records.clock)
+        return cls(records.library, records.progress, records.settings, records.turns, records.profile, records.clock)
 
     def more(self, n: int, settings: Settings | None = None):
         s = settings or self.settings.load()
@@ -49,13 +49,13 @@ class Agenda:
                      say=coach.to_say(progress.due(Skill.SAY, end), progress.never_said()))
 
     def done_today(self):
-        done = self.talk.done_since(self.clock.bounds()[0])
+        done = self.turns.done_since(self.clock.bounds()[0])
         return done.get(Activity.TRANSLATE, 0), done.get(TurnKind.CHAT, 0)
 
     def spoken_today(self) -> int:
         """Sentences said in English; those said in Chinese, when translating into it, are not speaking practice."""
         return sum(language(said) == Language.ENGLISH
-                   for said in self.talk.spoken_since(self.clock.bounds()[0]))
+                   for said in self.turns.spoken_since(self.clock.bounds()[0]))
 
     def translations(self, n):
         level = CHAT_LEVELS[self.settings.load().chat_level]

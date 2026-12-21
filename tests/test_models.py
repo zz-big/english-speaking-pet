@@ -19,7 +19,7 @@ from pet.agent.runtime import Runner
 from pet.config import Config, ConfigError, Model
 from pet.core.clock import FixedClock
 from pet.core.ports import MicrophoneError, ModelError, Truncated
-from pet.core.rules import AsrApi, Language
+from pet.core.rules import AsrApi, Language, ModelKind
 from pet.llm.download import ModelDownload
 from pet.llm.llama import LlamaServer, form, pieces_of, post, stream
 from pet.llm.models import Endpoint, ServerModels, cleaned, unlike
@@ -39,6 +39,10 @@ def closed_port():
         return f"http://127.0.0.1:{s.getsockname()[1]}"
 
 
+def both(asr, llm):
+    return {ModelKind.LLM: llm, ModelKind.ASR: asr}
+
+
 class ModelConfig(unittest.TestCase):
     """config.toml chooses the models; without it the built-in files are used."""
 
@@ -47,7 +51,8 @@ class ModelConfig(unittest.TestCase):
             path = Path(d) / "config.toml"
             path.write_text(text)
             with mock.patch.dict(os.environ, {"PET_CONFIG": str(path), **(env or {})}):
-                return Config.from_env(Path("/app"))
+                config = Config.from_env(Path("/app"))
+                return types.SimpleNamespace(**{kind: config.default(kind).model for kind in ModelKind})
 
     def test_built_in_models_without_a_config(self):
         c = self.config("")
@@ -91,7 +96,7 @@ class ModelRequests(unittest.TestCase):
         self.assertEqual(theirs.headers, {"Authorization": "Bearer k"})
 
     def test_transcriptions_send_a_wav_file_and_the_language(self):
-        models = ServerModels(Model(), Model(), Path("logs"))
+        models = ServerModels(both(Model(), Model()), Path("logs"))
         whisper = Model(url="http://h/v1", name="whisper-1", api=AsrApi.TRANSCRIPTIONS)
         models._endpoints["asr"] = Endpoint("http://h/v1", whisper, False)
         models._endpoints["llm"] = Endpoint("http://h/v1", Model(url="http://h/v1"), False)
@@ -150,7 +155,7 @@ class ModelFailures(unittest.TestCase):
     def test_models_start_with_the_app_and_stop_with_it(self):
         events, fake = self.fake_servers()
         with fake:
-            with ServerModels(Model(file=Path("a")), Model(file=Path("l")), Path("logs")) as models:
+            with ServerModels(both(Model(file=Path("a")), Model(file=Path("l"))), Path("logs")) as models:
                 models.start()
                 self.wait_for(events, 2)
                 self.assertEqual(sorted(events), [("start", "asr"), ("start", "llm")])
@@ -160,7 +165,7 @@ class ModelFailures(unittest.TestCase):
 
     def test_a_model_at_a_url_starts_no_server(self):
         events, fake = self.fake_servers()
-        with fake, ServerModels(Model(url="http://x/v1"), Model(file=Path("l")), Path("logs")) as models:
+        with fake, ServerModels(both(Model(url="http://x/v1"), Model(file=Path("l"))), Path("logs")) as models:
             models.start()
             self.wait_for(events, 1)
             models.ensure()
@@ -168,10 +173,10 @@ class ModelFailures(unittest.TestCase):
 
     def test_switching_a_model_stops_the_old_server_and_starts_the_new(self):
         events, fake = self.fake_servers()
-        with fake, ServerModels(Model(file=Path("a")), Model(file=Path("l")), Path("logs")) as models:
+        with fake, ServerModels(both(Model(file=Path("a")), Model(file=Path("l"))), Path("logs")) as models:
             models.ensure()  # before start: started on first use
             self.assertEqual(events, [("start", "llm"), ("start", "asr")])
-            models.use(asr=Model(file=Path("b")))
+            models.use(ModelKind.ASR, Model(file=Path("b")))
             self.assertEqual(events[2], ("stop", "asr"))
             self.assertIsNotNone(models._endpoints["llm"])  # switching speech leaves the conversation model running
             self.assertIsNone(models._endpoints["asr"])
@@ -190,7 +195,7 @@ class ModelFailures(unittest.TestCase):
             def stop(self):
                 release.set()
         with mock.patch("pet.llm.models.LlamaServer", Slow), \
-             ServerModels(Model(), Model(file=Path("l")), Path("logs"), on_load=lambda: told.append(1)) as models:
+             ServerModels(both(Model(), Model(file=Path("l"))), Path("logs"), on_load=lambda: told.append(1)) as models:
             models.start()
             time.sleep(0.05)
             threading.Timer(0.05, release.set).start()
@@ -211,14 +216,14 @@ class ModelFailures(unittest.TestCase):
                     FfmpegMicrophone(given).start()
 
     def test_a_structured_answer_cut_at_its_limit_is_truncated(self):
-        models = ServerModels(Model(), Model(), Path("logs"))
+        models = ServerModels(both(Model(), Model()), Path("logs"))
         models._endpoints["llm"] = Endpoint("http://unused", Model(), started=False)
         reply = {"choices": [{"message": {"content": '{"zh": "好'}, "finish_reason": "length"}]}
         with mock.patch("pet.llm.models.post", return_value=reply), self.assertRaises(Truncated):
             models.ask("", "", {"required": ["zh"]}, max_tokens=200, temperature=0.0)
 
     def test_what_a_model_says_is_printable(self):
-        models = ServerModels(Model(), Model(), Path("logs"))
+        models = ServerModels(both(Model(), Model()), Path("logs"))
         models._endpoints["llm"] = Endpoint("http://unused", Model(), started=False)
         reply = {"choices": [{"message": {"content": '{"zh": "\\u001b[2J好"}'}}]}
         with mock.patch("pet.llm.models.post", return_value=reply):
@@ -227,7 +232,7 @@ class ModelFailures(unittest.TestCase):
             self.assertEqual(list(models.chat([], max_tokens=90)), ["Hi[1A", "!"])
 
     def test_a_reply_of_another_shape_is_a_model_error_but_a_bug_is_not(self):
-        models = ServerModels(Model(), Model(), Path("logs"))
+        models = ServerModels(both(Model(), Model()), Path("logs"))
         models._endpoints["llm"] = Endpoint("http://unused", Model(), started=False)
         for content in ('["a list"]', '"text"', "not json"):
             reply = {"choices": [{"message": {"content": content}}]}
@@ -238,7 +243,7 @@ class ModelFailures(unittest.TestCase):
             models.ask("", "", {}, max_tokens=200, temperature=0.0)
 
     def test_answer_missing_a_field_is_a_model_error(self):
-        models = ServerModels(Model(), Model(), Path("logs"))
+        models = ServerModels(both(Model(), Model()), Path("logs"))
         models._endpoints["llm"] = Endpoint("http://unused", Model(), started=True)
         reply = {"choices": [{"message": {"content": '{"has_error": true}'}}]}
         with mock.patch("pet.llm.models.post", return_value=reply), self.assertRaises(ModelError):

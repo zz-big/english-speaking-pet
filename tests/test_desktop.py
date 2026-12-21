@@ -35,7 +35,7 @@ from pet.sessions.background import Inline
 from pet.sessions.exercises import choose
 from pet.storage.store import Database
 from pet.voice.audio import SayVoice
-from support import to_translate
+from support import answered, to_translate
 from test_screens import NOW, SNAPSHOTS, chat_models, library
 
 Sessions = functools.partial(factory.Sessions, background=Inline)
@@ -212,14 +212,14 @@ class Desktop(unittest.TestCase):
         records.settings.save(deck="daily")
         for entry in ("w:a1word0", "w:a1word1"):  # something to show in the statistics
             records.progress.set_step(entry, "done")
-            records.progress.log(entry, "fill", 3, 0, 4.0, skill="recall_en")
+            records.progress.log(entry, answered("fill", 3, 0, 4.0, skill="recall_en"))
             records.progress.confused(entry, "w:a1word2")
         records.progress.set_step("w:a1word5", "known")
         said = dt.datetime(2026, 12, 1, 10, tzinfo=dt.timezone.utc)
         records.profile.observe([profile.Observation(0, said, "job", "sales", "now"),
                                  profile.Observation(0, said, "hobby", "cooking", "now"),
                                  profile.Observation(0, said + dt.timedelta(days=5), "job", "nurse", "now")])
-        records.talk.log_correction("I goes home.", "I go home.", "useful", "agreement")
+        records.turns.log_correction("I goes home.", "I go home.", "useful", "agreement")
         moves = [("go", "settings"),
                  ("pick", "deck"), nth(1),  # the second deck
                  ("change", ["per_day", "own"]), ("answer", "abc"), ("answer", "25"),  # a daily number of its own
@@ -300,7 +300,7 @@ class Desktop(unittest.TestCase):
         records.progress.set_step("s:i agree with you.", "choose")
         for entry in ("w:a1word3", "w:a1word4", "s:could you say that again?"):  # due reviews
             records.progress.set_step(entry, "done")
-            records.progress.log(entry, "fill", skill="recall_en")
+            records.progress.log(entry, answered("fill", skill="recall_en"))
         self.conn.execute("UPDATE skill SET due = '2000-01-01T00:00:00+00:00'")
         self.conn.execute("UPDATE skill SET lapses = 3 WHERE entry_id != 'w:a1word4'")  # weak spots
         moves = [("go", "test"), ("back", None)]  # tested: home before the day's next step starts
@@ -314,7 +314,7 @@ class Desktop(unittest.TestCase):
         records.settings.save(deck="daily", silent=True)
         records.progress.set_step("s:i agree with you.", "choose")
         records.progress.set_step("w:a1word3", "done")
-        records.progress.log("w:a1word3", "flash", skill="recall_zh")
+        records.progress.log("w:a1word3", answered("flash", skill="recall_zh"))
         self.conn.execute("UPDATE skill SET due = '2000-01-01T00:00:00+00:00'")
         page = self.play("quiz", records, [("quiz", None), ("quiz_pick", 0), ("quiz", None), ("quiz_pick", 2),
                                            ("quiz", None), ("quiz_pick", 0), ("go", "test"), ("back", None)])

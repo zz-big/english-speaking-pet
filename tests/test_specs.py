@@ -26,12 +26,13 @@ from pet.sessions import settings
 from pet.sessions.articles import Reading, RenderKind
 from pet.sessions import chat
 from pet.sessions.conversation import Conversation
-from pet.sessions.exercises import EXERCISES, KNOWN, MISSED, REPORTED, RIGHT, UNJUDGED
+from pet.sessions.exercises import EXERCISES, MISSED, RIGHT
 from pet.sessions.exercises.base import slips_for
 from pet.sessions.exercises.flash import Flash
-from pet.sessions.exercises.say import Spoken, Say
+from pet.sessions.exercises.say import Say
 from pet.sessions.rounds import RoundKind
-from pet.sessions.translate import Translating, Verdict
+from pet.sessions.judging import Verdict
+from pet.sessions.translate import Translating
 from pet.sessions.views import Studied
 
 PET = Path(__file__).resolve().parent.parent / "pet"
@@ -94,10 +95,11 @@ class Learning(unittest.TestCase):
         self.assertEqual(members("sessions/study.py", RoundKind) | members("sessions/test.py", RoundKind), table)
 
     def test_memory_buckets(self):
+        self.assertEqual([rules.often_forgotten(n) for n in (0, 2, 3)], [False, False, True])
         self.assertEqual(tuple(rules.Strength), ("strong", "learning", "fading", "weak"))
 
     def test_card_ratings(self):
-        table = {"knew": "good", "unsure": "hard", "forgot": "again", "known": KNOWN, "reported": REPORTED}
+        table = {"knew": "good", "unsure": "hard", "forgot": "again", "known": "known", "reported": "reported"}
         self.assertEqual(set(Rating), set(table))
         self.assertEqual({r: (lambda g: getattr(g, "grade", g))(Flash().grade(None, Rating(r))) for r in table}, table)
         self.assertEqual(cli_exercises.RATINGS, {"1": "knew", "2": "unsure", "3": "forgot", "report": "reported",
@@ -130,12 +132,16 @@ class Judging(unittest.TestCase):
         table = {  # (verdict, objection): outcome
             ("right", None): RIGHT, ("also_right", None): RIGHT,
             ("wrong", None): MISSED, ("wrong", "misheard"): misheard, ("wrong", "fine"): fine,
-            ("unjudged", None): UNJUDGED, ("unjudged", "misheard"): misheard, ("unjudged", "fine"): fine,
+            ("unjudged", None): rules.Result.UNJUDGED, ("unjudged", "misheard"): misheard, ("unjudged", "fine"): fine,
             ("none", None): MISSED, ("none", "misheard"): MISSED, ("none", "fine"): MISSED,
         }
         self.assertEqual(set(Judged), {v for v, _ in table})
         for (verdict, objection), outcome in table.items():
-            self.assertEqual(Say().grade(None, Spoken(Judged(verdict)), objection), outcome, (verdict, objection))
+            self.assertEqual(Say().grade(None, Verdict(Judged(verdict)), objection), outcome, (verdict, objection))
+
+    def test_what_the_model_says_of_an_answer(self):
+        from pet.agent.judge import Mark
+        self.assertEqual(tuple(Mark), ("right", "minor", "wrong"))
 
     def test_translation_counts_right(self):
         table = {  # (verdict, something said, objection): counts as right
@@ -143,7 +149,7 @@ class Judging(unittest.TestCase):
             ("wrong", True, "misheard"): True, ("wrong", True, "fine"): True, ("unjudged", True, "fine"): True,
             ("wrong", False, "fine"): False,
         }
-        desk = types.SimpleNamespace(progress=types.SimpleNamespace(log=lambda *a, **k: None))
+        desk = types.SimpleNamespace(turns=None, progress=types.SimpleNamespace(log=lambda *a, **k: None))
         t = Translating(None, desk, types.SimpleNamespace(translations=lambda n: []), to_english=True)
         q = types.SimpleNamespace(entry_id="s:x")
         for (verdict, said, objection), ok in table.items():
@@ -501,7 +507,7 @@ class Stored(unittest.TestCase):
         table = ("answered", "unjudged", "known", "reported")
         self.assertEqual(tuple(Result), table)
         written = set().union(*(members(p.relative_to(PET), Result) for p in (PET / "sessions").rglob("*.py")))
-        self.assertEqual(written, set(table) - {"answered"})  # answered is what a log is unless it says otherwise
+        self.assertEqual(written | {"answered"}, set(table))  # answered is what a log is unless it says otherwise
 
     def test_turn_kind(self):
         self.assertEqual(tuple(rules.TurnKind), ("chat", "drill", "translate"))

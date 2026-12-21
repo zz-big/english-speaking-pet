@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from .model import Item, Memory
 from .ports import Scheduler
 from .clock import Clock
-from .rules import HARD_AFTER, Grade
+from .rules import Grade
 
 
 @dataclass(frozen=True)
@@ -28,7 +28,7 @@ def review(scheduler: Scheduler, memory: Memory | None, grade: Grade, clock: Clo
 
 
 def at_risk_first(scheduler: Scheduler, items: list[Item], at: dt.datetime) -> list[Item]:
-    return sorted(items, key=lambda i: (i.memory.lapses < HARD_AFTER, scheduler.recall(i.memory.card, at)))
+    return sorted(items, key=lambda i: (not i.weak, scheduler.recall(i.memory.card, at)))
 
 
 def due_today(memory: Memory | None, clock: Clock) -> bool:

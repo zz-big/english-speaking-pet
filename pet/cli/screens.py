@@ -118,8 +118,8 @@ def settings_rows(v: SettingsView, hears=True, about=None):
             ("chat", "memory", Settings.memory, Memory.row.format(n=v.remembered)),
             ("data", "backups", Backups.title, "")]
     if v.models:
-        rows += [("data", ModelKind.LLM, Settings.llm, model_label(ModelKind.LLM, v.models[0])),
-                 ("data", ModelKind.ASR, Settings.asr, model_label(ModelKind.ASR, v.models[1]))]
+        rows += [("data", ModelKind.LLM, Settings.llm, model_label(ModelKind.LLM, v.models[ModelKind.LLM])),
+                 ("data", ModelKind.ASR, Settings.asr, model_label(ModelKind.ASR, v.models[ModelKind.ASR]))]
     if about:
         rows.append(("data", "about", About.title, about.version))
     return rows if hears else [r for r in rows if r[1] not in ("voice", ModelKind.ASR)]

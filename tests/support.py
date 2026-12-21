@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 from pet.cli import drill, exercises, ui
 from pet.core.agenda import Agenda
 from pet.core.clock import FixedClock
+from pet.core.model import Answer, Score
 from pet.core.ports import Heard
 from pet.sessions import factory
 from pet.sessions.background import Inline
@@ -25,6 +26,11 @@ from pet.voice.audio import SayVoice
 
 ui.TTY = False  # the tests read plain text, also when run from a terminal; a test that needs one patches it
 Sessions = functools.partial(factory.Sessions, background=Inline)  # model work in the background runs at once
+
+
+def answered(exercise, mistakes=0, hints=0, seconds=0.0, slips=1, objection=None, **rest):
+    """An answer to log, its score spelled out."""
+    return Answer(exercise, Score(mistakes, hints, slips, objection), seconds, **rest)
 
 
 def spoken(text):

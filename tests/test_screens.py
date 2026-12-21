@@ -36,7 +36,7 @@ from pet.core.clock import FixedClock
 from pet.core.rules import Objection, Vote
 from pet.texts import Menu
 from pet.sessions.exercises import choose
-from support import to_translate
+from support import answered, to_translate
 
 SNAPSHOTS = Path(__file__).resolve().parent / "snapshots"
 NOW = dt.datetime(2026, 12, 18, 2, 0, tzinfo=dt.timezone.utc)  # 10:00 in Shanghai
@@ -222,7 +222,7 @@ class Screens(unittest.TestCase):
         records, _ = self.records()
         for entry in ("w:a1word0", "w:a1word1"):  # something to show in the statistics
             records.progress.set_step(entry, "done")
-            records.progress.log(entry, "fill", 3, 0, 4.0, skill="recall_en")
+            records.progress.log(entry, answered("fill", 3, 0, 4.0, skill="recall_en"))
             records.progress.confused(entry, "w:a1word2")
         keys = Keys(["1", "1",  # the first deck; can speak while practising
                      "up", "up", "up", "up", "enter",  # settings, the list going round from the top
@@ -240,15 +240,15 @@ class Screens(unittest.TestCase):
         for outcome, ms in (("ok", 400), ("ok", 900), ("failed", 3000)):
             records.calls.log_call(ModelCall("check", "builtin", outcome, ms))
         for kind, misheard in (("chat", True), ("chat", False), ("chat", False), ("chat", False), ("translate", False)):
-            turn = records.talk.log_turn(kind, "I goes home.", True)
+            turn = records.turns.log_turn(kind, "I goes home.", True)
             if misheard:
-                records.talk.mark_misheard(turn)
-        records.talk.log_turn("chat", "typed, not heard", False)
+                records.turns.mark_misheard(turn)
+        records.turns.log_turn("chat", "typed, not heard", False)
         for vote in (Vote.USEFUL, Vote.USEFUL, Vote.UNNEEDED):
-            records.talk.log_correction("I goes home.", "I go home.", vote)
+            records.turns.log_correction("I goes home.", "I go home.", vote)
         for objection in (None, None, Objection.FINE, Objection.MISHEARD):
-            records.progress.log("s:this is sentence0", "say", objection=objection)
-        records.progress.log("s:this is sentence0", "translate", mistakes=2)
+            records.progress.log("s:this is sentence0", answered("say", objection=objection))
+        records.progress.log("s:this is sentence0", answered("translate", mistakes=2))
         self.check("tech", lambda: stats.tech(Sessions(records)), Keys([]))  # ./taotao --tech
 
     def test_switching_models(self):
@@ -266,20 +266,21 @@ api = "transcriptions"
 ''')
         with mock.patch.dict(os.environ, {"PET_CONFIG": str(self.dir / "config.toml"), "TEST_KEY": "k"}):
             config = Config.from_env(self.dir)
-        for path in (config.asr_choices[0].model.file, config.asr_choices[0].model.projector):  # built in, there
+        speech = config.choices["asr"][0].model
+        for path in (speech.file, speech.projector):  # built in, there
             path.parent.mkdir(parents=True, exist_ok=True)
             path.touch()
         records, _ = self.records()
         records.settings.save(deck="daily", llm_model="builtin")  # chosen before; else the first added model is used
         used = []
-        chosen = ModelChoice(config, records.settings, types.SimpleNamespace(use=lambda **kw: used.append(sorted(kw))))
+        chosen = ModelChoice(config, records.settings, types.SimpleNamespace(use=lambda kind, _: used.append(kind)))
         keys = Keys(["6",
                      "9", "2", "enter",  # the 9B file is not there: nothing changes
                      "9", "3", "enter",  # a cloud service: where the text goes is said
                      "down", "enter", "1",  # back to built-in speech recognition
                      "esc", "esc", "enter"])
         self.check("models", lambda: menu.run(Sessions(records, None, chosen), None, SayVoice(mute=True)), keys)
-        self.assertEqual(used, [["llm"], ["asr"]])
+        self.assertEqual(used, ["llm", "asr"])
         s = records.settings.load()
         self.assertEqual((s.llm_model, s.asr_model), ("cloud", "builtin"))
 
@@ -295,7 +296,7 @@ api = "transcriptions"
         records.settings.save(deck="daily", new_per_day=4)
         for entry in ("w:a1word3", "w:a1word4"):  # due reviews
             records.progress.set_step(entry, "done")
-            records.progress.log(entry, "flash", skill="recall_zh")
+            records.progress.log(entry, answered("flash", skill="recall_zh"))
         conn.execute("UPDATE skill SET due = '2000-01-01'")
         self.check("studying", lambda: menu.run(Sessions(records, None), None, SayVoice(mute=True)),
                    Keys(["1", "right", "enter"]))  # the first review is too easy, from the front of its card
@@ -336,7 +337,7 @@ api = "transcriptions"
         records, _ = self.records("done.db")
         records.settings.save(deck="daily", new_per_day=0, correct="off")
         for i in range(10):
-            records.progress.log(f"w:a1word{i % 5}", "translate")
+            records.progress.log(f"w:a1word{i % 5}", answered("translate"))
         ear = types.SimpleNamespace(listen=lambda: Heard("I like tea.", asr_ms=5, released_at=0.0))
         self.check("next-day-done", lambda: menu.run(Sessions(records, chat_models()), ear, SayVoice(mute=True)),
                    Keys(["4", "enter", "esc", "enter", "esc", "enter"]))
@@ -348,7 +349,7 @@ api = "transcriptions"
         records.progress.set_step("s:i agree with you.", "choose")
         for entry in ("w:a1word3", "w:a1word4", "s:could you say that again?"):  # due reviews
             records.progress.set_step(entry, "done")
-            records.progress.log(entry, "fill", skill="recall_en")
+            records.progress.log(entry, answered("fill", skill="recall_en"))
         conn.execute("UPDATE skill SET due = '2000-01-01'")
         conn.execute("UPDATE skill SET lapses = 3 WHERE entry_id != 'w:a1word4'")  # weak spots
         self.check("testing", lambda: menu.run(Sessions(records, None), None, SayVoice(mute=True)), Keys(["2"]))
@@ -434,8 +435,8 @@ api = "transcriptions"
         models.ask = ask
         said = iter(["I work in sales.", "I like cooking.", "I am a nurse now.", "My exam is next week."])
         ear = types.SimpleNamespace(listen=lambda: Heard(next(said), asr_ms=5, released_at=0.0))
-        records.talk.log_correction("I goes home.", "I go home.", "useful", "agreement")
-        records.talk.log_correction("She go out.", "She goes out.", "useful", "agreement")  # twice: practised
+        records.turns.log_correction("I goes home.", "I go home.", "useful", "agreement")
+        records.turns.log_correction("She go out.", "She goes out.", "useful", "agreement")  # twice: practised
         keys = Keys(["4", "enter", "enter", "esc", "esc",  # first chat: two facts learned
                      "4", "enter", "enter", "esc", "enter", "esc",  # second: a new job, once the learner says so
                      "6", "7", "3", "right", "enter",  # settings, memory: forget cooking

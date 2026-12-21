@@ -11,7 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from pet.agent import assist  # noqa: E402
-from pet.agent import chat as talk  # noqa: E402
+from pet.agent import chat as friend  # noqa: E402
 from pet.agent import memory, render  # noqa: E402
 from pet.agent.correct import check, explain  # noqa: E402
 from pet.agent.judge import judge  # noqa: E402
@@ -20,7 +20,7 @@ from pet.config import Config  # noqa: E402
 from pet.core.model import Settings, Term  # noqa: E402
 from pet.core.profile import Fact, same_thing  # noqa: E402
 from pet.core.ports import ModelError  # noqa: E402
-from pet.core.rules import SINGLE_SLOTS, Task  # noqa: E402
+from pet.core.rules import SINGLE_SLOTS, ModelKind, Task  # noqa: E402
 from pet.llm.models import ServerModels  # noqa: E402
 
 CASES = Path(__file__).parent / "evals"
@@ -87,8 +87,8 @@ def replied(run, case):
     for i, line in enumerate(case["said"]):
         messages.append({"role": "assistant" if i % 2 == 0 else "user", "content": line})
     known = [Fact(slot, value, "", "", 1, date) for slot, value, date in case.get("known", [])]
-    system = talk.persona(NAME, case["level"], [], known)
-    text = " ".join(talk.reply(run, system, messages))
+    system = friend.persona(NAME, case["level"], [], known)
+    text = " ".join(friend.reply(run, system, messages))
     problems = spoken(text, 40) + [f for f in case.get("forbid", []) if re.search(f, text.lower())]
     if not re.search(case.get("expect", ""), text.lower()):
         problems.append("not the answer")
@@ -97,8 +97,8 @@ def replied(run, case):
 
 def practised(run, case):
     messages = [{"role": "assistant" if i % 2 == 0 else "user", "content": line} for i, line in enumerate(case["said"])]
-    system = talk.persona(NAME, case["level"], [], (), case["practise"])
-    texts = [" ".join(talk.reply(run, system, messages)) for _ in range(2)]  # the focus holds for a whole chat
+    system = friend.persona(NAME, case["level"], [], (), case["practise"])
+    texts = [" ".join(friend.reply(run, system, messages)) for _ in range(2)]  # the focus holds for a whole chat
     problems = [p for t in texts for p in spoken(t, 40)]
     if not any(re.search(case["expect"], t.lower()) for t in texts):
         problems.append("does not lead to it")
@@ -112,8 +112,8 @@ CARD = [Fact("job", "nurse", "", "", 3), Fact("city", "Hangzhou", "", "", 2), Fa
 def opened(run, case):
     topic = Fact(case["topic"][0], case["topic"][1], "", "", 1, case["topic"][2]) if "topic" in case else None
     card = [topic, *(f for f in CARD if f.slot != topic.slot)] if topic else []  # as a chat gets it: the whole card
-    system = talk.persona(NAME, case["level"], ["afford", "recommend", "deadline"] if topic else [], card)
-    text = " ".join(talk.open(run, system, topic, "2026-12-19", case.get("turn", 0)))
+    system = friend.persona(NAME, case["level"], ["afford", "recommend", "deadline"] if topic else [], card)
+    text = " ".join(friend.open(run, system, topic, "2026-12-19", case.get("turn", 0)))
     problems = spoken(text, 30) + ([] if "?" in text else ["no question"])
     if "name" in text.lower():
         problems.append("asks the name")
@@ -124,8 +124,8 @@ def opened(run, case):
 
 
 def made_easier(run, case):
-    system = talk.persona(NAME, "beginner", [])
-    text = " ".join(talk.easier(run, system, case["line"]))
+    system = friend.persona(NAME, "beginner", [])
+    text = " ".join(friend.easier(run, system, case["line"]))
     longest = max((word_count(s) for s in sentences_of(text)), default=0)
     problems = spoken(text, 30) + ([f"a sentence of {longest} words"] if longest > 8 else [])
     return not problems, f"-> {text} {problems or ''}"
@@ -195,11 +195,12 @@ TASKS = {
 
 def main(names):
     config = Config.from_env()
+    llm = config.default(ModelKind.LLM).model
     calls = []
     below = []
-    with ServerModels(config.asr, config.llm, config.logs) as models:
-        run = Runner(models, types.SimpleNamespace(log_call=calls.append), lambda: config.llm.file.name
-                     if config.llm.file else config.llm.url)
+    with ServerModels({k: config.default(k).model for k in ModelKind}, config.logs) as models:
+        run = Runner(models, types.SimpleNamespace(log_call=calls.append),
+                     lambda: llm.file.name if llm.file else llm.url)
         for name in names or TASKS:
             how, bar = TASKS[name]
             cases = [json.loads(line) for line in (CASES / f"{name}.jsonl").read_text().splitlines() if line.strip()]

@@ -16,7 +16,7 @@ from pet.core.rules import DONE, Objection, Speed, Timing
 from pet.sessions.stats import Stats
 from pet.storage import sql
 from pet.storage.store import NewerDatabase, migrate, stamp
-from support import Sessions, StoreCase
+from support import Sessions, StoreCase, answered
 
 
 class Migrations(unittest.TestCase):
@@ -100,15 +100,15 @@ class Storage(StoreCase):
 
     def test_one_grade_per_skill_per_day(self):
         item, log = Agenda.of(self.records).more(1)[0].id, self.records.progress.log
-        self.assertEqual(log(item, "fill", 3, 0, skill="recall_en"), "again")
-        self.assertIsNone(log(item, "fill", 0, 0, skill="recall_en"))  # resumed later the same day
-        self.assertEqual(log(item, "say", skill="say"), "good")
+        self.assertEqual(log(item, answered("fill", 3, 0, skill="recall_en")), "again")
+        self.assertIsNone(log(item, answered("fill", 0, 0, skill="recall_en")))  # resumed later the same day
+        self.assertEqual(log(item, answered("say", skill="say")), "good")
 
     def test_review_log_rebuilds_the_memory_state(self):
         item, start = "w:aterm0", dt.datetime(2026, 12, 1, 12, tzinfo=dt.timezone.utc)
         for day, mistakes in ((0, 0), (2, 3), (3, 0), (9, 1), (30, 0)):
             self.clock.at = start + dt.timedelta(days=day)
-            self.records.progress.log(item, "fill", mistakes, skill="recall_en")
+            self.records.progress.log(item, answered("fill", mistakes, skill="recall_en"))
         stored = self.q("SELECT card, lapses FROM skill WHERE entry_id = ?", item)[0]
         rebuilt = None
         for g in self.records.progress.history(item, "recall_en"):  # replay the log alone
@@ -118,7 +118,7 @@ class Storage(StoreCase):
         self.assertEqual(self.q("SELECT elapsed_days FROM review ORDER BY id")[1], (2.0,))
 
     def test_own_sentences_come_first(self):
-        keep = self.records.talk.log_correction
+        keep = self.records.turns.log_correction
         self.assertTrue(keep("Mine.", "Mine", "useful", keep=OwnEntry("Mine", "我的", "chat")))
         self.assertFalse(keep("Mine.", "Mine", "useful", keep=OwnEntry("Mine", "我自己的", "chat")))  # there already
         self.assertFalse(keep("Mine.", "Mine", "unneeded"))
@@ -127,7 +127,7 @@ class Storage(StoreCase):
     def test_memory_and_log_are_written_together(self):
         self.db.conn.execute("DROP TABLE review")
         with self.assertRaises(sqlite3.OperationalError):
-            self.records.progress.log("w:aterm0", "fill", skill="recall_en")
+            self.records.progress.log("w:aterm0", answered("fill", skill="recall_en"))
         self.assertEqual(self.q("SELECT COUNT(*) FROM skill"), [(0,)])
 
     def test_a_database_before_objections_is_stepped_to_them(self):
@@ -140,7 +140,7 @@ class Storage(StoreCase):
                          " VALUES ('2026-12-18T10:00:00+00:00', 'w:aterm0', 'say', 2, 'answered')")
         db = self.open("old.db")
         self.addCleanup(db.conn.close)
-        db.records().progress.log("w:aterm0", "say", objection=Objection.FINE)
+        db.records().progress.log("w:aterm0", answered("say", objection=Objection.FINE))
         self.assertEqual([tuple(r) for r in db.conn.execute("SELECT mistakes, objection FROM review ORDER BY id")],
                          [(2, None), (0, "fine")])
         self.assertEqual(db.conn.execute("PRAGMA user_version").fetchone()[0], 1)
@@ -182,14 +182,14 @@ class Storage(StoreCase):
 
     def test_a_missed_translation_comes_back_on_a_later_day(self):
         log, clock = self.records.progress.log, self.clock
-        log("w:aterm0", "translate", mistakes=2)
-        log("w:aterm1", "translate", mistakes=2)
-        log("w:aterm1", "translate", mistakes=0)  # right the second time: done with it
+        log("w:aterm0", answered("translate", mistakes=2))
+        log("w:aterm1", answered("translate", mistakes=2))
+        log("w:aterm1", answered("translate", mistakes=0))  # right the second time: done with it
         missed = self.records.progress.missed_translations
         self.assertEqual(missed(5, clock.bounds()[0]), [])  # not again the same day
         self.assertEqual(missed(5, clock.bounds()[1]), ["w:aterm0"])
         clock.advance(days=1)
-        log("w:aterm0", "translate", answer="A cat.", outcome=rules.Result.UNJUDGED)
+        log("w:aterm0", answered("translate", text="A cat.", result=rules.Result.UNJUDGED))
         clock.advance(days=2)
         self.assertEqual(missed(5, clock.bounds()[0]), ["w:aterm0"])  # the model could not judge the try: still missed
 
@@ -223,10 +223,10 @@ class Storage(StoreCase):
         real = self.db.conn
         self.db.conn = Busy(real)
         with self.assertRaises(sqlite3.OperationalError):
-            self.records.progress.log("w:aterm0", "translate", mistakes=2)
+            self.records.progress.log("w:aterm0", answered("translate", mistakes=2))
         self.db.conn = real
         self.assertFalse(real.in_transaction)
-        self.records.progress.log("w:aterm0", "translate")  # the next write goes through
+        self.records.progress.log("w:aterm0", answered("translate"))  # the next write goes through
         self.assertEqual(self.q("SELECT mistakes FROM review"), [(0,)])
 
     def test_a_useful_correction_and_the_entry_it_keeps_are_one_write(self):
@@ -239,7 +239,7 @@ class Storage(StoreCase):
                 return real.execute(query, *args)
         self.db.conn = Busy()
         with self.assertRaises(sqlite3.OperationalError):
-            self.records.talk.log_correction("I goes.", "I go.", "useful", "agreement",
+            self.records.turns.log_correction("I goes.", "I go.", "useful", "agreement",
                                              OwnEntry("I go.", "我走。", "chat"))
         self.db.conn = real
         self.assertEqual([self.q(f"SELECT COUNT(*) FROM {t}") for t in ("correction", "correction_tag", "my_entry")],
@@ -255,20 +255,21 @@ class Storage(StoreCase):
                 return real.execute(query, *args)
         self.db.conn = Busy()
         with self.assertRaises(sqlite3.OperationalError):
-            self.records.progress.log("w:aterm0", "flash", outcome=rules.Result.KNOWN, step=rules.KNOWN)
+            self.records.progress.log("w:aterm0", answered("flash", result=rules.Result.KNOWN, step=rules.KNOWN))
         self.db.conn = real
         self.assertEqual(self.q("SELECT COUNT(*) FROM review"), [(0,)])
         self.assertEqual(self.q("SELECT COUNT(*) FROM progress"), [(0,)])  # not known without the answer that said so
 
     def test_only_answered_rows_count_towards_the_clean_rate(self):
         log = self.records.progress.log
-        log("w:aterm0", "fill", 1, skill="recall_en")
-        log("w:aterm1", "fill", skill="recall_en", outcome=rules.Result.UNJUDGED)
+        log("w:aterm0", answered("fill", 1, skill="recall_en"))
+        log("w:aterm1", answered("fill", skill="recall_en", result=rules.Result.UNJUDGED))
         fill = next(e for e in self.records.stats.exercise_stats() if e.exercise == "fill")
         self.assertEqual((fill.n, fill.clean), (2, 0.0))
 
     def test_reported_entry_disappears(self):
-        self.records.progress.log("s:this is sentence0", "flash", 3, skill="recall_zh", outcome=rules.Result.REPORTED)
+        self.records.progress.log("s:this is sentence0",
+                                  answered("flash", 3, skill="recall_zh", result=rules.Result.REPORTED))
         self.assertNotIn("This is sentence0", [r.en for r in Agenda.of(self.records).more(5)])
         self.assertEqual(self.q("SELECT outcome, grade FROM review"), [("reported", None)])  # nothing graded
         self.assertEqual(self.q("SELECT COUNT(*) FROM skill"), [(0,)])

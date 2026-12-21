@@ -1,8 +1,9 @@
 import random
 from dataclasses import dataclass
 
+from ...core.model import Score
 from ...core.rules import DONE, EntryKind, Grade, Skill, Step
-from .base import EXERCISES, Exercise, Score, Typing, gap_of, register
+from .base import EXERCISES, Exercise, Typing, gap_of, register
 
 
 def first_letters(gap):

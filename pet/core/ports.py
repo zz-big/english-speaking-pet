@@ -5,10 +5,10 @@ from pathlib import Path
 from typing import Iterator, Protocol, runtime_checkable
 
 from .clock import Clock
-from .rules import ArticleView, ErrorKind, Grade, Language, Objection, Result, Skill, Slot, TurnKind, Vote
+from .rules import ArticleView, ErrorKind, Grade, Language, Skill, Slot, TurnKind, Vote
 from .profile import Decision, Fact, Observation
-from .model import (Article, Backup, CardState, Confusion, Deck, DeckProgress, Example, ExerciseStat, Forgotten, Graded,
-                    Item, Memory, ModelCall, OwnEntry, Paragraph, Term, Phrase, Sense, Sentence, Settings, Tech)
+from .model import (Answer, Article, Backup, CardState, Confusion, Deck, DeckProgress, Example, ExerciseStat, Forgotten,
+                    Graded, Item, Memory, ModelCall, OwnEntry, Paragraph, Term, Phrase, Sense, Sentence, Settings, Tech)
 
 
 class ModelError(RuntimeError): ...
@@ -169,11 +169,9 @@ class Answers(Protocol):
     """What practising writes, and reads while the learner answers. Grading a skill and logging the answer happen
     together, so the log can always rebuild the memory."""
 
-    def log(self, entry_id: str, exercise: str, mistakes: int = 0, hints: int = 0, seconds: float = 0.0,
-            skill: Skill | None = None, answer: str | None = None, slips: int = 1, outcome: Result = Result.ANSWERED,
-            step: str | None = None, objection: Objection | None = None) -> Grade | None:
-        """One answer, all it changes in one transaction: the skill's memory if graded, the step if given, a report
-        if reported. `objection`: the learner overruled a verdict of wrong. Returns the grade given, if any."""
+    def log(self, entry_id: str, answer: Answer) -> Grade | None:
+        """All it changes in one transaction: the skill's memory if graded, the step if given, a report if reported.
+        Returns the grade given, if any: a skill already graded the same day keeps its memory."""
 
     def set_step(self, entry_id: str, step: str) -> None: ...
 
@@ -212,7 +210,7 @@ class SettingsStore(Protocol):
     def save(self, **changes) -> None: ...
 
 
-class TalkLog(Protocol):
+class TurnLog(Protocol):
     def log_turn(self, kind: TurnKind, heard: str, voice: bool, asr_ms: int | None = None, reply: str = "",
                  first_sound_ms: int | None = None) -> int: ...
 
@@ -234,9 +232,9 @@ class Statistics(Protocol):
     def pace(self, since: dt.datetime) -> dict[str, float]:
         """Average milliseconds per answer, by exercise."""
 
-    def practice_times(self) -> list[str]: ...
+    def practice_times(self) -> list[dt.datetime]: ...
 
-    def spaced_grades(self, since: dt.datetime) -> list[str]: ...
+    def spaced_grades(self, since: dt.datetime) -> list[Grade]: ...
 
     def minutes_spent(self, since: dt.datetime) -> float: ...
 
@@ -325,7 +323,7 @@ class Records:
     library: Library
     progress: Progress
     settings: SettingsStore
-    talk: TalkLog
+    turns: TurnLog
     stats: Statistics
     articles: Articles
     calls: CallLog

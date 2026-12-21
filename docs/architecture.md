@@ -52,7 +52,7 @@
 | 模块 | 职责 |
 |---|---|
 | `model.py` | 各层之间传递的不可变值：`Item`、`Memory`、`Settings`、`Deck`、`Phrase`、统计行、文章的 `Article`、`Paragraph` 等。`sqlite3.Row` 和松散的 dict 不会传出存储层 |
-| `ports.py` | 接口：`Recognizer`、`ChatModel`、`StructuredModel`（合起来是 `Models`）、`ModelFiles`（内置模型的下载）、`Voice`、`Microphone`、`Scheduler`，以及学习者数据 `Records` 的各部分：`library`、`progress`（又分 `Queue`、`Answers`、`Memories` 三个接口，各处只用自己那份）、`settings`、`talk`、`stats`、`articles`、`calls`、`profile`、`backups` 和 `clock`；还有各种错误，模型的都是 `ModelError` 的一种 |
+| `ports.py` | 接口：`Recognizer`、`ChatModel`、`StructuredModel`（合起来是 `Models`）、`ModelFiles`（内置模型的下载）、`Voice`、`Microphone`、`Scheduler`，以及学习者数据 `Records` 的各部分：`library`、`progress`（又分 `Queue`、`Answers`、`Memories` 三个接口，各处只用自己那份）、`settings`、`turns`、`stats`、`articles`、`calls`、`profile`、`backups` 和 `clock`；还有各种错误，模型的都是 `ModelError` 的一种 |
 | `rules.py` | 学习规则和共用的枚举（`StrEnum`）：存进数据库或跨层传递的取值都在这里，由 `test_specs` 的表格固定。练习插件可以登记 `Step` 之外的新步骤，所以 `Item.step` 仍是字符串 |
 | `process.py` | `DETACHED`：启动外部程序（模型服务、录音、朗读）的共用参数 |
 | `clock.py` | 时间：`Clock` 给出现在（带时区的 UTC）和本地时区，学习日（本地凌晨 4 点切分）和它的起止只在这里算；测试注入 `FixedClock`。时间在各层之间是 `datetime`，只在存储层和 UTC ISO 文本互转 |
@@ -71,7 +71,7 @@
 | `store.py` | `Records` | SQLite：打开 `user.db`（先按版本迁移，见下文），以只读方式挂上 `content.db`，把下面各部分装成 `Records`；一个连接加一把锁，聊天后台线程记录模型调用时不会插进别的事务 |
 | `rows.py` | — | 行和值之间的转换：时间按 UTC ISO 文本存（`stamp`），读出时转回 `datetime`；文本读出时先变成可打印的 |
 | `learning.py` | `Library`、`Progress`、`SettingsStore` | 词条、学习进度和作答记录、设置 |
-| `logs.py` | `TalkLog`、`Statistics`、`CallLog`、`Profile` | 说过的话和纠错、统计、模型调用、关于学习者的观察和决定 |
+| `logs.py` | `TurnLog`、`Statistics`、`CallLog`、`Profile` | 说过的话和纠错、统计、模型调用、关于学习者的观察和决定 |
 | `articles.py` | `Articles` | 文章、段落译文和术语 |
 | `backups.py` | `Backups` | 用 SQLite 自带的备份把整个 `user.db` 复制到备份文件夹（先写 `.part`，完整了才改名），列出能打开的完整备份，恢复时反向复制进正在用的连接，再按版本迁移；失败抛 `BackupError`，现有记录不变 |
 | `fsrs.py` | `Scheduler` | `fsrs` 包；记忆状态以不透明的 `card` 存进 `skill` 表 |
@@ -116,15 +116,16 @@
 | `quiz.py` | `Quizzing`：收起时小猫出的题。`ask(silent)` 先找今天学过、停在「选意思」这一步的，再找到期的识别复习，刚问过的跳过一次；用「选意思」练习出选项，`answer(picked)` 按学习或复习轮次记下并返回正确选项；`greeting()` 按当地时间和今天还剩什么选招呼（`Greeting`） |
 | `rounds.py` | `Round` / `Cards`：一轮里的排队，界面只通过它接触练习。`next()` 给下一个内容，`present()` 给作答前要显示的东西，`judge()` 先判口述，`grade()` 把答案和异议变成结果，`record()` 记录作答、决定是否重出、推进步骤 |
 | `pacing.py` | 练习的节奏，各界面共用：答对答错后停多久、例句最多等多久、刚出题时多久内不给提示 |
-| `exercises/` | 每种练习一个模块，`@register` 注册，只有逻辑。都有两个方法：`present(item)` 给出作答前要显示的东西，`grade(item, given, objection)` 给出结果（`Score`，或 `UNJUDGED` / `KNOWN` / `REPORTED`）。`order`、`fill` 给出逐字母的输入状态 `Typing`，`say` 多一个 `judge()` |
+| `exercises/` | 每种练习一个模块，`@register` 注册，只有逻辑。都有两个方法：`present(item)` 给出作答前要显示的东西，`grade(item, given, objection)` 给出结果（`Outcome`：判了分是 `Score`，没有分是 `Result` 里的 `UNJUDGED` / `KNOWN` / `REPORTED`）。`order`、`fill` 给出逐字母的输入状态 `Typing`，`say` 多一个 `judge()` |
 | `translate.py` | `Translating`：本轮题目，`next()` 按顺序给下一题（用时从这里算起）和 `progress`，`judge(question, said)`、`heard()`、`record(question, verdict, said, objection)`（异议和听错标记在这里处理），统计做了几句、对了几句 |
 | `conversation.py` | `Conversation`：模型看到的对话，一个不可变值（各行、前情提要、说过的目标词）。每次改动都返回新值，撤回就是回到这一轮之前的值；提要盖住的那几行变了就丢弃 |
 | `chat.py` | `Chatting`：聊天的流程，把下面三件事和 `Conversation` 串起来。`view()` 给界面一个 `ChatView`；`open()` 开场、`turn(text, voice)` 一轮对话，都按显示顺序交出事件（`Event`），界面用 `match` 逐种显示（`test_specs` 检查一种不漏） |
 | `last_line.py` | `LastLine`：对方最后一句的中文。初级当场给，中级起在学习者想的时候后台做好、答完再给；只给一次，撤回时作废 |
 | `checking.py` | `Checker`：语法检查和纠错。学习者说话时在后台检查（`LearnerLine` 记着每一轮），按设置当场给出或在结束时给 `Review`：最多解释三条（`Correction`，带错误类型），`vote()` 记下评价，投“有用”时和词条一起写入 |
-| `remembering.py` | `Remembering`：结束时在后台提取学习者说到的自己，`result()` 给出新记住的和要确认的改动（`Remembered`），`confirm(proposal, yes)` 记下回答 |
-| `memory.py` | `Memories`：「它记得关于你的事」页面的事实 `facts()`、待确认 `waiting()`、`confirm()`、`forget()`、最近 30 天常犯的错 `mistakes()` |
-| `desk.py` | `Desk`：练习、翻译和聊天读写的那几部分学习记录（`library`、`progress`、`talk`、`clock`） |
+| `remembering.py` | `Remembering`：结束时在后台提取学习者说到的自己，`result()` 给出新记住的和要确认的改动（`Remembered`） |
+| `about_learner.py` | `AboutLearner`：它记得的关于学习者的事，每次都从观察和决定重建，聊天、提取和设置页都从这里取：事实 `facts()`、今天用得上的 `current()`、待确认 `waiting()`，记下新观察 `learn()`、`confirm()`、`forget()`，最近 30 天常犯的错 `mistakes()` |
+| `judging.py` | 说出来和翻译共用：`verdict_on()` 请模型判一句，得出 `Verdict`（模型失败是 `UNJUDGED`）；`HeardAnswer` 记下说的话，学习者说听错了就标记 |
+| `desk.py` | `Desk`：练习、翻译和聊天读写的那几部分学习记录（`library`、`progress`、`turns`、`clock`） |
 | `stats.py` | `Stats`：统计页数据 `summary()`、单个内容 `detail()`、遗忘曲线 `curve()`、技术数据 `tech()` |
 | `settings.py` | `Setting`：设置页数据 `view()`、各项选项、保存、语速、按目标列词书；`ModelChoice`：配置里有哪些模型、当前用哪个、缺哪些文件、数据会不会发到别处（`Leaving`）、切换（`Switched`） |
 | `backups.py` | `Keeping`：列出、制作备份，恢复（先备份现在的记录，再留住属于这台电脑的设置 `HERE`） |
@@ -141,7 +142,7 @@
 | 模块 | 职责 |
 |---|---|
 | `pet/texts.py` | 两个界面共用的所有文案，用具名 `{字段}` 填充；代码里唯一出现中文的地方 |
-| `pet/wording.py` | 两个界面写法相同的句子：由会话给的数据和 `texts` 拼成，不带样式（下一步、外发提示、记住的事、练习标题 `EXERCISE_TITLES`、记忆概况等） |
+| `pet/wording.py` | 两个界面写法相同的句子：由会话给的数据和 `texts` 拼成，不带样式（下一步、外发提示、记住的事、练习标题 `round_title`、记忆概况等） |
 | `pet/cli/` | `console.py`（按平台读原始按键、切换按键模式），`ui.py`（唯一的终端输入输出，包括 ↑↓ 选择的列表 `pick` 和 ←→ 选择的按钮栏 `press`）、`view.py` 和 `screens.py`（排版）、`menu.py`（主菜单和设置）、`exercises.py`（每种练习的显示，按名字登记在 `VIEWS`）、`drill.py`、`translate.py`、`chat.py`、`articles.py`、`stats.py`（各功能的驱动：读按键 → 调会话 → 画出来）、`ear.py`（按键结束录音、显示录音问题）、`practice.py` 和 `answer.py`（练习界面共用的按键和朗读） |
 | `pet/desktop/window.py` | 用 pywebview 打开一个没有边框、背景透明、总在最前的窗口。大小由网页按当前内容报上来（`fit`），以右下角（小猫所在）为准伸缩，所以小猫不动。会话在一个驱动线程里跑，窗口的事件循环占着主线程；发给网页的消息由 `_deliver` 线程按顺序送，因为网页要经过主线程才能回话。网页只暴露 `act(name, value)`，Python 用 `app.receive(消息)` 推回去 |
 | `pet/desktop/macos.py` | 只在 macOS 用：菜单栏的猫（`MenuBar`）、App 图标、窗口放到所有桌面但不进全屏、是否进 Dock，以及系统要结束 App 时的收尾（`before_terminating`：⌘Q、注销会直接结束进程，不再回到 Python）。用 pywebview 自带的 PyObjC |
@@ -217,7 +218,7 @@ memory_decision(id, at, kind, observation_id, slot, value)       -- append only;
 
 文章的原文永远保留，重译只覆盖 `target`，并清掉来自旧译文的 `article_term`。软件只在聊天纠错时新建 `my_entry`（`origin = 'chat'`）；已有的 `origin = 'mine'` 条目照常学习和复习。
 
-`Progress.log` 在一个事务里写下一次作答带来的全部改动：追加 `review`，评了分就更新 `skill`，推进了步骤就改 `progress`，报错就加 `report`。所以随时可以从作答记录重建记忆状态，也不会出现“步骤变了、作答却没记下”的半截状态。读 `review` 的查询按 `outcome` 判断一行能不能当作答结果用（翻错再出、一次答对率），不再从 `mistakes` 和 `answer` 去猜。「说」和「翻译」里学习者推翻了模型判的错（「我这样说也行」或「听错了」），`review.objection` 记下是哪一种（第 1 步迁移加的列）；这一次照常算对，只是多一个记号，技术数据页据此显示判分被推翻的比例。纠错投票也一样：`TalkLog.log_correction` 在同一个事务里记下投票、错误类型，以及投“有用”时留下的 `my_entry`（`OwnEntry`），不会出现投了票却没加进复习的情况。
+`Progress.log(entry_id, answer)` 在一个事务里写下一次作答（`core/model.Answer`，评分由其中的 `Score` 算出）带来的全部改动：追加 `review`，评了分就更新 `skill`，推进了步骤就改 `progress`，报错就加 `report`。所以随时可以从作答记录重建记忆状态，也不会出现“步骤变了、作答却没记下”的半截状态。读 `review` 的查询按 `outcome` 判断一行能不能当作答结果用（翻错再出、一次答对率），不再从 `mistakes` 和 `answer` 去猜。「说」和「翻译」里学习者推翻了模型判的错（「我这样说也行」或「听错了」），`review.objection` 记下是哪一种（第 1 步迁移加的列）；这一次照常算对，只是多一个记号，技术数据页据此显示判分被推翻的比例。纠错投票也一样：`TurnLog.log_correction` 在同一个事务里记下投票、错误类型，以及投“有用”时留下的 `my_entry`（`OwnEntry`），不会出现投了票却没加进复习的情况。
 
 标成太简单的词 `step = 'known'`：不进待巩固、到期复习、记忆分布、最容易忘和聊天的近期词，不计入当天学了几个；词书进度把它算作已学。找回就是删掉它的 `progress` 行，它重新成为没见过的词；`skill` 和 `review` 留着，再学时接着用。
 
@@ -234,7 +235,7 @@ memory_decision(id, at, kind, observation_id, slot, value)       -- append only;
 
 | 要加 | 做法 | 不用改 |
 |---|---|---|
-| 一种练习 | `sessions/exercises/` 加逻辑模块（`present` / `grade`）并 `@register`，名字加进 `core/rules.PATHS`（或设 `reviews = True`）；`cli/exercises.py` 的 `VIEWS` 和 `TITLES` 各加一项，网页加一个组件 | `study.py`、`test.py`、`rounds.py`、其他练习 |
+| 一种练习 | `sessions/exercises/` 加逻辑模块（`present` / `grade`）并 `@register`，名字加进 `core/rules.PATHS`（或设 `reviews = True`）；`cli/exercises.py` 的 `VIEWS` 和 `wording.EXERCISE_TITLES` 各加一项，网页加一个组件 | `study.py`、`test.py`、`rounds.py`、其他练习 |
 | 一个功能页 | 一个会话，加 CLI 驱动和网页页面各一个 | 其他会话 |
 | 一种模型后端 | `config.toml` 里加一节，或写一个满足 `Models` 的类 | 会话和界面 |
 | 一本词书 | `dictionary/decks/` 里加列表，`decks.json` 里加一行 | 代码 |
@@ -273,6 +274,6 @@ macOS 和 Windows 的功能和数据一致，Linux 只有终端版。Windows 部
 | 桌面窗口 | pywebview → WKWebView | pywebview → WebView2（Windows 11 自带） | `desktop/window.py` |
 | 麦克风权限 | 系统设置里允许 Taotao（从源码运行时是终端）使用麦克风。App 没有 Apple 签名，打包时让系统按名字（`local.taotao`）认它，更新后不用再问 | 设置 → 隐私和安全性 → 麦克风里允许桌面应用使用 | 安装说明 |
 
-Linux 的终端版只打字：不录音、不朗读，也不加载语音识别模型，也不下载语音模型；从源码运行时只要 uv 和 llama-server。`app.py` 按 `sys.platform` 选：`Speaker(mute=True)`、不建 `Ear`、`ServerModels(kinds=(ModelKind.LLM,))`、`Sessions(hears=False)`；`--app` 直接提示用终端版。`Sessions.hears` 为假时 `silent()` 总为真，所以要出声的练习不出现、翻译按回车打字；CLI 再按它去掉主菜单的「本次出声」、设置里的出声和语音模型两行、首次运行问能否出声那一步，以及各处的「再听 / 朗读」键；没有 `ear` 的聊天按回车打字，没有「听错了」，总结写「你写的」。
+Linux 的终端版只打字：不录音、不朗读，也不加载语音识别模型，也不下载语音模型；从源码运行时只要 uv 和 llama-server。`app.py` 按 `sys.platform` 选：`Speaker(mute=True)`、不建 `Ear`、只交给 `ServerModels` 聊天模型、`Sessions(hears=False)`；`--app` 直接提示用终端版。`Sessions.hears` 为假时 `silent()` 总为真，所以要出声的练习不出现、翻译按回车打字；CLI 再按它去掉主菜单的「本次出声」、设置里的出声和语音模型两行、首次运行问能否出声那一步，以及各处的「再听 / 朗读」键；没有 `ear` 的聊天按回车打字，没有「听错了」，总结写「你写的」。
 
 `test_voice.Windows` 在 macOS 上测 Windows 代码里不依赖系统的部分。录音、朗读、按键、退出清理和桌面窗口只能在真机上手动检查，再跑一遍 `tests/e2e.py`。

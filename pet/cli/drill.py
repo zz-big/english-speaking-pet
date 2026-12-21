@@ -3,9 +3,8 @@ from .answer import Quit
 from .exercises import VIEWS
 from .practice import Practice
 from ..sessions.factory import Sessions
-from ..sessions.rounds import RoundKind
 from ..texts import Drill as T
-from ..wording import EXERCISE_TITLES
+from ..wording import round_title
 from .view import Screen
 
 
@@ -69,8 +68,7 @@ class Drill:
 
     def run(self, r):
         v = r.view()
-        learn, review = EXERCISE_TITLES[v.step]
-        self.practice.title = {RoundKind.LEARN: learn, RoundKind.STUDY: learn, RoundKind.ONE: T.one}.get(v.kind, review)
+        self.practice.title = round_title(v)
         view, self.practice.round = VIEWS[v.step], r
         while True:
             self.practice.heard_out()

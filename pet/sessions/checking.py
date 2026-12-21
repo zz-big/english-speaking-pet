@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 from ..agent.correct import check, explain
 from ..core.model import OwnEntry
-from ..core.ports import ModelError, TalkLog
+from ..core.ports import ModelError, TurnLog
 from ..core.rules import ErrorKind, Origin, Timing, Vote
 from .background import Background
 
@@ -42,8 +42,8 @@ class Review:
 class Checker:
     """What the learner said, checked in the background, given back straight away or explained at the end."""
 
-    def __init__(self, models, talk: TalkLog, background: Background, timing):
-        self.models, self.talk, self.background, self.timing = models, talk, background, timing
+    def __init__(self, models, turns: TurnLog, background: Background, timing):
+        self.models, self.turns, self.background, self.timing = models, turns, background, timing
 
     def start(self, line: LearnerLine | None):
         """In the background: the model is idle while the learner talks."""
@@ -55,10 +55,10 @@ class Checker:
         if self.timing != Timing.NOW:
             return None
         self.start(line)
-        return self.better(line)
+        return self._better(line)
 
     @staticmethod
-    def better(line: LearnerLine):
+    def _better(line: LearnerLine):
         try:
             return line.check.result()
         except ModelError:
@@ -67,11 +67,11 @@ class Checker:
     def review(self, lines: list[LearnerLine]) -> Review | None:
         if self.timing == Timing.OFF or not lines:
             return None
-        found = [(t.text, better) for t in lines if (better := self.better(t))]
-        return Review(len(lines), len(found), self.explained(found[:MAX_CORRECTIONS]),
+        found = [(t.text, better) for t in lines if (better := self._better(t))]
+        return Review(len(lines), len(found), self._explained(found[:MAX_CORRECTIONS]),
                       max(0, len(found) - MAX_CORRECTIONS))
 
-    def explained(self, found):
+    def _explained(self, found):
         for heard, better in found:
             try:
                 reason, zh, kind = explain(self.models, heard, better)
@@ -83,7 +83,7 @@ class Checker:
     def vote(self, c: Correction, vote):
         keep = OwnEntry(c.better, c.zh, Origin.CHAT, changed(c.heard, c.better), c.reason or "") \
             if vote == Vote.USEFUL else None
-        return self.talk.log_correction(c.heard, c.better, vote, c.kind, keep)
+        return self.turns.log_correction(c.heard, c.better, vote, c.kind, keep)
 
 
 def changed(before, after):

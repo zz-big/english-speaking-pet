@@ -1,10 +1,20 @@
 """The model's own explanations proved unreliable when these prompts were measured, so callers show
 only its corrected sentence."""
 import difflib
+from enum import StrEnum
 
 from ..core.rules import Judged, Task
 from ..core.text import same, words
 from .runtime import Runner
+
+
+
+class Mark(StrEnum):
+    """What the model says of an answer, as the prompts name it."""
+    RIGHT = "right"
+    MINOR = "minor"
+    WRONG = "wrong"
+
 
 JUDGE_TO_EN_PROMPT = """You check an adult learner's English translation of a Chinese sentence.
 You get the Chinese, a reference translation and the learner's answer. The reference is one good answer
@@ -25,7 +35,7 @@ The reference is one good answer among many: other wording and word order are fi
 JUDGE_INPUT = "{source_language}: {source}\nReference: {reference}\nLearner: {answer}"
 JUDGE_SCHEMA = {"type": "object", "required": ["problem_zh", "verdict", "better"],
                 "properties": {"problem_zh": {"type": "string"},
-                               "verdict": {"type": "string", "enum": ["right", "minor", "wrong"]},
+                               "verdict": {"type": "string", "enum": list(Mark)},
                                "better": {"type": "string"}}}
 
 
@@ -36,7 +46,7 @@ def judge(run: Runner, to_english, source, reference, answer):
                 JUDGE_TO_EN_PROMPT if to_english else JUDGE_TO_ZH_PROMPT,
                 JUDGE_INPUT.format(source_language="Chinese" if to_english else "English", source=source,
                                    reference=reference, answer=answer), JUDGE_SCHEMA)
-    if a["verdict"] == "wrong":
+    if a["verdict"] == Mark.WRONG:
         return Judged.WRONG, None
     better = a["better"].strip()
     unchanged = same(better, answer) if to_english else plain(better) == plain(answer)

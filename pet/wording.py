@@ -1,12 +1,20 @@
 from .core.profile import Proposal
 from .core.rules import DayStep, FactStatus, ModelKind, Step, Strength
+from .sessions.rounds import RoundKind, RoundView
 from .sessions.views import MenuView, StatsView
-from .texts import Errors, Exercises, Memory, Menu, Settings, Stats
+from .texts import Drill, Errors, Exercises, Memory, Menu, Settings, Stats
 
 EXERCISE_TITLES = {  # when learning, when reviewing
     Step.FLASH: (Exercises.study, Exercises.study_review), Step.CHOOSE: (Exercises.choose, ""),
     Step.ORDER: (Exercises.order, ""), Step.FILL: (Exercises.fill, Exercises.fill_review),
     Step.SAY: (Exercises.say_learn, Exercises.say)}
+
+
+def round_title(v: RoundView):
+    if v.kind == RoundKind.ONE:
+        return Drill.one
+    learn, review = EXERCISE_TITLES[v.step]
+    return learn if v.kind in (RoundKind.LEARN, RoundKind.STUDY) else review
 
 
 def to_study(v: MenuView):

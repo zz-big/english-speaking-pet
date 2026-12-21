@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 from ..core.model import CallOutcome, CallStat, CardState, ExerciseStat, Forgotten, Overruled, Tech
 from ..core.profile import Decision, Observation
-from ..core.rules import ERROR_KINDS, KNOWN, SLOTS, DecisionKind, ErrorKind, FactStatus, Result, Slot
+from ..core.rules import ERROR_KINDS, KNOWN, SLOTS, DecisionKind, ErrorKind, FactStatus, Grade, Result, Slot
 from . import sql
 from .rows import as_time, stamp, timed, values_of
 
@@ -12,7 +12,7 @@ if TYPE_CHECKING:
     from .store import Database
 
 
-class SqlTalkLog:
+class SqlTurnLog:
     def __init__(self, db: "Database"):
         self.db = db
 
@@ -50,7 +50,7 @@ class SqlStatistics:
         return [as_time(r["at"]) for r in self.db.all(sql.PRACTICE_TIMES)]
 
     def spaced_grades(self, since):
-        return [r["grade"] for r in self.db.all(sql.SPACED_GRADES, stamp(since))]
+        return [Grade(r["grade"]) for r in self.db.all(sql.SPACED_GRADES, stamp(since))]
 
     def minutes_spent(self, since):
         return self.db.one(sql.MS_SPENT, stamp(since))[0] / 60000

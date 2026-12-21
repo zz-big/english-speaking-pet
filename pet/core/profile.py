@@ -28,13 +28,13 @@ class Observation:
 class Decision:
     kind: DecisionKind
     observation_id: int | None = None
-    slot: str = ""
+    slot: Slot | str = ""
     value: str = ""
 
 
 @dataclass(frozen=True)
 class Fact:
-    slot: str
+    slot: Slot
     value: str
     since: dt.datetime
     last: dt.datetime

@@ -62,18 +62,13 @@ class Config:
     content_db: Path
     backups: Path
     logs: Path
-    asr_choices: tuple
-    llm_choices: tuple
+    choices: dict[ModelKind, tuple[Choice, ...]]  # the built-in one first
     mic_input: str
 
-    # Without a choice saved in settings: the first model config.toml adds, else the built-in one.
-    @property
-    def asr(self):
-        return self.asr_choices[min(1, len(self.asr_choices) - 1)].model
-
-    @property
-    def llm(self):
-        return self.llm_choices[min(1, len(self.llm_choices) - 1)].model
+    def default(self, kind: ModelKind) -> Choice:
+        """Without a choice saved in settings: the first model config.toml adds, else the built-in one."""
+        builtin, *added = self.choices[kind]
+        return added[0] if added else builtin
 
     @classmethod
     def from_env(cls, root=None):
@@ -85,8 +80,8 @@ class Config:
         unknown = set(table) - set(ModelKind)
         if unknown:
             raise ConfigError(f"{path}: unknown section {sorted(unknown)}")
-        builtin_asr = Model(file=models / ASR_FILE.path, projector=models / ASR_PROJECTOR.path)
-        builtin_llm = Model(file=models / LLM_FILE.path)
+        builtin = {ModelKind.LLM: Model(file=models / LLM_FILE.path),
+                   ModelKind.ASR: Model(file=models / ASR_FILE.path, projector=models / ASR_PROJECTOR.path)}
         return cls(
             root=root,
             # PET_DB lets tests run the real program without touching real progress.
@@ -94,8 +89,7 @@ class Config:
             content_db=library,
             backups=Path(os.environ["PET_DB"]).parent / "backups" if "PET_DB" in os.environ else root / "backups",
             logs=root / LOGS,
-            asr_choices=_choices(ModelKind.ASR, table, builtin_asr, root),
-            llm_choices=_choices(ModelKind.LLM, table, builtin_llm, root),
+            choices={kind: _choices(kind, table, model, root) for kind, model in builtin.items()},
             mic_input=os.environ.get("PET_MIC", "" if sys.platform == "win32" else "-f avfoundation -i :default"))
 
 

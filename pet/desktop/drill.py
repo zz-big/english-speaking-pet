@@ -10,11 +10,11 @@ from ..core.ports import Voice
 from ..core.rules import EntryKind, Judged, Objection, Rating, Step
 from ..sessions.factory import Sessions
 from ..sessions.pacing import HEARD_OUT, HINT_GRACE, LISTEN_STEP, PAUSE, PAUSE_NOTE
-from ..sessions.rounds import Round, RoundKind
+from ..sessions.rounds import Round
 from ..texts import Done
 from ..texts import Drill as T
 from ..texts import Exercises
-from ..wording import EXERCISE_TITLES
+from ..wording import round_title
 
 
 @dataclass
@@ -71,12 +71,12 @@ def pick_meaning(p: Practice, item):
     p.page.show(views.choice(p.title, p.progress, item, shown))
     p.play(item)
     picked = shown[p.wait("pick", item=item).value]
-    outcome = p.round.grade(item, picked)
-    if not outcome.clean:
+    score = p.round.grade(item, picked)
+    if not score.clean:
         p.page.show(views.choice(p.title, p.progress, item, shown, picked, p.round.confusions(item)))
         p.play(item, phrase=True)
         p.rest(PAUSE_NOTE)
-    return outcome
+    return score
 
 
 def type_out(p: Practice, item, task, answer, draw):
@@ -186,8 +186,7 @@ class Drill:
 
     def run(self, r: Round):
         v = r.view()
-        learn, review = EXERCISE_TITLES[v.step]
-        self.practice.title = {RoundKind.LEARN: learn, RoundKind.STUDY: learn, RoundKind.ONE: T.one}.get(v.kind, review)
+        self.practice.title = round_title(v)
         self.practice.round = r
         while True:
             self.practice.heard_out()

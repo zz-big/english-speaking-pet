@@ -20,7 +20,7 @@ class Testing:
             if step not in EXERCISES:
                 continue
             items = [i for i in self.agenda.untested() if i.step == step]
-            if self.voiceless(step):
+            if self._voiceless(step):
                 for item in items:  # left for when there is a voice: it waits among the items to say
                     self.desk.progress.set_step(item.id, self.step_after(item))
                 continue
@@ -32,11 +32,11 @@ class Testing:
     def one(self, item: Item):
         return Round(self.desk, EXERCISES[Step.FILL], [item], RoundKind.ONE, models=self.models)
 
-    def voiceless(self, step):
+    def _voiceless(self, step):
         return self.silent and step in EXERCISES and EXERCISES[step].needs_voice
 
     def step_after(self, item: Item):
         step = next_step(item.kind, item.step)
-        while step != DONE and self.voiceless(step):
+        while step != DONE and self._voiceless(step):
             step = next_step(item.kind, step)
         return step

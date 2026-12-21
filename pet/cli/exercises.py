@@ -41,12 +41,12 @@ def pick_meaning(p: Practice, item):
         if k == "tab":
             p.play(item, asked=True)
     picked = shown[at]
-    outcome = p.round.grade(item, picked)
-    if not outcome.clean:
+    score = p.round.grade(item, picked)
+    if not score.clean:
         ui.draw(screens.choice(p.title, p.progress, item, shown, picked))
         p.after_wrong(item)
         p.key(screens.KEYS["continue"], item, phrase=True)
-    return outcome
+    return score
 
 
 def type_out(p: Practice, item, task, prompt, answer, render, labels):

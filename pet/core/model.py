@@ -2,8 +2,8 @@ import datetime as dt
 from dataclasses import dataclass, field
 from enum import StrEnum
 
-from .rules import (HARD_AFTER, NEW, ArticleView, Coat, EntryKind, Grade, Language, Level, Liveliness, Origin, PetSize,
-                    Skill, Speed, Theme, Timing)
+from .rules import (NEW, SLIPS, ArticleView, Coat, EntryKind, Grade, Language, Level, Liveliness, Objection, Origin,
+                    PetSize, Result, Skill, Speed, Theme, Timing, grade_of, often_forgotten)
 
 
 @dataclass(frozen=True)
@@ -32,7 +32,36 @@ class Item:
 
     @property
     def weak(self):
-        return self.memory is not None and self.memory.lapses >= HARD_AFTER
+        return self.memory is not None and often_forgotten(self.memory.lapses)
+
+
+@dataclass(frozen=True)
+class Score:
+    """How well an answer went."""
+    mistakes: int = 0
+    hints: int = 0
+    slips: int = SLIPS  # of both together, before the entry counts as forgotten
+    objection: Objection | None = None  # what made a verdict of wrong right
+
+    @property
+    def grade(self) -> Grade:
+        return grade_of(self.mistakes, self.hints, self.slips)
+
+    @property
+    def clean(self) -> bool:
+        return self.mistakes + self.hints <= self.slips
+
+
+@dataclass(frozen=True)
+class Answer:
+    """One answer as logged, with all it changes."""
+    exercise: str  # a Step or an Activity, or the name of an exercise registered later
+    score: Score = Score()
+    seconds: float = 0.0
+    skill: Skill | None = None  # the one it grades
+    text: str | None = None  # what the learner said or wrote
+    result: Result = Result.ANSWERED
+    step: str | None = None  # where the entry moves on to
 
 
 @dataclass(frozen=True)

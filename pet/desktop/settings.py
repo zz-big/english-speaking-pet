@@ -4,10 +4,10 @@ from .. import wording
 from ..core.model import About
 from ..core.ports import BackupError
 from ..core.rules import ModelKind
+from ..sessions.about_learner import AboutLearner
 from ..sessions.backups import Keeping
 from ..sessions.factory import Sessions
-from ..sessions.memory import Memories
-from ..sessions.settings import CHOICES, LONGEST_NAME, MOST_MINUTES, MOST_PER_DAY, Setting
+from ..sessions.settings import CHOICES, LONGEST_NAME, MOST_MINUTES, MOST_PER_DAY, OWN, Setting
 from ..texts import Backups, Errors, Menu, Settings, Uninstall
 
 
@@ -89,7 +89,7 @@ def settings(page: Page, sessions: Sessions, speaker, app: App, frame, restored)
                 frame()
                 page.note(Menu.hello.format(name=name), "good")
         elif a.value == "memory":
-            memory(page, sessions.memories())
+            memory(page, sessions.about_learner())
         elif a.value == "backups":
             if backups(page, sessions.keeping()):
                 restored()
@@ -104,7 +104,7 @@ def settings(page: Page, sessions: Sessions, speaker, app: App, frame, restored)
 
 def change(page: Page, setting: Setting, app: App, name, value):
     now = setting.load()
-    if value == "own":
+    if value == OWN:
         value = own(page, Settings.per_day_pick, Settings.per_day_range.format(most=MOST_PER_DAY),
                     now.new_per_day, setting.per_day) if name == "per_day" else \
             own(page, Settings.remind, Settings.remind_range.format(most=MOST_MINUTES), now.remind_every,
@@ -166,11 +166,11 @@ def backups(page: Page, keeping: Keeping):
         if (a := page.wait("pick", "back")).name == "back":
             return False
         try:
-            if a.value == "make":
+            if a.value == views.MAKE:
                 keeping.make()
                 page.note(Backups.made, "good")
                 continue
-            copy = next(b for b in copies if f"at:{b.name}" == a.value)
+            copy = next(b for b in copies if views.copy_value(b) == a.value)
             page.show(views.restore_ask(copy))
             if page.wait("restore", "back").name == "restore":
                 keeping.restore(copy.name)
@@ -180,18 +180,18 @@ def backups(page: Page, keeping: Keeping):
             page.note(Backups.failed.format(error=e), "bad")
 
 
-def memory(page: Page, memories: Memories):
+def memory(page: Page, learner: AboutLearner):
     while True:
-        facts, waiting = memories.facts(), memories.waiting()
-        page.show(views.memory(facts, waiting, memories.mistakes()))
+        facts, waiting = learner.facts(), learner.waiting()
+        page.show(views.memory(facts, waiting, learner.mistakes()))
         if (a := page.wait("pick", "back")).name == "back":
             return
-        if a.value == "waiting":
-            confirm(page, memories.confirm, waiting)
+        if a.value == views.WAITING:
+            confirm(page, learner.confirm, waiting)
             continue
         page.show(views.forget_ask(facts[a.value]))
         if page.wait("forget", "back").name == "forget":
-            memories.forget(facts[a.value])
+            learner.forget(facts[a.value])
 
 
 def confirm(page: Page, answer, waiting):

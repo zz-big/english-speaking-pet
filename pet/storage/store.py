@@ -10,7 +10,7 @@ from .articles import SqlArticles
 from .backups import SqlBackups
 from .fsrs import FsrsScheduler
 from .learning import SqlLibrary, SqlProgress, SqlSettings
-from .logs import SqlCallLog, SqlProfile, SqlStatistics, SqlTalkLog
+from .logs import SqlCallLog, SqlProfile, SqlStatistics, SqlTurnLog
 from .rows import stamp
 
 
@@ -68,7 +68,7 @@ class Database:
     def records(self, scheduler=None):
         scheduler = scheduler or FsrsScheduler()
         return Records(library=SqlLibrary(self), progress=SqlProgress(self, scheduler), settings=SqlSettings(self),
-                       talk=SqlTalkLog(self), stats=SqlStatistics(self), articles=SqlArticles(self),
+                       turns=SqlTurnLog(self), stats=SqlStatistics(self), articles=SqlArticles(self),
                        calls=SqlCallLog(self), profile=SqlProfile(self),
                        backups=SqlBackups(self, self.backups), scheduler=scheduler, clock=self.clock)
 

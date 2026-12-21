@@ -6,9 +6,8 @@ from ..sessions.articles import chinese, english
 from ..sessions.chat import ChatView
 from ..sessions.checking import Correction
 from ..sessions.exercises.flash import Card
-from ..sessions.exercises.say import Spoken
-from ..sessions.translate import Verdict
-from ..sessions.settings import (COATS, LEVELS, LIVELINESS, PER_DAY, PET_SIZES, REMINDERS, SPEEDS, THEMES, TIMINGS,
+from ..sessions.judging import Verdict
+from ..sessions.settings import (COATS, LEVELS, LIVELINESS, OWN, PER_DAY, PET_SIZES, REMINDERS, SPEEDS, THEMES, TIMINGS,
                                  VOICES)
 from ..sessions.views import Ahead, MenuView, SettingsView, SkillView, StatsView, Studied, WordView
 from ..texts import (About, App, Articles, Backups, Chat, Common, Detail, Drill, Exercises, Fetching, Memory,
@@ -195,7 +194,7 @@ def link(name, label, text="", detail=""):
 def with_own(options, value):
     """The choices, and a number of the learner's own, shown when it is the one in use."""
     own = value not in [v for v, _ in options]
-    return [*options, ("own", Settings.own_value.format(n=value) if own else Settings.own)], "own" if own else value
+    return [*options, (OWN, Settings.own_value.format(n=value) if own else Settings.own)], OWN if own else value
 
 
 def settings(v: SettingsView, login=None, dock=None, can_hide=False, installed=False, about=None):
@@ -215,8 +214,8 @@ def settings(v: SettingsView, login=None, dock=None, can_hide=False, installed=F
         pet_rows.append(switch("in_dock", Settings.dock, dock))
     data = [link("backups", Backups.title)]
     if v.models:
-        data += [link(ModelKind.LLM, Settings.llm, model_label(ModelKind.LLM, v.models[0])),
-                 link(ModelKind.ASR, Settings.asr, model_label(ModelKind.ASR, v.models[1]))]
+        data += [link(ModelKind.LLM, Settings.llm, model_label(ModelKind.LLM, v.models[ModelKind.LLM])),
+                 link(ModelKind.ASR, Settings.asr, model_label(ModelKind.ASR, v.models[ModelKind.ASR]))]
     if about:
         data.append(link("about", About.title, about.version))
     if installed:
@@ -239,10 +238,19 @@ def settings(v: SettingsView, login=None, dock=None, can_hide=False, installed=F
                 groups=[{"heading": Settings.groups[g], "rows": r} for g, r in rows.items()])
 
 
+MAKE = "make"  # picked on the backups' page, beside the copies themselves
+WAITING = "waiting"  # picked on the page of what the app remembers, beside the facts
+
+
+def copy_value(copy):
+    """What picking a copy sends: marked, so that no file name can be taken for MAKE."""
+    return f"at:{copy.name}"
+
+
 def backups(copies, folder):
-    groups = [("", [option("make", Backups.make)])]
+    groups = [("", [option(MAKE, Backups.make)])]
     if copies:
-        groups.append((Backups.earlier, [option(f"at:{b.name}", Backups.row.format(at=b.at),
+        groups.append((Backups.earlier, [option(copy_value(b), Backups.row.format(at=b.at),
                                                 text=Backups.learned.format(n=b.learned)) for b in copies]))
     return pick(Backups.title, groups, note=Backups.how.format(folder=folder))
 
@@ -285,12 +293,12 @@ def fetch_failed(error):
 
 
 def memory(facts, waiting, mistakes):
-    """What the app remembers: picking a fact asks to forget it, picking "waiting" asks about each change."""
+    """What the app remembers: picking a fact asks to forget it, picking WAITING asks about each change."""
     rows = [option(n, fact_line(f), text=Memory.since.format(since=f"{f.since.astimezone():%Y-%m-%d}", times=f.times))
             for n, f in enumerate(facts)]
     groups = [("", rows)] if rows else []
     if waiting:
-        groups.append((Memory.waiting, [option("waiting", Memory.confirm, Memory.list_joiner.join(
+        groups.append((Memory.waiting, [option(WAITING, Memory.confirm, Memory.list_joiner.join(
             memory_ask(p) for p in waiting))]))
     lines = [] if facts or waiting else [Memory.none]
     if mistakes:
@@ -454,19 +462,19 @@ def objections(can_object, heard):
     return buttons
 
 
-def spoken(title, progress, item: Item, answer, verdict: Spoken, confusions):
+def spoken(title, progress, item: Item, answer, v: Verdict, confusions):
     """What was said, and how it was judged: right, also right, or the answer to learn."""
     lines = [said(Common.you_said.format(text=answer))] if answer else []
-    if verdict.verdict == Judged.UNJUDGED:
+    if v.verdict == Judged.UNJUDGED:
         lines.append(said(Exercises.unjudged, "bad"))
-    if verdict.verdict == Judged.ALSO_RIGHT:
+    if v.verdict == Judged.ALSO_RIGHT:
         lines.append(said(Exercises.also_right.format(answer=item.use_en), "good"))
-        if verdict.better:
-            lines.append(better(verdict.better, verdict.changed))
+        if v.better:
+            lines.append(better(v.better, v.changed))
         return exercise(title, progress, [*objections(False, False), again()],
                         prompt=item.use_zh, feedback=lines, tall=True)
-    if verdict.unheard:
-        lines.append(said(Exercises.not_heard.format(words=Exercises.word_joiner.join(verdict.unheard))))
+    if v.unheard:
+        lines.append(said(Exercises.not_heard.format(words=Exercises.word_joiner.join(v.unheard))))
     return exercise(title, progress, [*objections(bool(answer), bool(answer)),
                                       again()],
                     prompt=item.use_zh, feedback=lines, answer=correct_answer(item, confusions), tall=True)

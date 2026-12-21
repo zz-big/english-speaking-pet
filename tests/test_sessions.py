@@ -17,13 +17,12 @@ from pet.core.agenda import Agenda
 from pet.core.model import Item, Memory, Term
 from pet.core.ports import BackupError, MalformedAnswer, ModelError, Truncated
 from pet.core.clock import FixedClock
-from pet.core.rules import DONE, HARD_AFTER, DayStep, Greeting, Judged, Objection, Slot, Step
+from pet.core.rules import DONE, HARD_AFTER, DayStep, Greeting, Judged, Objection, Result, Slot, Step
 
 from pet.core.text import language, split_article
-from pet.sessions.exercises import EXERCISES, KNOWN, base
+from pet.sessions.exercises import EXERCISES, base
 from pet.sessions.exercises.fill import FillIn
-from pet.agent import chat as talk
-from pet.sessions.exercises.say import Spoken
+from pet.agent import chat as friend
 from pet.sessions.articles import OpenArticle, Reading
 from pet.sessions import factory
 from pet.sessions.background import Inline
@@ -31,9 +30,9 @@ from pet.sessions.conversation import Conversation
 from pet.sessions.stats import Stats
 from pet.sessions.desk import Desk
 from pet.sessions.rounds import Cards, Round, RoundKind
-from pet.sessions.translate import Verdict
+from pet.sessions.judging import Verdict
 from pet.sessions.views import Studied
-from support import Book, to_translate
+from support import Book, answered, to_translate
 
 Sessions = functools.partial(factory.Sessions, background=Inline)  # model work in the background runs at once
 
@@ -96,7 +95,7 @@ class Chatting(SessionCase):
         self.addCleanup(s.close)
         self.assertEqual([e for e in self.kinds(s.open()) if e[0] == "sentence"], [("sentence", "Hi!"),
                                                                                   ("sentence", "How was")])
-        self.assertEqual(s.last, "Hi! How was")
+        self.assertEqual(s.view().last, "Hi! How was")
 
     def kinds(self, events):
         return [(type(e).__name__.lower(), next(iter(vars(e).values()), "")) for e in events]
@@ -121,11 +120,11 @@ class Chatting(SessionCase):
         list(s.open())
         list(s.turn("I like aterm0.", voice=True))
         s.undo()
-        self.assertEqual(s.talk.used, frozenset())
+        self.assertEqual(s.conversation.used, frozenset())
         s = self.chat(fail=("chat",))
-        s.talk = Conversation().replied("Hi!")
+        s.conversation = Conversation().replied("Hi!")
         self.assertEqual(self.kinds(s.turn("I like aterm0.", voice=True))[-1], ("failed", ""))
-        self.assertEqual(s.talk.used, frozenset())
+        self.assertEqual(s.conversation.used, frozenset())
         s.end()
         self.assertEqual(self.q("SELECT COUNT(*) FROM review"), [(0,)])
 
@@ -141,15 +140,15 @@ class Chatting(SessionCase):
 
     def test_a_failed_turn_leaves_the_talk_as_it_was(self):
         s = self.chat(fail=("chat",))
-        s.talk = Conversation().replied("How was your day?")
+        s.conversation = Conversation().replied("How was your day?")
         self.assertEqual(self.kinds(s.turn("It was good", voice=False)), [("reply", ""), ("failed", "")])
-        self.assertEqual(len(s.talk.lines), 1)
+        self.assertEqual(len(s.conversation.lines), 1)
         self.assertEqual((s.said, self.q("SELECT COUNT(*) FROM turn")), ([], [(0,)]))
 
     def test_review_explains_and_keeps_a_useful_correction(self):
         self.records.settings.save(correct="end")
         s = self.chat()
-        s.talk = Conversation().replied("Hi!")
+        s.conversation = Conversation().replied("Hi!")
         for line in ("I goes home.", "It was fine."):
             list(s.turn(line, voice=False))
         r = s.review()
@@ -184,7 +183,7 @@ class Chatting(SessionCase):
         s.folding.result()
         list(s.turn("Bye for now.", voice=False))
         self.assertIn("Earlier in this chat (your notes): The learner works in sales.", sent[-1][0]["content"])
-        self.assertLess(len(sent[-1]) - 1, len(s.talk.lines))
+        self.assertLess(len(sent[-1]) - 1, len(s.conversation.lines))
         self.assertLessEqual(context.tokens_of(sent[-1][1:]), context.CHAT_WINDOW)
         self.assertEqual(sent[-1][-1]["content"], "Bye for now.")
         while not s.folding:
@@ -245,7 +244,7 @@ class Chatting(SessionCase):
         _, r = self.talk(["Fine."], sent=sent)
         self.assertIn("works as: product manager", sent[0])
         self.assertIn("likes: cooking", sent[0])
-        page = Sessions(self.records).memories()
+        page = Sessions(self.records).about_learner()
         self.assertEqual([f.value for f in page.facts()], ["product manager", "cooking"])
         page.forget(page.facts()[1])
         self.talk(["I like cooking."], facts=[("hobby", "cooking", "now", "I like cooking")])
@@ -261,7 +260,7 @@ class Chatting(SessionCase):
         s, _ = self.talk(["I goes home.", "He goes out.", "She goes away."])
         for c, vote in zip(s.review().corrections, ("useful", "misheard", "unneeded"), strict=True):
             s.vote(c, vote)
-        self.assertEqual(Sessions(self.records).memories().mistakes(), [("agreement", 1)])
+        self.assertEqual(Sessions(self.records).about_learner().mistakes(), [("agreement", 1)])
 
     def test_values_no_longer_known_are_left_out(self):
         at = self.clock.now().isoformat()
@@ -270,7 +269,7 @@ class Chatting(SessionCase):
         c = self.db.conn.execute("INSERT INTO correction (at, heard, corrected, vote) VALUES (?, 'a', 'b', 'useful')",
                                  (at,)).lastrowid
         self.db.conn.execute("INSERT INTO correction_tag VALUES (?, 'spelling')", (c,))
-        page = Sessions(self.records).memories()
+        page = Sessions(self.records).about_learner()
         self.assertEqual([(f.slot, f.value) for f in page.facts()], [("city", "Wuhan")])
         self.assertIs(page.facts()[0].slot, Slot.CITY)
         self.assertEqual(page.mistakes(), [])
@@ -278,7 +277,7 @@ class Chatting(SessionCase):
     def test_review_without_explanations_or_corrections(self):
         self.records.settings.save(correct="end")
         s = self.chat(fail=("reason_zh",))
-        s.talk = Conversation().replied("Hi!")
+        s.conversation = Conversation().replied("Hi!")
         list(s.turn("I goes home.", voice=False))
         c, = list(s.review().corrections)
         self.assertIsNone(c.reason)
@@ -290,17 +289,17 @@ class Planning(SessionCase):
     def due(self, *entries, skill):
         for e in entries:
             self.records.progress.set_step(e, "done")
-            self.records.progress.log(e, "flash", skill=skill)
+            self.records.progress.log(e, answered("flash", skill=skill))
         self.db.conn.execute("UPDATE skill SET due = '2000-01-01'")
 
     def test_translation_starts_with_what_went_wrong_then_what_is_slipping(self):
         log = self.records.progress.log
         self.clock.advance(days=-1)
-        log("w:aterm1", "translate", mistakes=2)  # yesterday
-        log("w:aterm2", "translate", mistakes=2)
-        log("w:aterm2", "translate", mistakes=0)  # right the second time
+        log("w:aterm1", answered("translate", mistakes=2))  # yesterday
+        log("w:aterm2", answered("translate", mistakes=2))
+        log("w:aterm2", answered("translate", mistakes=0))  # right the second time
         self.clock.advance(days=1)
-        log("w:aterm0", "translate", mistakes=2)  # today: not again until tomorrow
+        log("w:aterm0", answered("translate", mistakes=2))  # today: not again until tomorrow
         self.due("w:bterm0", skill="recall_en")
         questions = Sessions(self.records, models()).translating(True).questions
         self.assertEqual([q.entry_id for q in questions[:2]], ["w:aterm1", "w:bterm0"])
@@ -319,13 +318,13 @@ class Planning(SessionCase):
         s = self.chat()
         self.assertIsNone(s.practise)
         for _ in range(2):
-            self.records.talk.log_correction("I go yesterday.", "I went yesterday.", "useful", "tense")
+            self.records.turns.log_correction("I go yesterday.", "I went yesterday.", "useful", "tense")
         s = self.chat()
         self.assertEqual(s.practise, "tense")
-        self.assertIn("past tense", s.persona())
-        self.assertIn("You are Taotao,", s.persona())
+        self.assertIn("past tense", s._persona())
+        self.assertIn("You are Taotao,", s._persona())
         self.records.settings.save(pet_name="Mimi")  # given another name while the chat is open
-        self.assertIn("You are Mimi,", s.persona())
+        self.assertIn("You are Mimi,", s._persona())
         self.assertEqual(s.view().name, "Mimi")
 
     def test_chats_open_with_what_the_learner_told_and_take_turns(self):
@@ -349,10 +348,10 @@ class Planning(SessionCase):
             asked.append(messages[-1]["content"])
             return iter(["Hi!"])
         run = Runner(types.SimpleNamespace(chat=chat))
-        for _ in talk.SUBJECTS:
-            list(talk.open(run, "", turn=self.records.profile.general_openings()))
+        for _ in friend.SUBJECTS:
+            list(friend.open(run, "", turn=self.records.profile.general_openings()))
             self.records.profile.opened_with(None)
-        self.assertEqual([s for s, text in zip(talk.SUBJECTS, asked, strict=True) if s not in text], [])
+        self.assertEqual([s for s, text in zip(friend.SUBJECTS, asked, strict=True) if s not in text], [])
 
     def test_a_model_that_cannot_start_is_told_on_opening(self):
         s = self.chat()
@@ -369,13 +368,13 @@ class Planning(SessionCase):
         self.records.settings.save(new_per_day=0)
         self.assertEqual(today(("study",), True).next, "translate")
         for i in range(10):
-            self.records.progress.log(f"w:aterm{i % 6}", "translate")
+            self.records.progress.log(f"w:aterm{i % 6}", answered("translate"))
         self.assertEqual(today(("study",), True).next, "chat")
         for _ in range(4):
-            self.records.talk.log_turn("chat", "Hi.", False)
-        self.records.talk.mark_misheard(self.records.talk.log_turn("chat", "High.", True))  # not a line of theirs
+            self.records.turns.log_turn("chat", "Hi.", False)
+        self.records.turns.mark_misheard(self.records.turns.log_turn("chat", "High.", True))  # not a line of theirs
         self.assertEqual(today(("study",), True).left(DayStep.CHAT), 1)
-        self.records.talk.log_turn("chat", "Hi.", False)
+        self.records.turns.log_turn("chat", "Hi.", False)
         self.assertIsNone(today(("study",), True).next)
 
     def test_what_follows_a_step(self):
@@ -391,9 +390,9 @@ class Planning(SessionCase):
             a = after(left, ("study",), True)
             self.assertEqual((a.step, a.day_done), expected, (left, per_day))
         for i in range(10):
-            self.records.progress.log(f"w:aterm{i % 6}", "translate")
+            self.records.progress.log(f"w:aterm{i % 6}", answered("translate"))
         for _ in range(5):
-            self.records.talk.log_turn("chat", "Hi.", False)
+            self.records.turns.log_turn("chat", "Hi.", False)
         a = after(DayStep.CHAT, ("study",), True)
         self.assertEqual((a.step, a.day_done), (None, True))
 
@@ -404,8 +403,8 @@ class TooEasy(SessionCase):
         cards = list(Sessions(self.records, models()).studying().rounds())[1]
         first = cards.next()
         self.assertEqual(cards.total, 2)
-        self.records.progress.log(first.id, "flash", skill="recall_zh")  # a memory that would come due
-        cards.record(first, KNOWN)
+        self.records.progress.log(first.id, answered("flash", skill="recall_zh"))  # a memory that would come due
+        cards.record(first, Result.KNOWN)
         self.assertEqual(cards.total, 3)  # another unseen one takes its place
         self.assertEqual(len(cards.queue), 2)
         self.assertNotIn(first.id, {i.id for i in cards.queue})
@@ -445,7 +444,7 @@ class Days(SessionCase):
     def test_review_dates_are_local_learning_days(self):
         for at in ("2026-12-18T19:00:00+00:00", "2026-12-20T02:00:00+00:00"):  # 3 am and 10 am in Beijing
             self.clock.at = dt.datetime.fromisoformat(at)
-            self.records.progress.log("w:aterm0", "fill", skill="recall_en")
+            self.records.progress.log("w:aterm0", answered("fill", skill="recall_en"))
         _, _, skills = Sessions(self.records).detail("w:aterm0")
         self.assertEqual([day for day, _ in skills[0].grades], ["12-18", "12-20"])
         self.assertEqual(Stats.of(self.records).streak(), 1)  # nothing on the 19th
@@ -473,20 +472,20 @@ class Objections(SessionCase):
     def test_spoken_answer_settled(self):
         r = Round(Desk.of(self.records), EXERCISES["say"], [], "review", models=Runner(models()))
         r.heard("I like it", 5)
-        self.assertEqual(r.grade(None, Spoken(Judged.WRONG), Objection.FINE), base.Score(0, objection=Objection.FINE))
+        self.assertEqual(r.grade(None, Verdict(Judged.WRONG), Objection.FINE), base.Score(0, objection=Objection.FINE))
         self.assertEqual(self.q("SELECT misheard FROM turn"), [(0,)])
         r.heard("I like it", 5)
-        self.assertIs(r.grade(None, Spoken(Judged.WRONG)), base.MISSED)
-        self.assertIs(r.grade(None, Spoken(Judged.UNJUDGED)), base.UNJUDGED)
+        self.assertIs(r.grade(None, Verdict(Judged.WRONG)), base.MISSED)
+        self.assertIs(r.grade(None, Verdict(Judged.UNJUDGED)), Result.UNJUDGED)
         r.heard("I like it", 5)
-        self.assertIs(r.grade(None, Spoken(Judged.NONE), Objection.MISHEARD), base.MISSED)  # nothing to dispute
+        self.assertIs(r.grade(None, Verdict(Judged.NONE), Objection.MISHEARD), base.MISSED)  # nothing to dispute
         self.assertEqual(self.q("SELECT misheard FROM turn ORDER BY id"), [(0,), (0,), (1,)])
 
     def test_a_verdict_overruled_is_logged(self):
         r = Round(Desk.of(self.records), EXERCISES["say"], [], "review", models=Runner(models()))
         item = self.records.library.item("s:this is sentence0")
         for verdict, objection in ((Judged.WRONG, Objection.FINE), (Judged.WRONG, None), (Judged.RIGHT, None)):
-            r.record(item, r.grade(item, Spoken(verdict), objection))
+            r.record(item, r.grade(item, Verdict(verdict), objection))
         t = Sessions(self.records, models()).translating(to_english=True)
         t.record(t.questions[0], Verdict(Judged.WRONG), "A cat.", Objection.MISHEARD)
         t.record(t.questions[0], Verdict(Judged.WRONG), "", Objection.FINE)  # nothing said: nothing overruled
@@ -601,7 +600,7 @@ class Quizzes(SessionCase):
     def test_the_day_first_then_reviews_then_nothing(self):
         self.records.progress.set_step("s:this is sentence0", Step.CHOOSE)
         self.records.progress.set_step("w:aterm1", DONE)
-        self.records.progress.log("w:aterm1", Step.FLASH, skill="recall_zh")
+        self.records.progress.log("w:aterm1", answered(Step.FLASH, skill="recall_zh"))
         self.db.conn.execute("UPDATE skill SET due = '2000-01-01T00:00:00+00:00'")
         quiz = Sessions(self.records, models()).quizzing()
         asked = []
@@ -664,7 +663,7 @@ class Backups(SessionCase):
                                            elapsed_days, outcome FROM review;
                 DROP TABLE review; ALTER TABLE old RENAME TO review; DROP TABLE wanted; PRAGMA user_version = 0""")
         keeping.restore(made.name)
-        self.records.progress.log("w:aterm0", "say", objection="fine")
+        self.records.progress.log("w:aterm0", answered("say", objection="fine"))
         self.records.progress.want("w:aterm1")
 
     def test_only_whole_copies_are_listed(self):
@@ -689,13 +688,13 @@ class Backups(SessionCase):
 
 class SpokenToday(SessionCase):
     def test_counts_english_said_today(self):
-        agenda, talk = Agenda.of(self.records), self.records.talk
-        talk.log_turn("chat", "Yesterday.", True)
+        agenda, turns = Agenda.of(self.records), self.records.turns
+        turns.log_turn("chat", "Yesterday.", True)
         self.clock.advance(days=1)
         for kind, heard, voice in (("chat", "Hi there.", True), ("drill", "I agree.", True), ("chat", "typed", False),
                                    ("translate", "我同意。", True)):
-            talk.log_turn(kind, heard, voice)
-        talk.mark_misheard(talk.log_turn("chat", "Hi their.", True))
+            turns.log_turn(kind, heard, voice)
+        turns.mark_misheard(turns.log_turn("chat", "Hi their.", True))
         self.assertEqual(agenda.spoken_today(), 2)
 
 

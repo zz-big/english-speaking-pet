@@ -1,10 +1,10 @@
 import datetime as dt
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 
 from ..core.coach import CHAT_LINES, TRANSLATIONS
-from ..core.model import Item, Sense, Settings
-from ..core.rules import DayStep
+from ..core.model import Forgotten, Item, Sense, Settings
+from ..core.rules import DayStep, Grade, ModelKind, Skill, Strength
 
 
 @dataclass(frozen=True)
@@ -61,7 +61,7 @@ class SettingsView:
     deck: str
     deck_note: str
     remembered: int = 0
-    models: tuple[str, str] | None = None  # "": built in
+    models: dict[ModelKind, str] = field(default_factory=dict)  # the label of each; "": built in
 
 
 @dataclass(frozen=True)
@@ -70,11 +70,11 @@ class StatsView:
     new: int
     minutes: float
     streak: int
-    memory: dict
+    memory: dict[Strength, int]
     recalled: int
     graded: int
     spent: float
-    forgotten: tuple = ()  # core.model.Forgotten
+    forgotten: tuple[Forgotten, ...] = ()
     deck: str = ""
     learned: int = 0
     total: int = 0
@@ -85,9 +85,9 @@ class StatsView:
 
 @dataclass(frozen=True)
 class SkillView:
-    skill: str
+    skill: Skill
     lapses: int
-    due: object  # local datetime
+    due: dt.datetime  # local
     curve: str
-    points: tuple  # (days from now, chance of remembering)
-    grades: tuple  # (month-day, grade), the latest last
+    points: tuple[tuple[int, float], ...]  # (days from now, chance of remembering)
+    grades: tuple[tuple[str, Grade], ...]  # (month-day, grade), the latest last

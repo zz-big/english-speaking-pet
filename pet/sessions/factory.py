@@ -3,12 +3,12 @@ from ..core.agenda import Agenda
 from ..core.ports import ModelFiles, Records
 from ..core.rules import ModelKind
 from . import today
+from .about_learner import AboutLearner
 from .articles import Reading
 from .background import Background
 from .backups import Keeping
 from .chat import Chatting
 from .desk import Desk
-from .memory import Memories
 from .quiz import Quizzing
 from .settings import Setting
 from .stats import Stats
@@ -60,11 +60,11 @@ class Sessions:
     def keeping(self):
         return Keeping(self._records.backups, self._records.settings)
 
-    def memories(self):
-        return Memories(self._records.profile, self._agenda)
+    def about_learner(self):
+        return AboutLearner(self._records.profile, self._agenda)
 
     def setting(self):
-        return Setting(self._records.settings, self._records.library, self._records.profile, self._chosen)
+        return Setting(self._records.settings, self._records.library, self.about_learner(), self._chosen)
 
     def today(self, items, silent):
         return today.today(self._agenda, self._records.library, self._records.articles, items, silent)

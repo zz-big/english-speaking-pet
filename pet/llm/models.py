@@ -31,9 +31,9 @@ class Endpoint:
 class ServerModels:
     """Models on servers of our own start in the background, so the menu comes up at once."""
 
-    def __init__(self, asr, llm, logs, on_load=lambda: None, kinds=tuple(ModelKind)):
-        self.specs = {ModelKind.ASR: asr, ModelKind.LLM: llm}
-        self.kinds = kinds  # the ones this app runs: only the chat model where nothing is heard
+    def __init__(self, specs, logs, on_load=lambda: None):
+        self.specs = dict(specs)  # by kind
+        self.kinds = tuple(specs)  # the ones this app runs: only the chat model where nothing is heard
         self.logs, self.on_load = logs, on_load
         self._endpoints = dict.fromkeys(ModelKind)
         self._opening = {kind: threading.Lock() for kind in ModelKind}
@@ -93,15 +93,13 @@ class ServerModels:
         if server:
             server.stop()
 
-    def use(self, asr=None, llm=None):
-        for kind, spec in ((ModelKind.ASR, asr), (ModelKind.LLM, llm)):
-            if spec:
-                self._stop(kind)  # a server still loading stops too, so the wait below is short
-                with self._opening[kind]:
-                    self._stop(kind)
-                    self.specs[kind], self._endpoints[kind] = spec, None
-                if self._started:
-                    self._warm(kind)
+    def use(self, kind, spec):
+        self._stop(kind)  # a server still loading stops too, so the wait below is short
+        with self._opening[kind]:
+            self._stop(kind)
+            self.specs[kind], self._endpoints[kind] = spec, None
+        if self._started:
+            self._warm(kind)
 
     def __enter__(self):
         return self

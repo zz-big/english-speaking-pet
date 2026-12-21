@@ -62,7 +62,7 @@ class Layers(unittest.TestCase):
     def test_interfaces_get_only_sessions(self):
         """app.py hands an interface the sessions (sessions/factory.py), never the records or models: otherwise
         each interface would read, log and ask through them, writing that flow again."""
-        stores = {"Records", "Models", "Library", "Progress", "SettingsStore", "TalkLog", "Statistics"}
+        stores = {"Records", "Models", "Library", "Progress", "SettingsStore", "TurnLog", "Statistics"}
         for ui in ("cli", "desktop"):
             for f in PET.rglob(f"{ui}/**/*.py"):
                 for node in ast.walk(ast.parse(f.read_text())):
@@ -71,7 +71,7 @@ class Layers(unittest.TestCase):
 
     def test_interfaces_leave_records_and_models_to_the_sessions(self):
         """Nor do they reach the records or models through anything else."""
-        reached = {"records": {"library", "progress", "settings", "talk", "stats"},
+        reached = {"records": {"library", "progress", "settings", "turns", "stats"},
                    "models": {"ask", "chat", "transcribe", "ensure"}}
         for ui in ("cli", "desktop"):
             for f in PET.rglob(f"{ui}/**/*.py"):

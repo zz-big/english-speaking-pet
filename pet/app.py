@@ -60,8 +60,8 @@ def main():
         from .desktop.window import Desktop  # only the app needs the window toolkit
         desktop = Desktop(Installed.here())
     kinds = (ModelKind.LLM,) if TYPED else tuple(ModelKind)
-    models = ServerModels(config.asr, config.llm, config.logs, on_load=desktop.loading if args.app else menu.loading,
-                          kinds=kinds)
+    models = ServerModels({kind: config.default(kind).model for kind in kinds}, config.logs,
+                          on_load=desktop.loading if args.app else menu.loading)
     chosen = ModelChoice(config, records.settings, models)
     current = {kind: chosen.current(kind).model for kind in kinds}
     files = ModelDownload(config.root / MODELS, {p for m in current.values() for p in (m.file, m.projector)},
@@ -69,7 +69,8 @@ def main():
     fetched = {str(Path(MODELS, f.path)) for f in files.files}
     if missing := [p for m in current.values() for p in chosen.missing(m) if p not in fetched]:
         raise SystemExit(Errors.no_models.format(files="\n".join(missing)))
-    models.use(**current)
+    for kind, model in current.items():
+        models.use(kind, model)
     with models:
         if not files.missing():
             models.start()

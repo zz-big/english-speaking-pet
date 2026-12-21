@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 from ..core import memory as rules_of_memory
 from ..core.model import Confusion, Deck, DeckProgress, Example, Graded, Sense, Sentence, Settings
-from ..core.rules import DONE, KNOWN, NEW, STUDY, Grade, Result, grade_of
+from ..core.rules import DONE, KNOWN, NEW, STUDY, Grade, Result
 from . import sql
 from .rows import as_item, as_memory, as_phrase, as_time, stamp, values_of
 
@@ -99,22 +99,21 @@ class SqlProgress:
     def history(self, entry_id, skill):
         return [Graded(as_time(r["at"]), Grade(r["grade"])) for r in self.db.all(sql.HISTORY, entry_id, skill)]
 
-    def log(self, entry_id, exercise, mistakes=0, hints=0, seconds=0.0, skill=None, answer=None, slips=1,
-            outcome=Result.ANSWERED, step=None, objection=None):
-        review = None
+    def log(self, entry_id, answer):
+        review, score, skill = None, answer.score, answer.skill
         with self.db.transaction():
-            if outcome == Result.REPORTED:
+            if answer.result == Result.REPORTED:
                 self.db.run(sql.REPORT, entry_id, self.db.now())
-            if step:
-                self.db.run(sql.SET_STEP, id=entry_id, step=step, at=self.db.now())
-            if skill and outcome == Result.ANSWERED:
-                review = rules_of_memory.review(self.scheduler, self.memory(entry_id, skill),
-                                                grade_of(mistakes, hints, slips), self.db.clock)
+            if answer.step:
+                self.db.run(sql.SET_STEP, id=entry_id, step=answer.step, at=self.db.now())
+            if skill and answer.result == Result.ANSWERED:
+                review = rules_of_memory.review(self.scheduler, self.memory(entry_id, skill), score.grade,
+                                                self.db.clock)
                 if review:
                     self.db.run(sql.SET_SKILL, entry_id, skill, review.card, stamp(review.due), review.lapses)
-            self.db.run(sql.ADD_REVIEW, self.db.now(), entry_id, exercise, skill if review else None,
-                        review and review.grade, mistakes, hints, round(seconds * 1000), answer,
-                        review and review.elapsed, outcome, objection)
+            self.db.run(sql.ADD_REVIEW, self.db.now(), entry_id, answer.exercise, skill if review else None,
+                        review and review.grade, score.mistakes, score.hints, round(answer.seconds * 1000), answer.text,
+                        review and review.elapsed, answer.result, score.objection)
         return review.grade if review else None
 
     def confused(self, entry_id, other_id):
@@ -161,7 +160,7 @@ class SqlSettings:
         kind = self.FIELDS[key]
         if isinstance(kind, type) and issubclass(kind, StrEnum):
             return kind(text)
-        return text == "1" if kind in (bool, "bool") else int(text) if kind in (int, "int") else text
+        return text == "1" if kind is bool else int(text) if kind is int else text
 
     def _text(self, key, value):
-        return ("1" if value else "0") if self.FIELDS[key] in (bool, "bool") else str(value)
+        return ("1" if value else "0") if self.FIELDS[key] is bool else str(value)

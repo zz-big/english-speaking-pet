@@ -29,7 +29,7 @@ FOCUS_ON = {
     ErrorKind.ARTICLE: ("a / an / the", "What does it look like?"),
     ErrorKind.VERB_FORM: ("verbs like want to, like to, enjoy", "What do you want to do this weekend?"),
     ErrorKind.PREPOSITION: ("in / on / at for time and place", "Where and when do you usually meet?")}
-KNOWN = """
+REMEMBERED = """
 What you remember about the learner from earlier chats. Bring up one of them only when it fits the talk, as a friend
 would; never list them, never ask what you already know.
 - {}"""
@@ -52,7 +52,7 @@ SORRY = "Sorry, could you say that again?"
 def persona(name, level, phrases, known=(), practise=None):
     system = PERSONA.format(name=name, level=LEVELS[level])
     if known:
-        system += KNOWN.format("\n- ".join(map(known_line, known)))
+        system += REMEMBERED.format("\n- ".join(map(known_line, known)))
     if practise:
         system += FOCUS.format(*FOCUS_ON[practise])
     if phrases:

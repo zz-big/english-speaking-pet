@@ -1,49 +1,14 @@
 import copy
 import re
-from dataclasses import dataclass
 
-from ...core.model import Item
-from ...core.rules import Objection, grade_of
+from ...core.model import Item, Score
+from ...core.rules import SLIPS, Result
 
 EXERCISES = {}
-SLIPS = 1
 LETTERS_PER_SLIP = 5
-
-
-@dataclass(frozen=True)
-class Score:
-    mistakes: int
-    hints: int = 0
-    slips: int = SLIPS
-    objection: Objection | None = None  # what made a verdict of wrong right
-
-    @property
-    def grade(self):
-        return grade_of(self.mistakes, self.hints, self.slips)
-
-    @property
-    def clean(self):
-        return self.mistakes + self.hints <= self.slips
-
-
-RIGHT = Score(0)
+RIGHT = Score()
 MISSED = Score(SLIPS + 1)
-
-
-class Unjudged:
-    ...
-
-
-class Reported:
-    ...
-
-
-class Known:
-    ...
-
-
-UNJUDGED, REPORTED, KNOWN = Unjudged(), Reported(), Known()
-Settled = Score | Unjudged | Reported | Known
+Outcome = Score | Result  # how well it went, or why that is not known
 
 
 class Exercise:
@@ -59,7 +24,7 @@ class Exercise:
         """What is shown before the learner answers."""
         return None
 
-    def grade(self, item: Item, given, objection=None) -> "Settled":
+    def grade(self, item: Item, given, objection=None) -> Outcome:
         """What the answer comes to: `given` is what the learner gave, `objection` what they said of the verdict."""
         return given
 

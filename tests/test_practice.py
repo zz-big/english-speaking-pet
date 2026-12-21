@@ -21,7 +21,7 @@ from pet.sessions.desk import Desk
 from pet.sessions.exercises import EXERCISES, base, choose
 from pet.sessions.rounds import Round
 from pet.voice.audio import SayVoice
-from support import Sessions, StoreCase, spoken, to_translate
+from support import Sessions, StoreCase, answered, spoken, to_translate
 
 
 class Practice(StoreCase):
@@ -69,7 +69,7 @@ class Practice(StoreCase):
     def test_longer_answers_allow_more_slips(self):
         self.assertEqual([base.slips_for(n) for n in (3, 9, 10, 11, 15)], [1, 1, 2, 2, 3])
         item = Agenda.of(self.records).more(1)[0].id
-        self.assertEqual(self.records.progress.log(item, "fill", 2, 0, skill="recall_en", slips=2), "hard")
+        self.assertEqual(self.records.progress.log(item, answered("fill", 2, 0, skill="recall_en", slips=2)), "hard")
 
     def test_learning_goes_on_past_the_daily_goal(self):
         self.practise(self.player(more=1))
@@ -102,7 +102,7 @@ class Practice(StoreCase):
 
     def test_weak_word_is_practised_in_another_sentence(self):
         self.records.progress.set_step("w:aterm0", DONE)
-        self.records.progress.log("w:aterm0", "fill", skill="recall_en")
+        self.records.progress.log("w:aterm0", answered("fill", skill="recall_en"))
         self.db.conn.execute("UPDATE skill SET lapses = 3")
         item = self.records.progress.due("recall_en", dt.datetime(9999, 1, 1, tzinfo=dt.timezone.utc))[0]
         self.assertTrue(item.weak)
@@ -145,14 +145,14 @@ class Practice(StoreCase):
                                        ensure=lambda: None)
         ear = None
         c = Chat(Sessions(self.records, models), ear, SayVoice(mute=True))
-        c.session.talk = Conversation().replied("What is this?")
+        c.session.conversation = Conversation().replied("What is this?")
         self.assertEqual([t.en for t in c.session.targets], ["This is sentence0"])
         with mock.patch("builtins.print"):
             c.turn("Well, this is sentence 0 I think", spoken("Well, this is sentence 0 I think"))
             c.turn("This is sentence0", spoken("This is sentence0"))
         c.session.end()
         c.session.close()
-        self.assertEqual(c.session.talk.used, {"s:this is sentence0"})
+        self.assertEqual(c.session.conversation.used, {"s:this is sentence0"})
         self.assertEqual(self.q("SELECT exercise, skill, grade FROM review"), [("chat", "say", "good")])
 
     def test_a_word_target_is_the_word_in_any_form(self):
@@ -163,12 +163,12 @@ class Practice(StoreCase):
                                        ensure=lambda: None)
         ear = None
         c = Chat(Sessions(self.records, models), ear, SayVoice(mute=True))
-        c.session.talk = Conversation().replied("What is this?")
+        c.session.conversation = Conversation().replied("What is this?")
         self.assertEqual([(t.en, t.forms) for t in c.session.targets], [("aterm0", ("aterms", "atermed"))])
         with mock.patch("builtins.print"):
             c.turn("Yesterday I atermed it twice", spoken("Yesterday I atermed it twice"))
         c.session.close()
-        self.assertEqual(c.session.talk.used, {"w:aterm0"})
+        self.assertEqual(c.session.conversation.used, {"w:aterm0"})
 
     def test_previous_line_in_chinese_after_answering(self):
         self.records.settings.save(chat_level="intermediate")  # beginners get it at once instead
@@ -217,14 +217,14 @@ class Practice(StoreCase):
 
     def test_failed_reply_leaves_the_talk_as_it_was(self):
         c = Chat(Sessions(self.records, self.failing_models()), None, SayVoice(mute=True))
-        c.session.talk = Conversation().replied("How was your day?")
+        c.session.conversation = Conversation().replied("How was your day?")
         with mock.patch("builtins.print"):
             self.assertFalse(c.turn("It was good"))
-        self.assertEqual(len(c.session.talk.lines), 1)
+        self.assertEqual(len(c.session.conversation.lines), 1)
         self.assertEqual(c.session.said, [])
 
     def test_failed_check_finds_nothing(self):
-        checker = Checker(Runner(self.failing_models()), self.records.talk, Inline(), "now")
+        checker = Checker(Runner(self.failing_models()), self.records.turns, Inline(), "now")
         self.assertIsNone(checker.now(LearnerLine(1, "I goes home")))
 
     def test_unjudged_answer_can_be_accepted_by_the_learner(self):
