@@ -11,6 +11,7 @@ from pet import texts
 ROOT = Path(__file__).resolve().parent.parent
 PET = ROOT / "pet"
 SCRIPTS = ROOT / "scripts"
+PACKAGING = ROOT / "packaging"
 CHINESE = re.compile(r"[　-〿一-鿿＀-￯]")
 OUTPUT = {"ui.py"}  # the only module that writes to the terminal
 LAYOUT = {"ui.py", "screens.py"}  # the only modules that style text or arrange screens
@@ -61,6 +62,7 @@ class Layout(unittest.TestCase):
         web = PET / "desktop" / "web"
         page_sources = (path for path in web.rglob("*") if path.suffix in {".html", ".css", ".js"})
         files = [*PET.rglob("*.py"), *page_sources, *SCRIPTS.rglob("*.py"),
+                 *PACKAGING.rglob("*.py"),
                  *(ROOT / f for f in names)]
         for path in files:
             if path.name == "texts.py":
@@ -107,7 +109,7 @@ class Layout(unittest.TestCase):
                 self.assertEqual({k.arg for k in node.keywords}, fields(template), where)
 
     def test_every_text_is_used(self):
-        code = "\n".join(p.read_text() for p in [*sources(), SCRIPTS / "package.py"] if p.name != "texts.py")
+        code = "\n".join(p.read_text() for p in [*sources(), *PACKAGING.rglob("*.py")] if p.name != "texts.py")
         for name, cls in inspect.getmembers(texts, inspect.isclass):
             for attr in vars(cls):
                 if not attr.startswith("_"):

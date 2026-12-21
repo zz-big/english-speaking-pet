@@ -1,7 +1,7 @@
 ﻿# One-time setup on Windows: Python packages and the word library built from the
 # dictionary. Safe to run again: every step that is already done is skipped. Started by setup.cmd.
 $ErrorActionPreference = 'Stop'
-Set-Location (Join-Path $PSScriptRoot '..\..')
+Set-Location (Join-Path $PSScriptRoot '..')
 $env:PYTHONUTF8 = '1'
 
 function Step($text) { Write-Host "`n==> $text" }

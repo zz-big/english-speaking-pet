@@ -26,9 +26,9 @@ class Installed:
         and their backups go too."""
         if self.windows:
             command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-                       str(CODE / "scripts/windows/uninstall.ps1")]
+                       str(CODE / "packaging/uninstall.ps1")]
         else:
-            command = ["/bin/sh", str(CODE / "scripts/uninstall.sh")]
+            command = ["/bin/sh", str(CODE / "packaging/uninstall.sh")]
         subprocess.Popen([*command, str(self.app), str(self.home), str(os.getpid()), "forget" if forget else "keep"],
                          cwd=Path.home(), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL, start_new_session=True,

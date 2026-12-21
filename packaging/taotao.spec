@@ -1,6 +1,7 @@
-# What scripts/package.py gives PyInstaller: one folder with two programs, on macOS an app.
+# What packaging/build.py gives PyInstaller: one folder with two programs, on macOS an app.
 import os
 import sys
+from importlib import metadata
 from pathlib import Path
 
 ROOT = Path(SPECPATH).parent
@@ -14,14 +15,17 @@ binaries = [(str(f), "llama") for f in LLAMA.iterdir()
 if FFMPEG:
     binaries.append((FFMPEG, "bin"))
     licenses = [f for f in Path(FFMPEG).parent.parent.iterdir() if f.name.startswith(("COPYING", "LICENSE"))]
-datas = [(str(ROOT / "pyproject.toml"), "."), (str(ROOT / "data/content.db"), "data"), (str(ROOT / "dictionary/licenses"), "licenses/dictionary"),
-         (str(ROOT / "dictionary/LICENSE.md"), "licenses/dictionary"), (str(ROOT / "LICENSE"), "licenses")]
+datas = [(str(ROOT / "pyproject.toml"), "."), (str(ROOT / "data/content.db"), "data"),
+         (str(ROOT / "dictionary/licenses"), "licenses/dictionary/licenses"),
+         (str(ROOT / "dictionary/LICENSE.md"), "licenses/dictionary"),
+         (str(ROOT / "LICENSE"), "licenses"), (str(ROOT / "THIRD_PARTY.md"), "licenses")]
+for package in metadata.distributions():
+    name = package.metadata["Name"]
+    datas += [(str(package.locate_file(f)), f"licenses/python/{name}") for f in package.files or ()
+              if f.parts[0].endswith(".dist-info") and f.name.upper().startswith(("LICEN", "COPYING", "NOTICE"))]
 if FFMPEG:
     datas += [(str(f), "licenses/ffmpeg") for f in licenses]
-if WINDOWS:
-    datas.append((str(ROOT / "scripts/windows/uninstall.ps1"), "scripts/windows"))
-else:
-    datas.append((str(ROOT / "scripts/uninstall.sh"), "scripts"))
+datas.append((str(ROOT / "packaging" / ("uninstall.ps1" if WINDOWS else "uninstall.sh")), "packaging"))
 if not sys.platform.startswith("linux"):
     datas += [(str(ROOT / "assets"), "assets"), (str(ROOT / "pet/desktop/web"), "pet/desktop/web")]
 

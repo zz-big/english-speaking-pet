@@ -1,6 +1,6 @@
 """Make what a release holds for this system: the app with all it needs, its checksum and the installers.
 
-Run: uv run --group package python scripts/package.py <folder>
+Run: uv run --group package python packaging/build.py <folder>
 """
 import hashlib
 import os
@@ -20,7 +20,9 @@ from pet.texts import Menu  # noqa: E402
 
 BUILD = ROOT / "build"
 LLAMA = "b13368"  # the build llama.cpp 1.2.0 names
-LLAMA_AT = "https://github.com/ggml-org/llama.cpp/releases/download"
+LLAMA_AT = f"https://github.com/ggml-org/llama.cpp/releases/download/{LLAMA}/llama-{LLAMA}-bin-"
+FFMPEG = ("https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip",
+          "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd")
 KINDS = {  # system and processor: llama.cpp's file and its SHA-256
     ("darwin", "arm64"): ("macos-arm64", "macos-arm64.tar.gz",
                           "615d610946ca893197d29d6fe4fced29db4a65aafc06c6883617902cdf8b066c"),
@@ -38,15 +40,15 @@ def sha256(path):
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
-def llama(name, digest):
-    """llama.cpp's own build, downloaded once."""
-    name = f"llama-{LLAMA}-bin-{name}"
-    packed, folder = BUILD / name, BUILD / "llama"
+def fetch(url, digest):
+    """A pinned file, downloaded once and unpacked; returns the folder with what is in it."""
+    packed = BUILD / url.rsplit("/", 1)[1]
+    folder = BUILD / packed.name.removesuffix(".tar.gz").removesuffix(".zip")
     if not packed.exists() or sha256(packed) != digest:
         packed.parent.mkdir(exist_ok=True)
-        urllib.request.urlretrieve(f"{LLAMA_AT}/{LLAMA}/{name}", packed)
+        urllib.request.urlretrieve(url, packed)
         if sha256(packed) != digest:
-            raise SystemExit(f"{name}: sha256 mismatch")
+            raise SystemExit(f"{packed.name}: sha256 mismatch")
     shutil.rmtree(folder, ignore_errors=True)
     if packed.suffix == ".zip":
         with zipfile.ZipFile(packed) as z:
@@ -58,31 +60,50 @@ def llama(name, digest):
     return inside[0] if len(inside) == 1 else folder
 
 
+def ffmpeg():
+    """This computer's own, which must be a program that can be copied: on Windows package managers put a launcher on
+    the path instead, so there a pinned build is fetched."""
+    if sys.platform == "win32":
+        return fetch(*FFMPEG) / "bin" / "ffmpeg.exe"
+    if not (found := shutil.which("ffmpeg")):
+        raise SystemExit("ffmpeg is missing")
+    return Path(found).resolve()
+
+
+def check(app):
+    """The model server starts from inside the app: a system library missing here would be missing there too."""
+    server = next(app.rglob("llama-server*"))
+    env = {**os.environ, "LD_LIBRARY_PATH": str(server.parents[1])} if sys.platform == "linux" else None
+    done = subprocess.run([str(server), "--version"], env=env, capture_output=True, text=True)
+    if done.returncode:
+        raise SystemExit(f"llama-server does not start in the app: {done.stderr.strip()}")
+
+
 def main(out):
     kind, name, digest = KINDS[sys.platform, platform.machine()]
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     version = project["version"]
-    env = {**os.environ, "TAOTAO_LLAMA": str(llama(name, digest)), "TAOTAO_VERSION": version,
+    env = {**os.environ, "TAOTAO_LLAMA": str(fetch(LLAMA_AT + name, digest)), "TAOTAO_VERSION": version,
            "TAOTAO_MICROPHONE": Menu.microphone}
     if not kind.startswith("linux"):  # typed only there: nothing records
-        if not (ffmpeg := shutil.which("ffmpeg")):
-            raise SystemExit("ffmpeg is missing")
-        env["TAOTAO_FFMPEG"] = str(Path(ffmpeg).resolve())
+        env["TAOTAO_FFMPEG"] = str(ffmpeg())
     subprocess.run([sys.executable, str(ROOT / "scripts/content/build.py")], check=True, stdout=subprocess.DEVNULL)
     subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--log-level", "WARN",
                     "--distpath", str(BUILD / "dist"), "--workpath", str(BUILD / "work"),
                     str(ROOT / "packaging/taotao.spec")], check=True, env=env, cwd=ROOT)
 
+    made = "Taotao.app" if sys.platform == "darwin" else "taotao"
+    check(BUILD / "dist" / made)
+
     out = Path(out).resolve()
     out.mkdir(parents=True, exist_ok=True)
-    made = "Taotao.app" if sys.platform == "darwin" else "taotao"
     base = out / f"taotao-{version}-{kind}"
     packed = Path(shutil.make_archive(str(base), "zip" if sys.platform == "win32" else "gztar", BUILD / "dist", made))
     Path(f"{packed}.sha256").write_text(f"{sha256(packed)}  {packed.name}\n", newline="\n")
-    for script in ("install.sh", "windows/install.ps1"):
-        text = (ROOT / "scripts" / script).read_text(encoding="utf-8")
+    for script in ("install.sh", "install.ps1"):
+        text = (ROOT / "packaging" / script).read_text(encoding="utf-8")
         filled = text.replace("__REPO__", project["urls"]["Repository"]).replace("__VERSION__", version)
-        (out / Path(script).name).write_text(filled, encoding="utf-8", newline="\n")
+        (out / script).write_text(filled, encoding="utf-8", newline="\n")
     print(packed, f"{packed.stat().st_size / 1e6:.0f} MB")
 
 

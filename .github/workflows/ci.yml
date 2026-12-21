@@ -6,6 +6,10 @@ on:
   pull_request:
   workflow_call:
 
+concurrency:  # a newer push replaces the run of the one before
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -14,7 +18,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest, ubuntu-24.04, ubuntu-24.04-arm]
+        # The app needs at least the macOS it was made on.
+        os: [macos-15, windows-latest, ubuntu-24.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     env:
@@ -25,20 +30,18 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: uv sync
-      - run: uv run ruff check .
+      - run: uv run --group dev ruff check .
       - run: uv run python scripts/content/build.py
       - run: uv run --with tzdata python -m unittest discover tests  # Windows has no time zones of its own
       - if: runner.os == 'macOS'
         run: brew install ffmpeg
-      - if: runner.os == 'Windows'
-        run: choco install ffmpeg-shared --no-progress -y
-      - run: uv run --group package python scripts/package.py release
+      - run: uv run --group package python packaging/build.py release
       - if: runner.os != 'Windows'
         run: sh tests/try_install.sh release
       - if: runner.os == 'Windows'
         shell: powershell
         run: .\tests\try_install.ps1 release
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-${{ matrix.os }}
           path: release/*

@@ -156,12 +156,12 @@ class Layers(unittest.TestCase):
 
 
 class Scripts(unittest.TestCase):
-    """Scripts outside the package (scripts/) still find what they use in it."""
+    """Scripts outside the package still find what they use in it."""
 
     def test_their_imports_from_pet_exist(self):
         import importlib.util
         root = PET.parent
-        for path in (root / "scripts").rglob("*.py"):
+        for path in [*(root / "scripts").rglob("*.py"), *(root / "packaging").rglob("*.py")]:
             for node in ast.walk(ast.parse(path.read_text())):
                 if isinstance(node, ast.ImportFrom) and node.module and node.module.split(".")[0] == "pet":
                     module = importlib.import_module(node.module)

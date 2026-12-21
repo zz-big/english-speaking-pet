@@ -2,6 +2,7 @@
 name = "english-speaking-pet"
 version = "0.1.0"
 description = "Offline English speaking partner for Chinese adult learners"
+readme = "README.md"
 requires-python = ">=3.12,<3.13"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -17,7 +18,7 @@ Repository = "https://github.com/zz-big/english-speaking-pet"  # About and the i
 [dependency-groups]
 # uv run --group dev ruff check .
 dev = ["ruff>=0.17.8"]
-# scripts/package.py
+# packaging/build.py
 package = ["pyinstaller>=6.22.3,<7"]
 
 [tool.uv]

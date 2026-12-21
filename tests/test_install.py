@@ -91,7 +91,7 @@ class Uninstall(unittest.TestCase):
 
     def uninstall(self, records, app=None):
         env = {**os.environ, "HOME": str(self.user), "PATH": f"{self.dir}/stand-ins:{os.environ['PATH']}"}
-        return subprocess.Popen(["/bin/sh", str(ROOT / "scripts/uninstall.sh"), str(app or self.app), str(self.home),
+        return subprocess.Popen(["/bin/sh", str(ROOT / "packaging/uninstall.sh"), str(app or self.app), str(self.home),
                                  str(self.app_running.pid), records], env=env, stderr=subprocess.PIPE, text=True)
 
     def left(self):

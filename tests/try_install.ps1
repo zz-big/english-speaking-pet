@@ -1,4 +1,4 @@
-# Installs what scripts/package.py made the way a learner does, updates it, uninstalls it and looks for what is left.
+# Installs what packaging/build.py made the way a learner does, updates it, uninstalls it and looks for what is left.
 # The models are left out. It uses this account's own folders, so it is for a computer without the app.
 # Run: powershell -ExecutionPolicy Bypass -File tests\try_install.ps1 <folder with the packages>
 param([Parameter(Mandatory)][string]$Release)

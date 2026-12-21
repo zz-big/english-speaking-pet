@@ -1,5 +1,5 @@
 # Install or update the app on Windows: irm <release>/install.ps1 | iex
-# scripts/package.py fills in the release this is attached to; run from the source folder, it makes the app first. TAOTAO_DOWNLOAD names another place to download from,
+# packaging/build.py fills in the release this is attached to; run from the source folder, it makes the app first. TAOTAO_DOWNLOAD names another place to download from,
 # TAOTAO_OPEN=no leaves the app closed. The app fetches its models itself, when it is first opened.
 # ASCII only: Windows PowerShell reads a downloaded script in another encoding.
 & {
@@ -14,9 +14,9 @@
   if ($running) { throw 'Taotao is running; quit it first' }
   if ($version -like '_*') {  # run from the source folder: make the app here first
     if (-not $PSScriptRoot) { throw 'Taotao: run the install.ps1 attached to a release' }
-    Push-Location (Join-Path $PSScriptRoot '..\..')
+    Push-Location (Join-Path $PSScriptRoot '..')
     try {
-      uv run --group package python scripts/package.py release
+      uv run --group package python packaging/build.py release
       if ($LASTEXITCODE) { throw 'Taotao: the app could not be made' }
       $env:TAOTAO_DOWNLOAD = ([Uri]("$(Get-Location)\release")).AbsoluteUri
       & .\release\install.ps1

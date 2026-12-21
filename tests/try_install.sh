@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs what scripts/package.py made the way a learner does, updates it, uninstalls it and looks for what is left.
+# Installs what packaging/build.py made the way a learner does, updates it, uninstalls it and looks for what is left.
 # Everything goes to a home folder of its own; the models are left out.
 # Run: sh tests/try_install.sh <folder with the packages>
 set -eu

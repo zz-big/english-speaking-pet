@@ -1,6 +1,6 @@
 #!/bin/sh
 # Install or update the app on macOS or Linux: curl -fsSL <release>/install.sh | sh
-# scripts/package.py fills in the release this is attached to; run from the source folder, it makes the app first. TAOTAO_DOWNLOAD names another place to download from,
+# packaging/build.py fills in the release this is attached to; run from the source folder, it makes the app first. TAOTAO_DOWNLOAD names another place to download from,
 # TAOTAO_OPEN=no leaves the app closed. The app fetches its models itself, when it is first opened.
 set -eu
 
@@ -31,8 +31,8 @@ main() {
 	if running "$app/" || running "$home/.venv/bin/python"; then fail "Taotao 正在运行，请先退出它"; fi
 	case $version in _*) # run from the source folder: make the app here first
 		here=$(cd "$(dirname "$0")/.." && pwd)
-		[ -f "$here/scripts/package.py" ] || fail "请用发布页上的 install.sh"
-		(cd "$here" && uv run --group package python scripts/package.py release) || fail "没有打包成功"
+		[ -f "$here/packaging/build.py" ] || fail "请用发布页上的 install.sh"
+		(cd "$here" && uv run --group package python packaging/build.py release) || fail "没有打包成功"
 		TAOTAO_DOWNLOAD="file://$here/release" exec sh "$here/release/install.sh"
 		;;
 	esac
