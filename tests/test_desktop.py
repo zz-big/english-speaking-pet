@@ -34,6 +34,7 @@ from pet.sessions.background import Inline
 from pet.sessions.exercises import choose
 from pet.storage.store import Database
 from pet.voice.audio import SayVoice
+from support import to_translate
 from test_screens import NOW, SNAPSHOTS, chat_models, library
 
 Sessions = functools.partial(factory.Sessions, background=Inline)
@@ -379,7 +380,7 @@ class Desktop(unittest.TestCase):
         """Pasted with a preview, translated paragraph by paragraph until one fails, read in each view, renamed,
         picked up again from the list and deleted."""
         def translate(messages, max_tokens=90):
-            source = messages[-1]["content"]
+            source = to_translate(messages[-1]["content"])
             if "storm" in source:
                 raise ModelError("down")
             return iter(["译文：", source[:24]])

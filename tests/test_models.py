@@ -29,6 +29,7 @@ from pet.sessions.last_line import LastLine
 from pet.storage.store import stamp
 from pet.texts import in_chinese
 from pet.voice.audio import FfmpegMicrophone
+from support import to_translate
 
 
 def closed_port():
@@ -321,8 +322,8 @@ class Pieces(unittest.TestCase):
         asked = []
 
         def ask(system, text, schema, max_tokens=200, temperature=0.0):
-            asked.append(text)
-            return {"zh": f"<{text}>"}
+            asked.append(to_translate(text))
+            return {"zh": f"<{asked[-1]}>"}
         line = LastLine(Runner(types.SimpleNamespace(ask=ask)), Inline(), lambda: "Taotao")
         line.replied("Hi!", at_once=False)  # made while the learner thinks
         self.assertEqual((line.answered(), line.now("Hi!")), ("<Hi!>", None))

@@ -6,3 +6,9 @@
 {"en": "Why did you choose that job?", "must": ["工作"]}
 {"en": "My name is Taotao! How are you doing today?", "must": ["Taotao"]}
 {"en": "Yes, Taotao is a cat. Do you like cats?", "must": ["Taotao", "猫"]}
+{"en": "Hello! What's your name?", "must": ["你"]}
+{"en": "Who are you?", "must": ["谁"]}
+{"en": "How old are you?", "must": ["你"]}
+{"en": "What do you do?", "must": ["你"]}
+{"en": "Can you help me?", "must": ["帮我"]}
+{"en": "Tell me about your family.", "must": ["家"]}

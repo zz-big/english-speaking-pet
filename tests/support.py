@@ -164,3 +164,9 @@ class Player:
                 return "3"
             return "enter"
         return "enter"
+
+
+def to_translate(message):
+    """The text itself, out of what a translating model is sent."""
+    return message.removeprefix("Line: ").split("paragraph into Simplified Chinese:\n\n")[-1].split(
+        "paragraph into English:\n\n")[-1]

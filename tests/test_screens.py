@@ -36,6 +36,7 @@ from pet.core.clock import FixedClock
 from pet.core.rules import Objection, Vote
 from pet.texts import Menu
 from pet.sessions.exercises import choose
+from support import to_translate
 
 SNAPSHOTS = Path(__file__).resolve().parent / "snapshots"
 NOW = dt.datetime(2026, 12, 18, 2, 0, tzinfo=dt.timezone.utc)  # 10:00 in Shanghai
@@ -445,7 +446,7 @@ api = "transcriptions"
         """Pasted, translated paragraph by paragraph until one fails, read in each view and page by page, picked up
         again from the list, renamed and deleted; a Chinese one reads English first."""
         def translate(messages, max_tokens=90):
-            source = messages[-1]["content"]
+            source = to_translate(messages[-1]["content"])
             if "storm" in source:
                 raise ModelError("down")
             return iter(["译文：", source[:24]]) if messages[0]["content"].find("into Simplified") > 0 \

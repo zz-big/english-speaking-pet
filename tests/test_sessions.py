@@ -32,7 +32,7 @@ from pet.sessions.desk import Desk
 from pet.sessions.rounds import Cards, Round, RoundKind
 from pet.sessions.translate import Verdict
 from pet.sessions.views import Studied
-from support import Book
+from support import Book, to_translate
 
 Sessions = functools.partial(factory.Sessions, background=Inline)  # model work in the background runs at once
 
@@ -53,7 +53,7 @@ def models(reply=("Hi! ", "How was your day?"), fail=(), facts=(), sent=None):
             return {"problem_zh": "", "verdict": "wrong", "better": ""}
         if "facts" in required:
             return {"facts": [{"slot": s, "value": v, "status": st, "date": "", "quote": q} for s, v, st, q in facts]}
-        return {"zh": f"<{user}>"}
+        return {"zh": f"<{to_translate(user)}>"}
 
     def chat(messages, max_tokens=90):
         if sent is not None:
@@ -714,9 +714,9 @@ class Words(SessionCase):
 class Articles(SessionCase):
     def reading(self, fail_on="", log=None, systems=None, terms=()):
         def chat(messages, max_tokens=90):
-            source = messages[-1]["content"]
+            source = to_translate(messages[-1]["content"])
             if log is not None:
-                log.append([m["content"] for m in messages[1:]])
+                log.append([to_translate(m["content"]) for m in messages[1:]])
             if systems is not None:
                 systems.append(messages[0]["content"])
             if fail_on and fail_on in source:

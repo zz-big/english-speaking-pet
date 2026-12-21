@@ -20,7 +20,7 @@ from pet.sessions.desk import Desk
 from pet.sessions.exercises import EXERCISES, base, choose
 from pet.sessions.rounds import Round
 from pet.voice.audio import SayVoice
-from support import Sessions, StoreCase, spoken
+from support import Sessions, StoreCase, spoken, to_translate
 
 
 class Practice(StoreCase):
@@ -172,7 +172,7 @@ class Practice(StoreCase):
     def test_previous_line_in_chinese_after_answering(self):
         self.records.settings.save(chat_level="intermediate")  # beginners get it at once instead
         models = types.SimpleNamespace(chat=lambda m, max_tokens=90: iter(["How was your day?"]),
-                                       ask=lambda system, text, schema, max_tokens, temperature: {"zh": f"<{text}>"},
+                                       ask=lambda system, text, *_: {"zh": f"<{to_translate(text)}>"},
                                        ensure=lambda: None)
         c = Chat(Sessions(self.records, models), None, SayVoice(mute=True))
         notes = []

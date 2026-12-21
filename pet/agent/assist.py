@@ -11,7 +11,10 @@ reply_zh: the same reply in natural Simplified Chinese."""
 HINT_INPUT = "Friend: {friend}"
 HINT_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["reply_en", "reply_zh"],
                "properties": {"reply_en": {"type": "string"}, "reply_zh": {"type": "string"}}}
-TRANSLATE_LINE_PROMPT = "Translate into natural Simplified Chinese."
+# Given the bare line, the model answers one like "What's your name?" as itself.
+TRANSLATE_LINE_PROMPT = """You get one line from a chat between two other people. Translate it into natural Simplified Chinese.
+A question stays a question: never answer it."""
+TRANSLATE_LINE_INPUT = "Line: {text}"
 # Only for a line that says it: with the others, the name got into the Chinese.
 KEEP_NAME = " The speaker's name is {name}: write it as {name}, in the same letters, never in Chinese characters."
 TRANSLATE_LINE_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["zh"],
@@ -32,9 +35,10 @@ def hint(run: Runner, friend):
 
 def translate_line(run: Runner, text, name):
     """`name` is the speaker's."""
+    line = TRANSLATE_LINE_INPUT.format(text=text)
     if not re.search(rf"\b{re.escape(name)}\b", text):
-        return run.ask(Task.TRANSLATE_LINE, TRANSLATE_LINE_PROMPT, text, TRANSLATE_LINE_SCHEMA)["zh"]
-    return run.ask(Task.TRANSLATE_LINE, TRANSLATE_LINE_PROMPT + KEEP_NAME.format(name=name), text,
+        return run.ask(Task.TRANSLATE_LINE, TRANSLATE_LINE_PROMPT, line, TRANSLATE_LINE_SCHEMA)["zh"]
+    return run.ask(Task.TRANSLATE_LINE, TRANSLATE_LINE_PROMPT + KEEP_NAME.format(name=name), line,
                    TRANSLATE_LINE_SCHEMA, valid=lambda a: name in a["zh"])["zh"]
 
 

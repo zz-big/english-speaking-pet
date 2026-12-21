@@ -57,7 +57,8 @@ def explained(run, case):
 def line_in_chinese(run, case):
     zh = assist.translate_line(run, case["en"], NAME)
     rest = zh.replace(NAME, "") if NAME in case["en"] else zh
-    ok = bool(CHINESE.search(zh)) and not re.search(r"[A-Za-z]{3,}", rest) and all(m in zh for m in case["must"])
+    ok = (bool(CHINESE.search(zh)) and not re.search(r"[A-Za-z]{3,}", rest) and all(m in zh for m in case["must"])
+          and len(zh) <= len(case["en"]))  # longer Chinese is an answer to the line
     return ok, f"{case['en']!r} -> {zh}"
 
 
@@ -133,7 +134,8 @@ def rendered(run, case):
     glossary = [Term(*t) for t in case.get("glossary", ())]
     text = "".join(render.render(run, case["lang"], case["source"], before, glossary))
     target_chinese = case["lang"] == "en"
-    ok = bool(text.strip()) and bool(CHINESE.search(text)) == target_chinese and all(m in text for m in case["must"])
+    ok = (bool(text.strip()) and bool(CHINESE.search(text)) == target_chinese and all(m in text for m in case["must"])
+          and (not target_chinese or len(text) <= len(case["source"])))  # longer: done as told, not translated
     return ok, f"-> {text.strip()}"
 
 
