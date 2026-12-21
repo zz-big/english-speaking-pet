@@ -17,21 +17,16 @@ DOCK, ACCESSORY = 0, 1  # NSApplicationActivationPolicy
 ALL_SPACES = 1 << 0  # NSWindowCollectionBehaviorCanJoinAllSpaces; not FullScreenAuxiliary: kept off full screens
 
 
-def mark(waiting, picture=REST, lift=0):
-    """The menu bar's cat, black for the system to tint; a dot beside it while the day has something left."""
-    width, height = MARK_SIZE
+def mark(picture=REST, lift=0):
+    """The menu bar's cat, black for the system to tint."""
     cat = AppKit.NSImage.alloc().initWithContentsOfFile_(str(ASSETS / f"{picture}.png"))
 
     def draw(rect):
         if cat:
             cat.drawInRect_(((0, lift), MARK_SIZE))
-        if waiting:
-            AppKit.NSColor.blackColor().set()
-            AppKit.NSBezierPath.bezierPathWithOvalInRect_(((width + 1.5, height - 6), (4, 4))).fill()
         return True
 
-    size = (width + (6 if waiting else 0), height)
-    image = AppKit.NSImage.imageWithSize_flipped_drawingHandler_(size, False, draw)
+    image = AppKit.NSImage.imageWithSize_flipped_drawingHandler_(MARK_SIZE, False, draw)
     image.setTemplate_(True)
     return image
 
@@ -141,17 +136,12 @@ class MenuBar:
         menu.setAutoenablesItems_(False)
         menu.setDelegate_(self.target)
         self.item.setMenu_(menu)
-        self.left, self.moves = False, []
-        self.waiting(False)
+        self.moves = []
+        self.item.button().setImage_(mark())
 
     def seen(self):
         """False when a full menu bar leaves it out or puts it behind the camera."""
         return bool(self.item.button().window().occlusionState() & AppKit.NSWindowOcclusionStateVisible)
-
-    def waiting(self, on):
-        self.left = on
-        if not self.moves:
-            self.item.button().setImage_(mark(on))
 
     def play(self, moves):
         """One of WAG and CHEER, then still again. It moves only when there is something to say."""
@@ -162,10 +152,10 @@ class MenuBar:
 
     def _step(self):
         if not self.moves:
-            self.waiting(self.left)
+            self.item.button().setImage_(mark())
             return
         picture, lift, seconds = self.moves[0]
-        self.item.button().setImage_(mark(self.left, picture, lift))
+        self.item.button().setImage_(mark(picture, lift))
         AppHelper.callLater(seconds, self._next)
 
     def _next(self):

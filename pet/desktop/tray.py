@@ -83,7 +83,6 @@ class Tray:
     def _mark(self, pet):
         if not self.bar or not pet:
             return
-        self.bar.waiting(bool(pet["left"]))
         if pet["done"] and self._day_done is False:
             self.bar.play(macos.CHEER)
         self._day_done = pet["done"]
