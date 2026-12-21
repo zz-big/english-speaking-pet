@@ -1,4 +1,5 @@
 import json
+import math
 import os
 import queue
 import signal
@@ -22,6 +23,7 @@ WEB = Path(__file__).resolve().parent / "web"
 FOLDED = (108, 60)  # the cat alone, with room for its badge and for its ball to roll
 LARGEST = (480, 520)
 MARGIN = 24
+WINDOWS = sys.platform == "win32"
 TASKBAR = 48  # high on Windows, where it is not asked for
 
 
@@ -57,10 +59,16 @@ class Desktop:
             self.tray = Tray(self.page, self._send, chosen.pet_hidden, chosen.in_dock)
         self.corner = self._on_screen(setting.pet_at())
         x, y = self.corner[0] - FOLDED[0], self.corner[1] - FOLDED[1]
+        if WINDOWS:
+            webview.settings["DRAG_REGION_SELECTOR"] = ".dragged-by-app"  # none: see `drag` in app.js
         self.window = webview.create_window(Menu.title, url=str(WEB / "index.html"), width=FOLDED[0],
-                                            height=FOLDED[1], x=x, y=y, frameless=True, transparent=True,
-                                            on_top=True, easy_drag=False, resizable=False,
+                                            height=FOLDED[1], min_size=FOLDED, x=x, y=y, frameless=True,
+                                            transparent=True, on_top=True, easy_drag=False, resizable=False,
                                             hidden=bool(self.tray and self.tray.hidden))
+        if WINDOWS:
+            from . import windows
+            self.window.events.initialized += windows.require_webview
+            self.window.events.before_show += lambda: windows.make_transparent(self.window.native)
         self.window.expose(self.act)
         self.window.events.closed += self._closed
         self.window.events.moved += self._moved
@@ -112,9 +120,19 @@ class Desktop:
     def _moved(self, x, y):
         self.corner = (x + self.size[0], y + self.size[1])
 
+    def _drag(self, grip):
+        from . import windows
+        if place := windows.dragged_to(self.window.native, grip):
+            self.window.move(*place)
+
     def _fit(self, size):
         """The page's size for what it shows; near a screen's edge the window moves in to show all of it."""
-        w, h = (max(FOLDED[i], min(LARGEST[i], int(size[i]))) for i in range(2))
+        *size, ratio = size
+        scale = 1
+        if WINDOWS:
+            from . import windows
+            scale = windows.enlarged(self.window.native, ratio)
+        w, h = (math.ceil(max(FOLDED[i], min(LARGEST[i], size[i])) * scale) for i in range(2))
         if (w, h) == self.size:
             return
         right, bottom = self.corner
@@ -151,6 +169,8 @@ class Desktop:
             self._loaded()
         elif name == "fit":
             self._fit(value)
+        elif name == "drag":
+            self._drag(value)
         elif name == "quit":
             self.window.destroy()
         elif name == "hide":

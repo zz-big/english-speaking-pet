@@ -21,7 +21,7 @@
 | 系统 | 有什么 |
 |---|---|
 | macOS 15 及以上（Apple 芯片） | 桌面 App 和 `taotao` 命令 |
-| Windows（x64） | 桌面 App 和 `taotao` 命令。**目前只经过自动测试**，录音、朗读和窗口还没有在真机上试过 |
+| Windows（x64） | 桌面 App（需要 Microsoft Edge WebView2 Runtime，Windows 11 自带）和 `taotao` 命令。**录音和朗读还没有在真机上试过** |
 | Linux（x64、arm64）：Ubuntu 24.04、Debian 13、Fedora 40 或更新的版本 | 只有 `taotao` 命令，只打字，不录音、不朗读 |
 
 ## 安装

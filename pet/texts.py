@@ -77,6 +77,7 @@ class Menu:
 class App:
     """Wording only the desktop app uses; the rest is shared with the terminal."""
     home = "今日"
+    webview_missing = "桌面版需要 Microsoft Edge WebView2 Runtime，请安装后重新打开淘淘。"
     date = "{month}月{day}日"
     go_on = "继续{step}"
     left = {"study": "还剩 {n} 个", "test": "还剩 {n} 个", "translate": "还剩 {n} 句", "chat": "还剩 {n} 句"}

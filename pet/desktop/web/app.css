@@ -388,7 +388,7 @@ button.check::before {
 
 button.check[aria-checked="true"]::before { content: "\2713"; border-color: var(--ink); background: var(--ink); color: var(--bg); font-size: 11px; line-height: 13px; text-align: center; }
 
-.fetched.bar { align-self: center; width: 200px; margin-top: 12px; }
+.fetched.bar { flex: none; align-self: center; width: 200px; margin-top: 12px; }
 
 button.toggle {
   flex: none;
@@ -630,11 +630,13 @@ textarea:focus { border-color: var(--ink); }
 }
 
 #notes .note {
+  max-width: 100%;
   background: var(--panel);
   border-left: 4px solid var(--ink);
   border-radius: 6px;
   padding: 10px 14px;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
   transition: opacity .3s;
 }
 
@@ -731,14 +733,16 @@ textarea:focus { border-color: var(--ink); }
   position: absolute;
   right: var(--beside);
   bottom: 6px;
-  max-width: 170px;
+  width: max-content;
+  max-width: 220px;
   padding: 5px 9px;
   border-radius: 6px;
   background: var(--panel);
   border: 1px solid var(--line);
   font-size: 13px;
   line-height: 1.4;
-  white-space: nowrap;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 #menu {

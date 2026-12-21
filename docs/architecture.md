@@ -133,6 +133,7 @@
 | `desktop/page.py` | 驱动线程和网页之间的队列：进来的是动作，出去的是消息。小猫出题这类动作不论哪页在等都当场处理，不打断那一页 |
 | `desktop/views.py` | 把数据和文案拼成网页要画的视图；网页里没有一个字的文案 |
 | `desktop/web/` | `app.js` 按视图的种类画各页、管快捷键，文字一律用 `textContent`；`cat.js` 是小猫和球（见 [pet.md](pet.md)），不知道页面 |
+| `desktop/windows.py` | 只在 Windows 用：检查 WebView2、透明背景、跟上系统缩放和文字大小、拖动窗口 |
 | `desktop/macos.py`、`desktop/tray.py` | 只在 macOS 用：Dock、桌面、菜单栏的猫和它的菜单。⌘Q 和注销会直接结束进程、不再回到 Python，所以收尾在系统要结束 App 时做 |
 | `desktop/login.py` | 开机时出现。系统里有没有启动项就是唯一的记录，不另存设置。只对安装的 App 可用：从源码由系统启动时没有应用身份，拿不到麦克风权限 |
 | `desktop/fetching.py` | 第一次打开时下载模型的页面 |
@@ -220,7 +221,7 @@ dictionary/ ──校验──► 生成 ──► data/content.db   只读，�
 
 ## 8. 平台
 
-macOS 和 Windows 的功能和数据一致，Linux 只有终端版。Windows 上由 CI 跑单元测试、打包和安装卸载；录音、朗读和窗口还没有在真机上验证。平台差别只出现在下表这几处；`core`、`storage`、`agent`、`sessions`、网页界面和词典不知道自己跑在哪个系统上。
+macOS 和 Windows 的功能和数据一致，Linux 只有终端版。Windows 上由 CI 跑单元测试、打包和安装卸载；安装和窗口在真机上试过，录音和朗读还没有。平台差别只出现在下表这几处；`core`、`storage`、`agent`、`sessions`、网页界面和词典不知道自己跑在哪个系统上。
 
 | 差别 | macOS | Windows | 在哪 |
 |---|---|---|---|
@@ -233,7 +234,7 @@ macOS 和 Windows 的功能和数据一致，Linux 只有终端版。Windows 上
 | 从源码运行 | `setup`、`taotao`（sh），brew 装 uv、llama.cpp、ffmpeg | `.\setup.cmd`（调用 `scripts/setup.ps1`，带 BOM，Windows PowerShell 5.1 才读得对中文）、`.\taotao.cmd`；缺工具时列出 winget 命令，没有英文语音时提示去系统设置添加。`.cmd` 和 `.ps1` 在 git 里固定为 CRLF | 仓库根目录 |
 | 模型加速 | llama.cpp 用 Metal | Vulkan 版，N 卡、A 卡和核显都能用 | — |
 | 词典审校的编辑器 | 没设 `EDITOR` 时用 `vi` | 用记事本 | `scripts/content/review.py` |
-| 桌面窗口 | pywebview → WKWebView | pywebview → WebView2（Windows 11 自带） | `desktop/window.py` |
+| 桌面窗口 | pywebview → WKWebView | pywebview → WebView2（Windows 11 自带），缺了就提示安装 | `desktop/window.py`、`desktop/windows.py` |
 | 麦克风权限 | 系统设置里允许 Taotao（从源码运行时是终端）使用麦克风。App 没有 Apple 签名，打包时让系统按名字（`local.taotao`）认它，更新后不用再问 | 设置 → 隐私和安全性 → 麦克风里允许桌面应用使用 | 安装说明 |
 
 Linux 的终端版只打字：不录音、不朗读，也不加载语音识别模型，也不下载语音模型；从源码运行时只要 uv 和 llama-server。`app.py` 按 `sys.platform` 选：`Speaker(mute=True)`、不建 `Ear`、只交给 `ServerModels` 聊天模型、`Sessions(hears=False)`；`--app` 直接提示用终端版。`Sessions.hears` 为假时 `silent()` 总为真，所以要出声的练习不出现、翻译按回车打字；CLI 再按它去掉主菜单的「本次出声」、设置里的出声和语音模型两行、首次运行问能否出声那一步，以及各处的「再听 / 朗读」键；没有 `ear` 的聊天按回车打字，没有「听错了」，总结写「你写的」。

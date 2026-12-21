@@ -467,8 +467,12 @@ const app = (() => {
   // The window is as large as what shows, grown from its bottom right corner where the cat sits.
   const ROOM = [104, 56]; // with the 4 px added below, FOLDED in window.py
   let fitted = null;
+  let fitting = false;
   function fit() {
+    if (fitting) return;
+    fitting = true;
     requestAnimationFrame(() => {
+      fitting = false;
       const scale = pet.getBoundingClientRect().width / pet.offsetWidth || 1; // as large as was chosen
       let w = ROOM[0] * scale; // for the ball to roll and the cat to hop, however little else shows
       let h = ROOM[1] * scale;
@@ -479,13 +483,16 @@ const app = (() => {
         w = Math.max(w, window.innerWidth - r.left);
         h = Math.max(h, window.innerHeight - r.top);
       }
-      const size = [Math.ceil(w) + 4, Math.ceil(h) + 4];
-      if (fitted && fitted[0] === size[0] && fitted[1] === size[1]) return;
+      const size = [Math.ceil(w) + 4, Math.ceil(h) + 4, window.devicePixelRatio];
+      if (!api || (fitted && size.every((value, i) => value === fitted[i]))) return;
       fitted = size;
-      if (api) api.act("fit", size); // not a touch of the learner's: no `send`
+      api.act("fit", size); // not a touch of the learner's: no `send`
     });
   }
   new ResizeObserver(fit).observe(document.getElementById("bubble"));
+  window.addEventListener("resize", () => { // on a screen, or with text, of another scale
+    if (fitted?.[2] !== window.devicePixelRatio) fit();
+  });
 
   function shape(view) {
     document.body.classList.toggle("strip", STRIP(view));
@@ -565,24 +572,41 @@ const app = (() => {
   // The strip, the panel and a question drag the window too, by any part that is not to press, type in, select or
   // scroll with; the toolkit listens on the body.
   const HELD = "button, input, textarea, label, .option, .said p, .paragraph p";
+  const DRAGGED = 4; // as far as a click may slip
+  const drags = (e) => !e.button && !e.target.closest(HELD)
+    && !(e.target === main && e.offsetX >= main.clientWidth); // its scroll bar
   for (const card of [document.getElementById("bubble"), document.getElementById("quiz")]) {
     let from = null;
     card.addEventListener("mousedown", (e) => {
-      const bar = e.target === main && e.offsetX >= main.clientWidth;
-      from = e.button || bar || e.target.closest(HELD) ? null : [e.screenX, e.screenY];
+      from = drags(e) ? [e.screenX, e.screenY] : null;
       if (!from) e.stopPropagation();
     });
     card.addEventListener("click", (e) => { // the end of a drag is no click, which would turn the card
-      if (from && Math.hypot(e.screenX - from[0], e.screenY - from[1]) > 4) e.stopPropagation();
+      if (from && Math.hypot(e.screenX - from[0], e.screenY - from[1]) > DRAGGED) e.stopPropagation();
       from = null;
     }, true);
   }
+
+  // On Windows the toolkit's drag goes wrong on a scaled screen, so the window follows the mouse itself.
+  let drag = null;
+  document.addEventListener("pointerdown", (e) => {
+    if (window.pywebview?.platform !== "edgechromium" || !e.target.closest(".pywebview-drag-region") || !drags(e)) return;
+    const ratio = window.devicePixelRatio;
+    drag = { from: [e.screenX, e.screenY], grip: [e.clientX * ratio, e.clientY * ratio], moved: false };
+    e.target.setPointerCapture(e.pointerId);
+  });
+  document.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    drag.moved ||= Math.hypot(e.screenX - drag.from[0], e.screenY - drag.from[1]) > DRAGGED;
+    if (drag.moved && api) api.act("drag", drag.grip);
+  });
+  for (const end of ["pointerup", "pointercancel"]) document.addEventListener(end, () => { drag = null; });
 
   pet.addEventListener("mousedown", (e) => {
     pressedAt = [e.screenX, e.screenY];
   });
   pet.addEventListener("click", (e) => {
-    const moved = pressedAt && Math.hypot(e.screenX - pressedAt[0], e.screenY - pressedAt[1]) > 4;
+    const moved = pressedAt && Math.hypot(e.screenX - pressedAt[0], e.screenY - pressedAt[1]) > DRAGGED;
     pressedAt = null;
     hideMenu();
     if (moved || Date.now() - backAt < 500) return; // the click that brought the window back has opened it

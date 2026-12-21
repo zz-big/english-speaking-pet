@@ -24,7 +24,7 @@ from pet.core import profile
 from pet.core.clock import FixedClock
 from pet.core.model import About
 from pet.core.ports import BackupError, DownloadError, Heard, ModelError
-from pet.desktop import drill, login, menu, window
+from pet.desktop import drill, login, menu, window, windows
 from pet.desktop.ear import Ear
 from pet.desktop.page import Closed, Page
 from pet.desktop.settings import App
@@ -469,6 +469,35 @@ class Window(unittest.TestCase):
         room = json.loads(re.search(r"const ROOM = (\[.+?\]);", script)[1])
         added = [int(n) for n in re.findall(r"Math\.ceil\([wh]\) \+ (\d+)", script)]
         self.assertEqual(tuple(r + a for r, a in zip(room, added, strict=True)), window.FOLDED)
+
+    def test_the_window_is_as_large_as_the_page_whatever_its_scale(self):
+        screens = [types.SimpleNamespace(x=0, y=0, width=1512, height=982)]
+        for on_windows, monitor, page, size in ((False, None, 2, (364, 142)), (True, 1, 1, (364, 142)),
+                                                (True, 1.25, 1.25, (364, 142)), (True, 1.5, 1.665, (405, 158)),
+                                                (True, 2, 2.5, (455, 178))):  # the last two with larger text
+            with self.subTest(on_windows=on_windows, monitor=monitor, page=page), \
+                    mock.patch.object(window, "WINDOWS", on_windows), \
+                    mock.patch.object(window.webview, "screens", screens):
+                self.desktop.corner, self.desktop.size = (1000, 800), window.FOLDED
+                self.desktop.window = mock.Mock(native=types.SimpleNamespace(_scale=monitor))
+                self.desktop._fit([364, 142, page])
+                self.assertEqual(self.desktop.window.resize.call_args.args, size)
+
+    def test_a_drag_keeps_the_mouse_where_it_took_the_window(self):
+        self.desktop.window = mock.Mock(native=types.SimpleNamespace(_scale=1.5))
+
+        def mouse(point):
+            point._obj.x, point._obj.y = 915, 630
+            return True
+        user32 = types.SimpleNamespace(GetCursorPos=mouse)
+        with mock.patch.object(windows.ctypes, "windll", types.SimpleNamespace(user32=user32), create=True):
+            self.desktop.act("drag", [15, 30])
+        self.desktop.window.move.assert_called_once_with(600, 400)
+
+    def test_without_webview2_the_app_says_so(self):
+        windows.require_webview("edgechromium")
+        with self.assertRaises(SystemExit):
+            windows.require_webview("mshtml")
 
     def test_first_seen_near_the_bottom_right_clear_of_the_dock(self):
         screens = [types.SimpleNamespace(x=0, y=0, width=1512, height=982)]
