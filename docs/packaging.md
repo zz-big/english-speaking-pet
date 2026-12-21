@@ -35,7 +35,8 @@
 | 程序，`models/`、`logs/` | 删 |
 | `user.db`、`config.toml` 和 `~/Taotao` 里的备份 | 默认一起删；取消勾选（终端是 `--keep-records`）就先备份到 `~/Taotao` 再删，备份失败就什么都不删 |
 | `talk`、开始菜单项、开机启动项 | 删，只删指向这份安装的 |
-| 麦克风权限（macOS）、加进 PATH 的 `~/.local/bin`（Windows，目录空了才移出） | 撤掉 |
+| 麦克风权限、窗口的网页缓存（macOS） | 撤掉权限（要在删程序之前，之后系统就认不出它了），删掉缓存 |
+| 加进 PATH 的 `~/.local/bin`（Windows） | 目录空了才移出 |
 
 ## 发布
 

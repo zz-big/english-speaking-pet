@@ -1,6 +1,6 @@
 #!/bin/sh
 # Installs what packaging/build.py made the way a learner does, updates it, uninstalls it and looks for what is left.
-# Everything goes to a home folder of its own; the models are left out.
+# Everything goes to a home folder of its own; the models are left out, and so is this computer's microphone permission.
 # Run: sh tests/try_install.sh <folder with the packages>
 set -eu
 release=$(cd "$1" && pwd -P)
@@ -11,6 +11,10 @@ case $(uname -s) in
 Darwin) home="$HOME/Library/Application Support/Taotao" app="$HOME/Applications/Taotao.app" ;;
 *) home="$HOME/.local/share/taotao" app="$HOME/.local/share/taotao/app" ;;
 esac
+stand_ins=$(mktemp -d)
+printf '#!/bin/sh\n' >"$stand_ins/tccutil"
+chmod +x "$stand_ins/tccutil"
+PATH="$stand_ins:$PATH"
 wrong() { echo "WRONG: $*" >&2; exit 1; }
 talk="$HOME/.local/bin/talk"
 left() { find "$HOME" ! -type d ! -path "$HOME/Library/Caches/*" ! -path "$HOME/Library/Preferences/*" | sort; }

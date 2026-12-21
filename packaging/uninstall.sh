@@ -36,13 +36,16 @@ main() {
 	if [ -f "$login" ] && grep -qF "$app" "$login"; then rm -f "${login:?}"; fi
 	case $(readlink "$talk" 2>/dev/null || true) in "$app"/*) rm -f "${talk:?}" ;; esac
 	for part in data models logs config.toml; do rm -rf "${home:?}/$part"; done
+	if [ "$(uname -s)" = Darwin ]; then
+		tccutil reset Microphone local.taotao >/dev/null 2>&1 || true  # knows the name only while the app is there
+		rm -rf "${HOME:?}/Library/WebKit/local.taotao" "${HOME:?}/Library/Caches/local.taotao"
+	fi
 	rm -rf "${app:?}"
 	rmdir "$home" 2>/dev/null || true
 	if [ "$records" = forget ]; then
 		rm -f "${copies:?}"/taotao-*.db "${copies:?}"/taotao-*.part "${copies:?}/config.toml"
 		rmdir "$copies" 2>/dev/null || true
 	fi
-	if [ "$(uname -s)" = Darwin ]; then tccutil reset Microphone local.taotao >/dev/null 2>&1 || true; fi
 	exit 0
 }
 

@@ -83,8 +83,13 @@ class Uninstall(unittest.TestCase):
         program(self.user / "Library/LaunchAgents/local.taotao.login.plist", f"<string>{self.app}</string>")
         for name in ("taotao-2026-01-01-100000.db", "notes.txt"):  # a copy, and a file of the learner's own
             program(self.user / "Taotao" / name, "")
-        for name in ("tccutil", "osascript"):  # nothing of this computer's own is touched
-            program(self.dir / "stand-ins" / name, "#!/bin/sh\n")
+        if sys.platform == "darwin":
+            for folder in ("WebKit", "Caches"):
+                program(self.user / "Library" / folder / "local.taotao/page", "")
+        # Nothing of this computer's own is touched. The real tccutil fails once the app is gone.
+        self.reset = self.dir / "reset"
+        program(self.dir / "stand-ins/tccutil", f'#!/bin/sh\n[ -d "{self.app}" ] && echo "$*" >"{self.reset}"\n')
+        program(self.dir / "stand-ins/osascript", "#!/bin/sh\n")
         self.app_running = subprocess.Popen(["sleep", "60"])
         self.addCleanup(self.app_running.wait)
         self.addCleanup(self.app_running.kill)
@@ -111,6 +116,8 @@ class Uninstall(unittest.TestCase):
         self.assertEqual(self.ended(script), 0)
         self.assertEqual(self.left(), ["Taotao/notes.txt"])
         self.assertFalse(self.home.exists())
+        if sys.platform == "darwin":
+            self.assertEqual(self.reset.read_text(), "reset Microphone local.taotao\n")
 
     def test_the_copies_stay_when_the_records_are_kept(self):
         self.app_running.kill()
