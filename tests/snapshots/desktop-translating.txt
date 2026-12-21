@@ -8,6 +8,7 @@
 {"event": {"kind": "listening", "on": true}}
 > stop
 {"event": {"kind": "listening", "on": false}}
+{"view": {"answer": null, "buttons": [], "choices": null, "feedback": [{"text": "你说：We goes there today.", "tone": ""}], "field": null, "gap": null, "kind": "exercise", "mic": null, "order": null, "play": false, "progress": [0, 3], "prompt": "我们今天需要c2word2。", "sub": "", "tall": false, "title": "翻译"}}
 {"busy": true}
 {"view": {"answer": null, "buttons": [{"action": "next", "key": "enter", "label": "继续", "primary": true}, {"action": "again", "key": "tab", "label": "再听", "minor": true}], "choices": null, "feedback": [{"text": "你说：We goes there today.", "tone": ""}, {"text": "意思对", "tone": "good"}, {"text": "更好：", "tone": "", "words": [{"changed": false, "text": "We"}, {"changed": true, "text": "go"}, {"changed": false, "text": "there"}, {"changed": false, "text": "today."}]}], "field": null, "gap": null, "kind": "exercise", "mic": null, "order": null, "play": false, "progress": [0, 3], "prompt": "我们今天需要c2word2。", "sub": "", "tall": false, "title": "翻译"}}
 > next
@@ -16,13 +17,16 @@
 {"event": {"kind": "listening", "on": true}}
 > stop
 {"event": {"kind": "listening", "on": false}}
+{"view": {"answer": null, "buttons": [], "choices": null, "feedback": [{"text": "你说：A cat.", "tone": ""}], "field": null, "gap": null, "kind": "exercise", "mic": null, "order": null, "play": false, "progress": [1, 3], "prompt": "我同意你的看法。", "sub": "", "tall": false, "title": "翻译"}}
 {"busy": true}
 {"view": {"answer": null, "buttons": [{"action": "object", "key": "q", "label": "听错了", "value": "misheard"}, {"action": "object", "key": "w", "label": "这样也对", "value": "fine"}, {"action": "next", "key": "enter", "label": "继续", "primary": true}, {"action": "again", "key": "tab", "label": "再听", "minor": true}], "choices": null, "feedback": [{"text": "你说：A cat.", "tone": ""}, {"text": "意思不对", "tone": "bad"}, {"text": "参考：I agree with you.", "tone": ""}], "field": null, "gap": null, "kind": "exercise", "mic": null, "order": null, "play": false, "progress": [1, 3], "prompt": "我同意你的看法。", "sub": "", "tall": false, "title": "翻译"}}
 > object "fine"
 {"view": {"answer": null, "buttons": [{"action": "show", "key": "a", "label": "看答案"}, {"action": "switch", "label": "换成英译中", "minor": true}], "choices": null, "feedback": [], "field": "打字", "gap": null, "kind": "exercise", "mic": {"label": "说英文", "on": "正在听", "typing": "打字", "voice": "说话"}, "order": null, "play": false, "progress": [2, 3], "prompt": "我们今天需要b1word2。", "sub": "", "tall": false, "title": "翻译"}}
 > again
 > answer "We need it today."
+{"view": {"answer": null, "buttons": [], "choices": null, "feedback": [{"text": "你的翻译：We need it today.", "tone": ""}], "field": null, "gap": null, "kind": "exercise", "mic": null, "order": null, "play": false, "progress": [2, 3], "prompt": "我们今天需要b1word2。", "sub": "", "tall": false, "title": "翻译"}}
 {"busy": true}
+{"busy": false}
 {"note": {"text": "对了", "tone": "good"}}
 {"view": {"buttons": [{"action": "next", "key": "enter", "label": "下一步：学习（新词 30）", "primary": true}, {"action": "back", "key": "esc", "label": "回今日", "minor": true}], "kind": "message", "lines": ["翻译了 3 句，意思对 3 句。"], "progress": null, "soon": {"seconds": 3, "text": "3 秒后自动开始"}, "title": "翻译"}}
 > back
@@ -37,7 +41,9 @@
 {"event": {"kind": "listening", "on": true}}
 > stop
 {"event": {"kind": "listening", "on": false}}
+{"view": {"answer": null, "buttons": [], "choices": null, "feedback": [{"text": "你说：我们今天需要它。", "tone": ""}], "field": null, "gap": null, "kind": "exercise", "mic": null, "order": null, "play": true, "progress": [0, 3], "prompt": "We need b2word1 today.", "sub": "", "tall": false, "title": "翻译"}}
 {"busy": true}
+{"busy": false}
 {"note": {"text": "对了", "tone": "good"}}
 > go "home"
 {"pet": {"done": false, "left": 30, "say": "来练 30 个？"}}

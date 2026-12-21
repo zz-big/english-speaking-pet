@@ -491,9 +491,17 @@ def translate_prompt(source, progress, to_english, silent):
                     mic=None if silent else mic(Translate.speak_en if to_english else Translate.speak_zh))
 
 
-def translated(source, progress, to_english, spoken, v: Verdict, reference, can_object):
-    """`spoken` is what was heard, when the answer was said rather than typed."""
-    lines = [said(Common.you_said.format(text=spoken))] if spoken else []
+def answered(answer, spoken):
+    return said(Common.you_said.format(text=answer) if spoken else Translate.typing + answer)
+
+
+def translating(source, progress, to_english, answer, spoken):
+    """The learner's answer, while it is judged."""
+    return exercise(Translate.title, progress, prompt=source, play=not to_english, feedback=[answered(answer, spoken)])
+
+
+def translated(source, progress, to_english, answer, spoken, v: Verdict, reference, can_object):
+    lines = [answered(answer, spoken)] if answer else []
     if v.verdict == Judged.UNJUDGED:
         lines.append(said(Translate.unjudged, "bad"))
     if v.verdict == Judged.RIGHT:
@@ -504,7 +512,7 @@ def translated(source, progress, to_english, spoken, v: Verdict, reference, can_
         if v.verdict == Judged.WRONG:
             lines.append(said(Translate.wrong, "bad"))
         lines.append(said(Translate.reference.format(text=reference)))
-    return exercise(Translate.title, progress, [*objections(can_object, spoken is not None),
+    return exercise(Translate.title, progress, [*objections(can_object, spoken),
                                                 again()],
                     prompt=source, play=not to_english, feedback=lines)
 

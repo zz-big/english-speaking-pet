@@ -71,9 +71,9 @@ class Page:
         """A question by the folded pet, or its answer: see views.quiz."""
         self._send({"quiz": quiz})
 
-    def busy(self):
-        """Until the next view: the app is thinking, e.g. a model is judging."""
-        self._send({"busy": True})
+    def busy(self, on=True):
+        """The app is thinking, e.g. a model is judging: until the next view, or until it is told otherwise."""
+        self._send({"busy": on})
 
     def wait(self, *names, timeout=None) -> Action | None:
         """The next of the actions named (any, when none are), or None once `timeout` seconds pass. Going to a page

@@ -84,8 +84,8 @@ class Chat:
                     return True
                 self.turn(text, heard)
         elif a.name == "answer" and (text := (a.value or "").strip()):
-            s.start_check()
             self.said(text)
+            s.start_check()
             self.turn(text)
         elif a.name == "again":
             self.speaker.say(s.view().last)
@@ -101,6 +101,7 @@ class Chat:
     def said(self, text):
         self.before.append((len(self.lines), list(self.used)))
         self.lines.append(views.line("you", text))
+        self.page.add({"kind": "said", "text": text})
 
     def turn(self, text, heard=None):
         """`heard` when it was said, not typed."""

@@ -405,7 +405,12 @@ const app = (() => {
     field.addEventListener("keydown", (e) => {
       if (e.isComposing) return;
       if (e.key === "Enter") {
-        if (field.value.trim()) send("answer", field.value);
+        if (field.value.trim() && !field.readOnly) { // once: the next page has a field of its own
+          send("answer", field.value);
+          field.readOnly = true;
+          if (toggle) toggle.disabled = true;
+          if (v.kind === "chat") field.value = ""; // it shows in the talk
+        }
         e.preventDefault();
       } else if (e.key === "Tab") {
         const again = v.buttons.find((b) => b.key === "tab");
@@ -415,7 +420,7 @@ const app = (() => {
         field.blur();
         moveRing(0, (b) => !b.matches(".mic, .switch"));
         e.preventDefault();
-      } else if (e.key === "ArrowUp" && v.mic && !field.value) {
+      } else if (e.key === "ArrowUp" && v.mic && !field.value && !field.readOnly) {
         mode(false);
         e.preventDefault();
       }
@@ -1032,10 +1037,14 @@ const app = (() => {
       const log = el("div", { class: "log" }, v.lines.map(bubble));
       let replying = null; // the friend's line coming in
       eventHandler = (e) => {
-        if (e.kind === "reply") {
+        if (e.kind === "said") {
+          log.append(bubble({ who: "you", text: e.text }));
+          document.body.classList.add("busy");
+        } else if (e.kind === "reply") {
           replying = bubble({ who: "pet", text: "" });
           log.append(replying);
         } else if (e.kind === "sentence" && replying) {
+          document.body.classList.remove("busy");
           const said = replying.querySelector("p");
           said.textContent = `${said.textContent} ${e.text}`.trim();
         }

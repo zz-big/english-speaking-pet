@@ -40,7 +40,7 @@ class Translation:
         self.page.show(views.translate_prompt(q.source, session.progress, to_english, silent))
         if not to_english and not silent:
             self.read(q.english)
-        said = spoken = None
+        said = None
         while not said:
             a = self.page.wait("talk", "answer", "show", "again", "switch")
             if a.name == "switch":
@@ -53,15 +53,19 @@ class Translation:
             elif a.name == "answer":
                 said = (a.value or "").strip()
             else:
-                said = spoken = heard(self.practice, session.heard, chinese=not to_english)
-        self.page.busy()
+                said = heard(self.practice, session.heard, chinese=not to_english)
+        spoken = a.name == "talk"  # the last time, after what was not heard
+        if said:
+            self.page.show(views.translating(q.source, session.progress, to_english, said, spoken))
+            self.page.busy()
         v = session.judge(q, said)
         if v.verdict == Judged.RIGHT and not v.better:  # nothing to read or object to: straight on
+            self.page.busy(False)
             self.page.note(T.right, "good")
             self.practice.rest(PAUSE)
             session.record(q, v, said, None)
             return True
-        self.page.show(views.translated(q.source, session.progress, to_english, spoken, v, q.reference,
+        self.page.show(views.translated(q.source, session.progress, to_english, said, spoken, v, q.reference,
                                         session.can_object(v, said)))
         if to_english and not silent:  # the other way, it was heard with the question
             self.read(session.english(q, v))

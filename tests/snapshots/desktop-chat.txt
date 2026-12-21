@@ -12,6 +12,7 @@
 {"event": {"kind": "listening", "on": true}}
 > stop
 {"event": {"kind": "listening", "on": false}}
+{"event": {"kind": "said", "text": "I goes home."}}
 {"event": {"kind": "reply"}}
 {"event": {"kind": "sentence", "text": "Hi!"}}
 {"event": {"kind": "sentence", "text": "How was your day?"}}
@@ -21,6 +22,7 @@
 > translate
 {"view": {"about": [], "buttons": [{"action": "hint", "key": "r", "label": "提示", "minor": true}, {"action": "translate", "key": "a", "label": "中文", "minor": true}, {"action": "again", "key": "tab", "label": "再听", "minor": true}, {"action": "undo", "key": "q", "label": "听错了", "minor": true}, {"action": "end", "key": "x", "label": "结束", "minor": true}], "field": "打字", "kind": "chat", "lines": [{"text": "Hi! How was your day?", "who": "pet", "zh": "你今天过得怎么样？"}, {"text": "I goes home.", "who": "you", "zh": ""}, {"text": "Hi! How was your day?", "who": "pet", "zh": "你今天过得怎么样？"}, {"text": "可以说：我去了公园。", "who": "", "zh": ""}, {"text": "开头：  I went to ...", "who": "", "zh": ""}], "mic": {"label": "说话", "on": "正在听", "typing": "打字", "voice": "说话"}, "progress": null, "targets": {"heading": "这次试着用上：", "words": [{"text": "I agree with you.", "used": false}, {"text": "Could you say that again?", "used": false}]}, "title": "Taotao"}}
 > answer "I agree with you."
+{"event": {"kind": "said", "text": "I agree with you."}}
 {"event": {"kind": "reply"}}
 {"event": {"kind": "sentence", "text": "Hi!"}}
 {"event": {"kind": "sentence", "text": "How was your day?"}}
@@ -36,6 +38,7 @@
 {"event": {"kind": "listening", "on": true}}
 > stop
 {"event": {"kind": "listening", "on": false}}
+{"event": {"kind": "said", "text": "It was fun."}}
 {"event": {"kind": "reply"}}
 {"event": {"kind": "sentence", "text": "Hi!"}}
 {"event": {"kind": "sentence", "text": "How was your day?"}}
@@ -46,6 +49,7 @@
 {"event": {"kind": "listening", "on": true}}
 > stop
 {"event": {"kind": "listening", "on": false}}
+{"event": {"kind": "said", "text": "Bye."}}
 {"view": {"buttons": [{"action": "vote", "key": "q", "label": "听错了", "value": "misheard"}, {"action": "vote", "key": "w", "label": "不用改", "value": "unneeded"}, {"action": "vote", "key": "enter", "label": "加入复习", "primary": true, "value": "useful"}], "kind": "message", "lines": ["我听到：I goes home.", "建议：  I go home.", "原因：  主语和动词要一致。", "中文：  我回家。"], "progress": [0, 1], "title": "总结"}}
 > vote "useful"
 {"note": {"text": "已加入复习。", "tone": "good"}}

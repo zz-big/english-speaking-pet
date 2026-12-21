@@ -354,6 +354,18 @@ class Desktop(unittest.TestCase):
                 self.play(None, records, moves, chat_models())
                 self.assertEqual([c.args[0] for c in say.call_args_list], expected)
 
+    def test_a_typed_translation_stays_in_sight(self):
+        records = self.records()
+        records.settings.save(deck="daily", silent=True)
+        page = self.play(None, records, [("go", "translate"), ("answer", "A cat."), ("next", None), ("go", "home")],
+                         chat_models())
+        sent = [json.loads(line) for line in page.lines if not line.startswith(">")]
+        judging = next(i for i, m in enumerate(sent) if m == {"busy": True})
+        before, after = sent[judging - 1]["view"], sent[judging + 1]["view"]
+        self.assertEqual(before["feedback"][0]["text"], "你的翻译：A cat.")
+        self.assertEqual(after["feedback"][0], before["feedback"][0])
+        self.assertNotIn("misheard", [b.get("value") for b in after["buttons"]])  # it was typed
+
     def test_chat(self):
         """Talking and typing, a hint, the Chinese, undoing a misheard line, leaving and coming back to the same
         talk, then voting on what was found; with target phrases, one of them used."""
