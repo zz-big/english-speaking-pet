@@ -202,7 +202,7 @@ def line(prompt="", margin=True):
     text = input(prompt)
     if TTY:
         _advance(f"{prompt}{text}\n")  # the terminal echoed what was typed
-    return printable(text).strip()
+    return printable(text).removeprefix("\ufeff").strip()  # Windows PowerShell puts the mark before what it pipes
 
 
 PASTE_ON, PASTE_OFF = "\033[?2004h", "\033[?2004l"

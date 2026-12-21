@@ -100,6 +100,12 @@ class KeyRow(unittest.TestCase):
         self.assertLess(view.width(asked), 20)
 
 
+class Lines(unittest.TestCase):
+    def test_a_line_piped_by_windows_powershell(self):
+        with mock.patch("builtins.input", return_value="\ufeffy\r"):
+            self.assertEqual(ui.line("?"), "y")
+
+
 class Decks(StoreCase):
     """Picking a deck from the list."""
 
