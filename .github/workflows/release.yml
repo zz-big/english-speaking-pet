@@ -1,0 +1,49 @@
+# A tag such as v0.1.0 makes a draft release, to be looked at and published by hand.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    uses: ./.github/workflows/ci.yml
+
+  draft:
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: release
+      - run: |
+          test -f "release/taotao-${GITHUB_REF_NAME#v}-macos-arm64.tar.gz" || { echo "the tag is not pyproject.toml's version"; exit 1; }
+          grep -q "https://github.com/$GITHUB_REPOSITORY/releases/" release/install.sh || { echo "pyproject.toml's Repository is not this one"; exit 1; }
+          latest="https://github.com/$GITHUB_REPOSITORY/releases/latest/download"
+          cat >notes.md <<NOTES
+          macOS, Linux:
+
+          \`\`\`bash
+          curl -fsSL $latest/install.sh | sh
+          \`\`\`
+
+          Windows, in PowerShell:
+
+          \`\`\`powershell
+          irm $latest/install.ps1 | iex
+          \`\`\`
+          NOTES
+          gh release create "$GITHUB_REF_NAME" --verify-tag --draft --title "Taotao ${GITHUB_REF_NAME#v}" \
+            --notes-file notes.md --generate-notes release/*
+        env:
+          GH_TOKEN: ${{ github.token }}
