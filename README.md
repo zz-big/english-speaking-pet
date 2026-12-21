@@ -4,54 +4,58 @@
 
 [中文](README.zh-CN.md)
 
-Taotao is an offline English speaking partner for Chinese adult learners: a black cat that lives in the menu bar, or
-in the terminal (Windows too; on Linux the terminal only, typed). Learn words and sentences from
-a word list, practise them, then use them in a chat that corrects you afterwards. Speech recognition and the
-conversation model run on your Mac by default; recordings stay in memory and are never written to disk.
+An offline English speaking partner for Chinese adult learners: a black cat in the corner of the desktop, or a command
+in the terminal. Learn words and sentences from a word list, practise them, then use them in a chat that corrects you
+afterwards. The app itself speaks Chinese.
 
-The app itself speaks Chinese: it is made for learners whose first language is Chinese.
+![A word card and the day's plan, with the cat beside them](docs/images/app.png)
+
+- **Speaks and listens**: practise aloud, translate aloud, chat aloud, or type instead.
+- **Offline**: speech recognition and the conversation model run on your computer. Recordings stay in memory and are
+  never written to disk. Nothing you say or write leaves it unless you set up a cloud
+  model yourself.
+- **Remembers for you**: each word's recognition, spelling and speaking are scheduled separately with FSRS.
+- **21 word lists**, 21,000 words with meanings, pronunciation and example sentences, from primary school to GRE.
+- **Your own articles**, translated paragraph by paragraph; any word in them can be added to what you study.
 
 ## Install
 
-There is no release to download yet. From the source folder, this makes the app and installs it; making it needs
-[uv](https://docs.astral.sh/uv/) and ffmpeg (on Linux only uv):
+| | |
+|---|---|
+| macOS | Apple silicon; desktop and terminal |
+| Windows | 64-bit; desktop and terminal. **Not yet tried on Windows** |
+| Linux | Ubuntu 24.04, Debian 13, Fedora 40 or newer; the terminal only, typed |
+
+There is no release to download yet, so the app is made from source. That needs [uv](https://docs.astral.sh/uv/), and
+on macOS also `brew install ffmpeg`, on Linux `libgomp` and OpenSSL 3 (`apt install libgomp1 libssl3`):
 
 ```bash
-sh scripts/install.sh                                              # macOS, Linux
-powershell -ExecutionPolicy Bypass -File scripts\windows\install.ps1   # Windows
+git clone https://github.com/zz-big/english-speaking-pet
+cd english-speaking-pet
+sh packaging/install.sh
 ```
 
-What it installs is a standalone app that needs neither the source nor other tools. It fetches its models when first
-opened, about 5 GB (Linux: 3 GB), from Hugging Face, or from ModelScope where that cannot be reached.
+On Windows, run `powershell -ExecutionPolicy Bypass -File packaging\install.ps1` instead of the last line.
 
-- macOS (Apple silicon): open Taotao from `~/Applications`. The cat sits at the bottom right of the main screen, and
-  in the menu bar. The first time you record, allow it to use the microphone.
-- Windows: open Taotao from the Start menu. Not yet tried on Windows.
-- Linux: run `talk` in a terminal; typed only, no recording or speech. Needs Ubuntu 24.04, Debian 13, Fedora 40 or
-  newer.
+This installs a standalone app; the source folder is no longer needed. It downloads its models when first opened, about
+5 GB (Linux: 3 GB), from Hugging Face, or from ModelScope where that cannot be reached. Then open Taotao from
+`~/Applications` (macOS) or the Start menu (Windows), or run `talk` in a terminal.
 
-Learning records, models and `config.toml` are kept apart, in `~/Library/Application Support/Taotao` (Windows:
-`%LOCALAPPDATA%\Taotao`, Linux: `~/.local/share/taotao`), and an update leaves them alone. To update, quit Taotao and
-run the install command again.
+To update, quit Taotao and install again: learning records and models are kept. To uninstall, use Uninstall in the
+settings, or `talk --uninstall`; the learning records go too unless you untick that. Where everything is kept:
+[docs/packaging.md](docs/packaging.md) (Chinese).
 
-To uninstall, use Uninstall in the settings, or `talk --uninstall`. The learning records and their copies in
-`~/Taotao` go too, unless you untick that, or add `--keep-records`.
+## Other models
 
-Or use it straight from the source folder: `./setup`, then `./talk` (Windows: `.\setup.cmd`, `.\talk.cmd`).
+To use another local model, an OpenAI-compatible server or a cloud service, copy
+[config.example.toml](config.example.toml) to `config.toml` in the app's data folder and follow its comments.
 
-## Use
+## Contributing
 
-```bash
-talk              # the terminal; --app: the desktop pet, --mute: no speech, --tech: technical data only
-```
+See [CONTRIBUTING.md](CONTRIBUTING.md). The design is described in [docs/](docs/) (Chinese).
 
-On first run, pick a word list and whether you can speak aloud while practising. The main menu has study, practice,
-translation, chat, articles, settings and statistics; each screen lists the keys that work there.
+## Licence
 
-To use another model, an OpenAI-compatible server or a cloud service, copy `config.example.toml` to `config.toml`
-in the folder above (the source folder when run from there) and follow its comments.
-
-## License
-
-Code: MIT, see [LICENSE](LICENSE). The dictionary in `dictionary/` is licensed by source, see
-[dictionary/LICENSE.md](dictionary/LICENSE.md); keep `dictionary/licenses/` with it when you pass it on.
+Code: [MIT](LICENSE). The dictionary in `dictionary/` is licensed by source, see
+[dictionary/LICENSE.md](dictionary/LICENSE.md); keep `dictionary/licenses/` with it when you pass it on. What the
+packaged app also holds: [THIRD_PARTY.md](THIRD_PARTY.md).

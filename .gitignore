@@ -1,14 +1,17 @@
-# Local only: databases and models
+# The learner's own
 data/
 models/
+logs/
 config.toml
+
+# Made here
 build/
 release/
-
-# Runtime and tooling
-logs/
 .venv/
 __pycache__/
-.idea/
-.DS_Store
 .ruff_cache/
+
+# Editors and systems
+.idea/
+.vscode/
+.DS_Store

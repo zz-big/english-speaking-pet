@@ -1,4 +1,6 @@
-# Copy to config.toml to use other models; without it the app uses the two built-in ones under models/.
+# Copy to config.toml to use other models; without it the app uses its two built-in ones. It goes in the app's data
+# folder: ~/Library/Application Support/Taotao, %LOCALAPPDATA%\Taotao or ~/.local/share/taotao; run from source, in
+# the source folder.
 # Each section is optional: leave one out to keep the built-in model for it.
 # PET_CONFIG=/path/to/other.toml points the app at another file.
 #
@@ -19,7 +21,7 @@
 # (response_format json_schema), which llama-server, LM Studio, recent Ollama and OpenAI-style APIs offer.
 # The judging and correction prompts were measured on Qwen3.5 4B only; other models may judge differently.
 [llm]
-# A GGUF file the app runs on llama-server, relative to this folder or absolute:
+# A GGUF file the app runs on llama-server, relative to that folder or absolute:
 # file = "models/my-model/model.gguf"
 #
 # Or a server already running, OpenAI-compatible, with the base URL up to /v1:

@@ -1,0 +1,30 @@
+name: 遇到问题 / Bug report
+description: 软件出错，或和你想的不一样
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: 发生了什么 / What happened
+      description: 做了什么、看到了什么、本来应该怎样。请不要贴学习记录或聊天内容里的个人信息。
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 版本 / Version
+      description: 设置 → 关于，或 talk --version
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: 系统 / System
+      options: [macOS, Windows, Linux]
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: 日志 / Log
+      description: 数据目录里的 logs/app.log、logs/llm.log 的最后几行（可选）
+      render: text
