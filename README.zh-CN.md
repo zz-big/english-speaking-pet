@@ -1,30 +1,100 @@
-<img src="assets/icon.png" width="96" align="right" alt="">
+<p align="center"><img src="assets/icon.png" width="128" alt="Taotao 图标"></p>
 
-# Taotao
+<h1 align="center">Taotao 淘淘</h1>
 
-[English](README.md)
+<p align="center"><a href="README.md">English</a> | 简体中文</p>
 
-给中国成年人用的离线英语口语陪练：一只待在桌面角落的黑猫，也可以在终端里用。按词书学单词和句子，巩固后在聊天里用出来，聊完给出纠错。
+淘淘是给中国成年人用的离线英语口语陪练：一只待在桌面角落的黑猫，也可以在终端里用。
 
 ![单词卡片和今天的计划，旁边是小猫](docs/images/app.png)
 
-- **能说能听**：练习、翻译、聊天都可以开口说，不方便时改成打字。
-- **离线**：语音识别和对话模型都在本机运行；录音只在内存里，不写入磁盘。除非你自己配置云端模型，否则你说的、写的都不会离开本机。
-- **帮你安排复习**：认出、写出、说出分开记，用 FSRS 各自排期。
-- **21 本词书**，约 2.1 万个词，有释义、音标和例句，从小学到 GRE。
-- **读自己的文章**：逐段翻译，里面的生词可以加入学习。
+## 功能
 
-词典的释义和例句由 AI 根据 [dictionary/LICENSE.md](dictionary/LICENSE.md) 列出的开放来源整理，经过程序校验，**还没有逐条人工确认**。发现有错，可以在卡片上点「内容有错」，也欢迎提 issue。
+- 21 本词书，从小学到 GRE。先学单词，再开口练习，最后在聊天里用出来，聊完给出纠错。
+- 认出、写出、说出分开记，用 FSRS 各自安排复习。
+- 粘贴自己的文章，逐段翻译，里面的生词可以加入学习。
+- 所有要开口的练习都可以改成打字。
+- 语音识别和对话模型都在本机运行。录音不写入磁盘；除非你自己配置云端模型，否则你说的、写的都不会离开本机。
+
+## 支持的系统
+
+| 系统 | 有什么 |
+|---|---|
+| macOS 15 及以上（Apple 芯片） | 桌面 App 和 `talk` 命令 |
+| Windows（x64） | 桌面 App 和 `talk` 命令。**还没有在 Windows 上试过** |
+| Linux（x64、arm64）：Ubuntu 24.04、Debian 13、Fedora 40 或更新的版本 | 只有 `talk` 命令，只打字，不录音、不朗读 |
 
 ## 安装
 
-| | |
-|---|---|
-| macOS | Apple 芯片；桌面和终端 |
-| Windows | 64 位；桌面和终端。**还没有在 Windows 上试过** |
-| Linux | Ubuntu 24.04、Debian 13、Fedora 40 或更新的版本；只有终端版，只打字 |
+> 还没有发布版本，下面两条命令暂时用不了，请先[从源码安装](#从源码安装)。
 
-还没有发布下载包，现在从源码打包安装。要先有 [uv](https://docs.astral.sh/uv/)，macOS 还要 `brew install ffmpeg`，Linux 还要 libgomp 和 OpenSSL 3（`apt install libgomp1 libssl3`）：
+macOS 和 Linux：
+
+```bash
+curl -fsSL https://github.com/zz-big/english-speaking-pet/releases/latest/download/install.sh | sh
+```
+
+Windows，在 PowerShell 里：
+
+```powershell
+irm https://github.com/zz-big/english-speaking-pet/releases/latest/download/install.ps1 | iex
+```
+
+脚本会下载适合你系统的最新版本，核对 SHA-256，然后安装：
+
+- **macOS**：App 装到 `~/Applications`；如果只有 `/Applications` 里有，就更新那一份。
+- **Windows**：App 装到 `%LOCALAPPDATA%\Programs\Taotao`，并加入开始菜单。
+- **Linux**：程序装到 `~/.local/share/taotao/app`。
+
+`talk` 命令放在 `~/.local/bin`。终端找不到它时，把这个目录加进 `PATH`。
+
+### 开始使用
+
+打开 Taotao（Linux 运行 `talk`），选一本词书，等它下载模型：约 5 GB，Linux 约 3 GB。模型从 Hugging Face 下载，连不上时自动改用 ModelScope，中断后会接着下。之后就可以离线使用。
+
+macOS 第一次开口说话时，请允许使用麦克风。
+
+### 更新
+
+Taotao 不会自己检查更新。**设置 > 关于** 里有当前版本和最新版本的链接，在终端里用 `talk --version` 查看版本。
+
+更新时先退出 Taotao，再运行一次安装命令。学习记录、设置和模型都会保留。
+
+### 卸载
+
+在 **设置 > 卸载** 里操作，或运行 `talk --uninstall`。程序、模型**和学习记录**会一起删除。想在 `~/Taotao` 留一份学习记录的备份，就取消勾选，或加上 `--keep-records`。
+
+## 使用
+
+```bash
+talk          # 在终端里练
+talk --mute   # 不朗读
+talk --app    # 打开桌面窗口
+```
+
+其他选项见 `talk --help`。
+
+想换成其他本地模型、OpenAI 兼容服务或云端服务，把 [config.example.toml](config.example.toml) 复制到数据目录，改名为 `config.toml`，按注释填写：
+
+| 系统 | 数据目录 |
+|---|---|
+| macOS | `~/Library/Application Support/Taotao` |
+| Windows | `%LOCALAPPDATA%\Taotao` |
+| Linux | `~/.local/share/taotao` |
+
+## 词典
+
+约 2.1 万个词，有释义、音标和例句，由 AI 根据开放来源整理，经过程序校验，**还没有逐条人工确认**。发现有错，可以在卡片上点 **内容有错**，也欢迎提 issue。
+
+## 从源码安装
+
+需要 [uv](https://docs.astral.sh/uv/)，以及：
+
+| 系统 | 还需要 | 打包并安装 |
+|---|---|---|
+| macOS | `brew install ffmpeg` | `sh packaging/install.sh` |
+| Windows | | `powershell -ExecutionPolicy Bypass -File packaging\install.ps1` |
+| Linux | `apt install binutils libgomp1 libssl3`，或你的系统里对应的包 | `sh packaging/install.sh` |
 
 ```bash
 git clone https://github.com/zz-big/english-speaking-pet
@@ -32,20 +102,18 @@ cd english-speaking-pet
 sh packaging/install.sh
 ```
 
-Windows 把最后一行换成 `powershell -ExecutionPolicy Bypass -File packaging\install.ps1`。
+装好的同样是独立的 App，之后不再需要源码目录。在 macOS 上自己打包的 App，只能在相同或更新版本的 macOS 上运行。
 
-装好的是独立的 App，之后不再需要源码目录。第一次打开时下载模型，约 5 GB（Linux 约 3 GB），从 Hugging Face 下载，连不上时自动改用 ModelScope。以后在 `~/Applications`（macOS）或开始菜单（Windows）里打开 Taotao，或在终端运行 `talk`。
+## 开发
 
-更新：退出 Taotao，再安装一次，学习记录和模型都保留。卸载：设置 → 卸载，或运行 `talk --uninstall`；学习记录默认一起删，想留就取消勾选。各样东西放在哪里见 [docs/packaging.md](docs/packaging.md)。
+```bash
+./setup                                   # 装依赖，生成词库
+./talk --app                              # 从源码运行
+uv run python -m unittest discover tests  # 不需要模型和麦克风
+```
 
-## 换成别的模型
-
-想用其他本地模型、OpenAI 兼容服务或云端服务：把 [config.example.toml](config.example.toml) 复制到数据目录，改名为 `config.toml`，按注释填写。
-
-## 参与
-
-见 [CONTRIBUTING.md](CONTRIBUTING.md)。设计文档在 [docs/](docs/)。
+参与方式见 [CONTRIBUTING.md](CONTRIBUTING.md)，设计文档在 [docs/](docs/)，代码规则见 [AGENTS.md](AGENTS.md)。
 
 ## 许可
 
-代码采用 [MIT](LICENSE)。词典 `dictionary/` 按来源分别许可，见 [dictionary/LICENSE.md](dictionary/LICENSE.md)，转发时请一起保留 `dictionary/licenses/`。打包后的 App 里还有哪些软件，见 [THIRD_PARTY.md](THIRD_PARTY.md)。
+代码采用 [MIT](LICENSE)。词典按来源分别许可，见 [dictionary/LICENSE.md](dictionary/LICENSE.md)，转发时请一起保留 `dictionary/licenses/`。App 里带的第三方软件见 [THIRD_PARTY.md](THIRD_PARTY.md)，安全问题见 [SECURITY.md](SECURITY.md)。
