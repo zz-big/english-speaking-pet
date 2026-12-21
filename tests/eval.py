@@ -3,9 +3,12 @@
 Run: uv run python tests/eval.py [task ...]
 """
 import json
+import math
+import platform
 import re
 import statistics
 import sys
+import time
 import types
 from pathlib import Path
 
@@ -198,7 +201,17 @@ def main(names):
     llm = config.default(ModelKind.LLM).model
     calls = []
     below = []
-    with ServerModels({k: config.default(k).model for k in ModelKind}, config.logs) as models:
+    # Loaded as the app loads them, speech too: it takes memory the chat model could use.
+    kinds = (ModelKind.LLM,) if sys.platform.startswith("linux") else tuple(ModelKind)
+    with ServerModels({k: config.default(k).model for k in kinds}, config.logs) as models:
+        began = time.perf_counter()
+        models.start()
+        try:
+            models.ensure()
+        except ModelError as e:
+            sys.exit(f"The models do not load: {e}")
+        print(f"{platform.system()} {platform.machine()}, models loaded in {time.perf_counter() - began:.1f}s",
+              flush=True)
         run = Runner(models, types.SimpleNamespace(log_call=calls.append),
                      lambda: llm.file.name if llm.file else llm.url)
         for name in names or TASKS:
@@ -213,11 +226,14 @@ def main(names):
                 passed += ok
                 if not ok:
                     misses.append(detail)
-            ms = [c.ms for c in calls[start:]]
+            ms = sorted(c.ms for c in calls[start:])
+            first = [c.first_ms for c in calls[start:] if c.first_ms is not None]
             rate = passed / len(cases)
             mark = "ok " if rate >= bar else "LOW"
             print(f"{mark} {name:15} {passed:2}/{len(cases):<2} {rate:4.0%} (bar {bar:.0%})  "
-                  f"median {statistics.median(ms) / 1000 if ms else 0:.1f}s  calls {len(ms)}", flush=True)
+                  f"median {statistics.median(ms) / 1000 if ms else 0:.1f}s  "
+                  f"p95 {ms[math.ceil(.95 * len(ms)) - 1] / 1000 if ms else 0:.1f}s  calls {len(ms)}"
+                  + (f"  first text {statistics.median(first) / 1000:.2f}s" if first else ""), flush=True)
             for m in misses:
                 print(f"      miss: {m}", flush=True)
             if rate < bar:
