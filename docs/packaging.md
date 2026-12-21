@@ -2,7 +2,7 @@
 
 ## 独立 App
 
-`packaging/build.py` 用 PyInstaller（只在打包时用，`package` 依赖组）把 Python、界面、`content.db`、llama.cpp 官方发布的 `llama-server`（版本和 SHA-256 写在脚本里）和 ffmpeg（macOS 用打包机上 Homebrew 的，Windows 下载固定版本）收进一个目录，用户的电脑上不用另装任何工具。macOS 得到 `Taotao.app`，里面有两个程序：`Taotao` 开窗口，`talk` 是终端命令；Windows 是 `taotao\` 下的 `Taotao.exe`、`talk.exe`；Linux 只有 `talk`，不带 ffmpeg。每个系统要在自己上面打包。macOS 只有 Apple 芯片版，能用的最低系统版本就是打包机的系统版本；Linux 要 glibc 2.38 以上（Ubuntu 24.04、Debian 13）。入口 `packaging/start.py` 把带的工具放到 PATH 最前，窗口程序的输出写进 `logs/app.log`。
+`packaging/build.py` 用 PyInstaller（只在打包时用，`package` 依赖组）把 Python、界面、`content.db`、llama.cpp 官方发布的 `llama-server`（版本和 SHA-256 写在脚本里）和 ffmpeg（macOS 用打包机上 Homebrew 的，Windows 下载固定版本）收进一个目录，用户的电脑上不用另装任何工具。macOS 得到 `Taotao.app`，里面有两个程序：`Taotao` 开窗口，`talk` 是终端命令；Windows 是 `taotao\` 下的 `Taotao.exe`、`talk.exe`；Linux 只有 `talk`，不带 ffmpeg。每个系统要在自己上面打包。macOS 只有 Apple 芯片版，能用的最低系统版本就是打包机的系统版本；Linux 要 glibc 2.38 以上（Ubuntu 24.04、Debian 13）。入口 `packaging/start.py` 把带的工具放到 PATH 最前，窗口程序的输出写进 `logs/app.log`，打不开时弹窗说明原因。
 
 各部分的许可见 [THIRD_PARTY.md](../THIRD_PARTY.md)，原文随 App 放在 `licenses/`。
 

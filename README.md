@@ -18,6 +18,10 @@ afterwards. The app itself speaks Chinese.
 - **21 word lists**, 21,000 words with meanings, pronunciation and example sentences, from primary school to GRE.
 - **Your own articles**, translated paragraph by paragraph; any word in them can be added to what you study.
 
+The meanings and sentences were put together with AI from the open sources listed in
+[dictionary/LICENSE.md](dictionary/LICENSE.md) and checked by program, but **not yet confirmed by a person**: use "内容有错"
+on a card for a mistake, and please report it.
+
 ## Install
 
 | | |
