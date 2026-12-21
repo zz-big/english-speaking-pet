@@ -3,12 +3,10 @@ import contextlib
 import functools
 import datetime as dt
 import sqlite3
-import tempfile
 import types
 import unittest
 from unittest import mock
 from zoneinfo import ZoneInfo
-from pathlib import Path
 
 from pet.agent.runtime import RETRY_TEMPERATURE, Runner
 from pet.storage.store import Database
@@ -32,7 +30,7 @@ from pet.sessions.desk import Desk
 from pet.sessions.rounds import Cards, Round, RoundKind
 from pet.sessions.judging import Verdict
 from pet.sessions.views import Studied
-from support import Book, answered, to_translate
+from support import Book, answered, folder, to_translate
 
 Sessions = functools.partial(factory.Sessions, background=Inline)  # model work in the background runs at once
 
@@ -66,11 +64,10 @@ def models(reply=("Hi! ", "How was your day?"), fail=(), facts=(), sent=None):
 
 class SessionCase(unittest.TestCase):
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        Book(Path(tmp.name) / "content.db")
+        tmp = folder(self)
+        Book(tmp / "content.db")
         self.clock = FixedClock(dt.datetime(2026, 12, 19, 10, tzinfo=dt.timezone.utc), ZoneInfo("Asia/Shanghai"))
-        self.db = Database(Path(tmp.name) / "user.db", Path(tmp.name) / "content.db", self.clock)
+        self.db = Database(tmp / "user.db", tmp / "content.db", self.clock)
         self.records = self.db.records()
         self.records.settings.save(deck="daily")
 

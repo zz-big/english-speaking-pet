@@ -73,7 +73,7 @@ def check(root=DICTIONARY):
     seen_id, seen_en, live = {}, {}, set()
     words = root / "words"
     for path in sorted(words.glob("*.jsonl")):
-        rel = path.relative_to(root)
+        rel = path.relative_to(root).as_posix()
         if len(path.stem) != 1 or not path.stem.isalpha() or not path.stem.islower():
             problems.append(f"{rel}: a words file is named by one lowercase letter")
         last = ""
@@ -117,10 +117,10 @@ def check(root=DICTIONARY):
         ids.append(d["id"])
     for path in sorted((root / "decks").glob("*.txt")):
         if path.stem not in ids:
-            problems.append(f"{path.relative_to(root)}: no deck {path.stem!r} in decks.json")
+            problems.append(f"{path.relative_to(root).as_posix()}: no deck {path.stem!r} in decks.json")
     for deck in ids:
         path = root / "decks" / f"{deck}.txt"
-        rel = path.relative_to(root)
+        rel = path.relative_to(root).as_posix()
         if not path.exists():
             problems.append(f"{rel}: missing, decks.json lists the deck")
             continue

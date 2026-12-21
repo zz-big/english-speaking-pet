@@ -1,6 +1,8 @@
 """What several test files share: a small library, records on it, and a learner who answers the drill."""
 import datetime as dt
 import functools
+import json
+import os
 import re
 import sqlite3
 import tempfile
@@ -31,6 +33,21 @@ Sessions = functools.partial(factory.Sessions, background=Inline)  # model work 
 def answered(exercise, mistakes=0, hints=0, seconds=0.0, slips=1, objection=None, **rest):
     """An answer to log, its score spelled out."""
     return Answer(exercise, Score(mistakes, hints, slips, objection), seconds, **rest)
+
+
+def folder(case):
+    """A folder for the test's databases. Windows keeps an open file, and nothing closes the records while a test runs
+    the app, so what cannot be deleted there is left."""
+    return Path(case.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=os.name == "nt")))
+
+
+def without_folder(text, folder):
+    """The text of a snapshot, the same whatever folder and system it was made on; paths may be inside JSON."""
+    for inside_json in (True, False):
+        root, sep = (json.dumps(s, ensure_ascii=False)[1:-1] if inside_json else s for s in (str(folder), os.sep))
+        paths = re.compile(re.escape(root) + rf"(?:{re.escape(sep)}[\w.-]+)*")
+        text = paths.sub(lambda m, root=root, sep=sep: m[0].replace(root, "<dir>").replace(sep, "/"), text)
+    return text
 
 
 def spoken(text):
@@ -70,9 +87,8 @@ class Book:
 
 class StoreCase(unittest.TestCase):
     def setUp(self):
-        self.dir = tempfile.TemporaryDirectory()
-        self.addCleanup(self.dir.cleanup)
-        self.content = Path(self.dir.name) / "content.db"
+        self.dir = folder(self)
+        self.content = self.dir / "content.db"
         self.clock = FixedClock(dt.datetime(2026, 12, 19, 10, tzinfo=dt.timezone.utc), ZoneInfo("Asia/Shanghai"))
         self.book = Book(self.content)
         self.db = self.open()
@@ -84,7 +100,7 @@ class StoreCase(unittest.TestCase):
             self.addCleanup(patch.stop)
 
     def open(self, name="user.db"):
-        return Database(Path(self.dir.name) / name, self.content, self.clock)
+        return Database(self.dir / name, self.content, self.clock)
 
     def player(self, **kw):
         return Player(self.book, **kw)

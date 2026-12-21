@@ -14,11 +14,9 @@ import os
 import random
 import re
 import sys
-import tempfile
 import threading
 import types
 import unittest
-from pathlib import Path
 from unittest import mock
 from zoneinfo import ZoneInfo
 
@@ -35,7 +33,7 @@ from pet.sessions.background import Inline
 from pet.sessions.exercises import choose
 from pet.storage.store import Database
 from pet.voice.audio import SayVoice
-from support import answered, to_translate
+from support import answered, folder, to_translate, without_folder
 from test_screens import NOW, SNAPSHOTS, chat_models, library
 
 Sessions = functools.partial(factory.Sessions, background=Inline)
@@ -148,9 +146,7 @@ class Played(Page):
 
 class Desktop(unittest.TestCase):
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.dir = Path(tmp.name)
+        self.dir = folder(self)
         library(self.dir / "content.db")
         random.seed(0)
         ticks = itertools.count()
@@ -184,7 +180,7 @@ class Desktop(unittest.TestCase):
                              app=app).run()
             except AssertionError as e:  # the script and the pages went different ways: show where
                 raise AssertionError("\n".join([str(e), *(line[:160] for line in page.lines[-12:])])) from None
-        text = ("\n".join(page.lines) + "\n").replace(str(self.dir), "<dir>")
+        text = without_folder("\n".join(page.lines) + "\n", self.dir)
         if name:
             path = SNAPSHOTS / f"desktop-{name}.txt"
             if os.environ.get("UPDATE_SNAPSHOTS") or not path.exists():

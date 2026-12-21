@@ -131,7 +131,7 @@ class Storage(StoreCase):
         self.assertEqual(self.q("SELECT COUNT(*) FROM skill"), [(0,)])
 
     def test_a_database_before_objections_is_stepped_to_them(self):
-        path = Path(self.dir.name) / "old.db"
+        path = self.dir / "old.db"
         before = re.sub(r"(outcome TEXT NOT NULL),[^\n]*\n  objection TEXT\);", r"\1);", sql.USER_SCHEMA)
         self.assertNotIn("objection", before)
         with contextlib.closing(sqlite3.connect(path, isolation_level=None)) as conn:  # as it was at version 0

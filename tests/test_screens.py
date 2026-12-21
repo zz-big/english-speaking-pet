@@ -11,7 +11,6 @@ import itertools
 import os
 import random
 import sqlite3
-import tempfile
 import time
 import types
 import unittest
@@ -36,7 +35,7 @@ from pet.core.clock import FixedClock
 from pet.core.rules import Objection, Vote
 from pet.texts import Menu
 from pet.sessions.exercises import choose
-from support import answered, to_translate
+from support import answered, folder, to_translate, without_folder
 
 SNAPSHOTS = Path(__file__).resolve().parent / "snapshots"
 NOW = dt.datetime(2026, 12, 18, 2, 0, tzinfo=dt.timezone.utc)  # 10:00 in Shanghai
@@ -182,13 +181,12 @@ def chat_models():
 
 class Screens(unittest.TestCase):
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.dir = Path(tmp.name)
+        self.dir = folder(self)
         library(self.dir / "content.db")
         random.seed(0)
         os.environ["TZ"] = "Asia/Shanghai"  # article dates are shown in the computer's zone
-        time.tzset()
+        if hasattr(time, "tzset"):  # not on Windows
+            time.tzset()
         ticks = itertools.count()
         for patch in (mock.patch.object(ui, "TTY", False), mock.patch.object(exercises, "PAUSE_NOTE", 0),
                       mock.patch("time.perf_counter", lambda: float(next(ticks)))):
@@ -212,7 +210,7 @@ class Screens(unittest.TestCase):
                 run()
             except (EOFError, StopIteration):
                 print("[keys ran out]")
-        text = out.getvalue().replace(str(self.dir), "<dir>")
+        text = without_folder(out.getvalue(), self.dir)
         path = SNAPSHOTS / f"{name}.txt"
         if os.environ.get("UPDATE_SNAPSHOTS") or not path.exists():
             path.write_text(text)
