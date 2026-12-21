@@ -9,7 +9,7 @@
   $base = if ($env:TAOTAO_DOWNLOAD) { $env:TAOTAO_DOWNLOAD } else { "__REPO__/releases/download/v$version" }
   if (-not [Environment]::Is64BitOperatingSystem) { throw 'Taotao needs 64-bit Windows' }
   $app = Join-Path $env:LOCALAPPDATA 'Programs\Taotao'
-  $running = Get-Process -Name Taotao, talk -ErrorAction SilentlyContinue |
+  $running = Get-Process -Name Taotao, taotao-cli -ErrorAction SilentlyContinue |
     Where-Object { $_.Path -and $_.Path.StartsWith("$app\", [StringComparison]::OrdinalIgnoreCase) }
   if ($running) { throw 'Taotao is running; quit it first' }
   if ($version -like '_*') {  # run from the source folder: make the app here first
@@ -52,13 +52,13 @@
   $link.Save()
 
   $bin = Join-Path $HOME '.local\bin'
-  $talk = Join-Path $bin 'talk.cmd'
-  if ((Test-Path $talk) -and -not (Select-String -Quiet -SimpleMatch -Encoding Oem '\talk.exe"' $talk)) {
-    Write-Host "$talk is another program: left alone"
+  $cli = Join-Path $bin 'taotao.cmd'
+  if ((Test-Path $cli) -and -not (Select-String -Quiet -SimpleMatch -Encoding Oem '\taotao-cli.exe"' $cli)) {
+    Write-Host "$cli is another program: left alone"
   } else {
     New-Item -ItemType Directory -Force -Path $bin | Out-Null
     # In the code page cmd reads it in, as the folder's name may be the learner's, in Chinese.
-    Set-Content -Encoding Oem -Path $talk -Value "@echo off`r`n`"$app\talk.exe`" %*"
+    Set-Content -Encoding Oem -Path $cli -Value "@echo off`r`n`"$app\taotao-cli.exe`" %*"
     # Read and written as it stands, or the %NAMES% in it would be replaced for good.
     $path = (Get-Item 'HKCU:\Environment').GetValue('Path', '', 'DoNotExpandEnvironmentNames')
     if (@($path -split ';' | ForEach-Object { [Environment]::ExpandEnvironmentVariables($_).TrimEnd('\') }) -notcontains $bin) {
@@ -66,6 +66,6 @@
       [Environment]::SetEnvironmentVariable('TAOTAO_REFRESH', $null, 'User')  # tells Windows that it changed
     }
   }
-  Write-Host 'Installed. Open Taotao from the Start menu, or run talk in a new terminal.'
+  Write-Host 'Installed. Open Taotao from the Start menu, or run taotao in a new terminal.'
   if ($env:TAOTAO_OPEN -ne 'no') { Start-Process $start }
 }

@@ -22,7 +22,7 @@ TYPED = sys.platform.startswith("linux")  # the terminal only, typed: no microph
 
 
 def main():
-    ap = argparse.ArgumentParser(prog="talk", description=__doc__)
+    ap = argparse.ArgumentParser(prog="taotao", description=__doc__)
     ap.add_argument("--mute", action="store_true", help=Errors.mute)
     ap.add_argument("--tech", action="store_true", help=Errors.tech)
     ap.add_argument("--app", action="store_true", help=Errors.app)

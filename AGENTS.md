@@ -13,10 +13,10 @@ Windows support is written but not yet tried on Windows), `agent.md` (the models
 sh packaging/install.sh                   # make the standalone app and install or update it (Windows: packaging\install.ps1)
 uv run --group package python packaging/build.py <folder>  # what a release holds, for this system only
 sh tests/try_install.sh <folder>          # install, update and uninstall that, in a home folder of its own
-talk --uninstall                          # the installed app; also Uninstall in its settings
+taotao --uninstall                        # the installed app; also Uninstall in its settings
 uv run python scripts/icon.py             # redraw assets/ (app icon, menu bar) from the cat's pose
-./talk                                    # run in the terminal (--mute: no speech; --tech: technical data only)
-./talk --app                              # run in a desktop window
+./taotao                                  # run in the terminal (--mute: no speech; --tech: technical data only)
+./taotao --app                            # run in a desktop window
 uv run python -m unittest discover tests  # no models or mic; after every change
 uv run --group dev ruff check .           # after every change
 UPDATE_SNAPSHOTS=1 uv run python -m unittest discover tests -k test_screens -k test_desktop   # then review the diff
@@ -26,9 +26,9 @@ uv run python scripts/content/build.py    # check the dictionary and rebuild dat
 uv run python scripts/content/review.py   # confirm, edit or reject draft words
 ```
 
-On Windows: `.\setup.cmd`, `.\talk.cmd`, and `$env:PYTHONUTF8 = '1'` before running the tests or scripts.
+On Windows: `.\setup.cmd`, `.\taotao.cmd`, and `$env:PYTHONUTF8 = '1'` before running the tests or scripts.
 
-`PET_DB` points at another user database (backups then go beside it, not to `~/Taotao`), `PET_CONFIG` at another
+`PET_DB` points at another user database (backups then go beside it), `PET_CONFIG` at another
 config file, `PET_MIC` replaces the ffmpeg input (e.g. a wav file).
 
 ## Structure

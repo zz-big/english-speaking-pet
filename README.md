@@ -20,9 +20,9 @@ Taotao is an offline English speaking partner for Chinese adult learners: a blac
 
 | Platform | What you get |
 |---|---|
-| macOS 15+ (Apple silicon) | Desktop app and the `talk` command |
-| Windows (x64) | Desktop app and the `talk` command. **Not yet tried on Windows** |
-| Linux (x64, arm64): Ubuntu 24.04, Debian 13, Fedora 40 or newer | The `talk` command only, typed: no microphone or speech |
+| macOS 15+ (Apple silicon) | Desktop app and the `taotao` command |
+| Windows (x64) | Desktop app and the `taotao` command. **Not yet tried on Windows** |
+| Linux (x64, arm64): Ubuntu 24.04, Debian 13, Fedora 40 or newer | The `taotao` command only, typed: no microphone or speech |
 
 ## Install
 
@@ -46,41 +46,39 @@ The script downloads the latest release for your system, checks its SHA-256 and 
 - **Windows**: the app in `%LOCALAPPDATA%\Programs\Taotao`, with a Start menu entry.
 - **Linux**: the program in `~/.local/share/taotao/app`.
 
-The `talk` command goes in `~/.local/bin`. If your terminal cannot find it, add that folder to your `PATH`.
+The `taotao` command goes in `~/.local/bin`. If your terminal cannot find it, add that folder to your `PATH`.
 
 ### Get started
 
-Open Taotao, or run `talk` on Linux, choose a word list and let it download its models: about 5 GB, or 3 GB on Linux. They come from Hugging Face, or from ModelScope where that cannot be reached, and a download that was cut off goes on where it stopped. After that it works offline.
+Open Taotao, or run `taotao` on Linux, choose a word list and let it download its models: about 5 GB, or 3 GB on Linux. They come from Hugging Face, or from ModelScope where that cannot be reached, and a download that was cut off goes on where it stopped. After that it works offline.
 
 On macOS, allow the microphone when you first speak.
 
 ### Update
 
-Taotao does not check for updates on its own. **设置 > 关于** (Settings > About) shows your version and links to the latest release; in a terminal, `talk --version` prints it.
+Taotao does not check for updates on its own. **设置 > 关于** (Settings > About) shows your version and links to the latest release; in a terminal, `taotao --version` prints it.
 
 To update, quit Taotao and run the install command again. Your learning records, settings and models are kept.
 
 ### Uninstall
 
-Choose **设置 > 卸载** (Settings > Uninstall), or run `talk --uninstall`. This deletes the app, the models **and your learning records**. To keep a copy of the records in `~/Taotao`, untick the box, or add `--keep-records`.
+Choose **设置 > 卸载** (Settings > Uninstall), or run `taotao --uninstall`. This deletes the app, the models **and your learning records**. To keep a copy of the records in `~/.taotao/backups`, untick the box, or add `--keep-records`.
 
 ## Usage
 
 ```bash
-talk          # practise in the terminal
-talk --mute   # without reading aloud
-talk --app    # open the desktop window
+taotao          # practise in the terminal
+taotao --mute   # without reading aloud
+taotao --app    # open the desktop window
 ```
 
-See `talk --help`.
+See `taotao --help`.
 
-To use another local model, an OpenAI-compatible server or a cloud service, copy [config.example.toml](config.example.toml) to `config.toml` in the data folder and follow its comments:
+To use another local model, an OpenAI-compatible server or a cloud service, copy [config.example.toml](config.example.toml) to `~/.taotao/config.toml` and follow its comments.
 
-| Platform | Data folder |
-|---|---|
-| macOS | `~/Library/Application Support/Taotao` |
-| Windows | `%LOCALAPPDATA%\Taotao` |
-| Linux | `~/.local/share/taotao` |
+### Your data
+
+Everything is in `~/.taotao`, on every system: learning records in `data/`, their backups in `backups/`, `models/`, `logs/` and `config.toml`.
 
 ## The dictionary
 
@@ -108,7 +106,7 @@ The result is the same standalone app; the source folder is no longer needed. An
 
 ```bash
 ./setup                                   # packages and the word library
-./talk --app                              # run from source
+./taotao --app                            # run from source
 uv run python -m unittest discover tests  # no models or microphone needed
 ```
 

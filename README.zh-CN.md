@@ -20,9 +20,9 @@
 
 | 系统 | 有什么 |
 |---|---|
-| macOS 15 及以上（Apple 芯片） | 桌面 App 和 `talk` 命令 |
-| Windows（x64） | 桌面 App 和 `talk` 命令。**还没有在 Windows 上试过** |
-| Linux（x64、arm64）：Ubuntu 24.04、Debian 13、Fedora 40 或更新的版本 | 只有 `talk` 命令，只打字，不录音、不朗读 |
+| macOS 15 及以上（Apple 芯片） | 桌面 App 和 `taotao` 命令 |
+| Windows（x64） | 桌面 App 和 `taotao` 命令。**还没有在 Windows 上试过** |
+| Linux（x64、arm64）：Ubuntu 24.04、Debian 13、Fedora 40 或更新的版本 | 只有 `taotao` 命令，只打字，不录音、不朗读 |
 
 ## 安装
 
@@ -46,41 +46,39 @@ irm https://github.com/zz-big/english-speaking-pet/releases/latest/download/inst
 - **Windows**：App 装到 `%LOCALAPPDATA%\Programs\Taotao`，并加入开始菜单。
 - **Linux**：程序装到 `~/.local/share/taotao/app`。
 
-`talk` 命令放在 `~/.local/bin`。终端找不到它时，把这个目录加进 `PATH`。
+`taotao` 命令放在 `~/.local/bin`。终端找不到它时，把这个目录加进 `PATH`。
 
 ### 开始使用
 
-打开 Taotao（Linux 运行 `talk`），选一本词书，等它下载模型：约 5 GB，Linux 约 3 GB。模型从 Hugging Face 下载，连不上时自动改用 ModelScope，中断后会接着下。之后就可以离线使用。
+打开 Taotao（Linux 运行 `taotao`），选一本词书，等它下载模型：约 5 GB，Linux 约 3 GB。模型从 Hugging Face 下载，连不上时自动改用 ModelScope，中断后会接着下。之后就可以离线使用。
 
 macOS 第一次开口说话时，请允许使用麦克风。
 
 ### 更新
 
-Taotao 不会自己检查更新。**设置 > 关于** 里有当前版本和最新版本的链接，在终端里用 `talk --version` 查看版本。
+Taotao 不会自己检查更新。**设置 > 关于** 里有当前版本和最新版本的链接，在终端里用 `taotao --version` 查看版本。
 
 更新时先退出 Taotao，再运行一次安装命令。学习记录、设置和模型都会保留。
 
 ### 卸载
 
-在 **设置 > 卸载** 里操作，或运行 `talk --uninstall`。程序、模型**和学习记录**会一起删除。想在 `~/Taotao` 留一份学习记录的备份，就取消勾选，或加上 `--keep-records`。
+在 **设置 > 卸载** 里操作，或运行 `taotao --uninstall`。程序、模型**和学习记录**会一起删除。想在 `~/.taotao/backups` 留一份学习记录的备份，就取消勾选，或加上 `--keep-records`。
 
 ## 使用
 
 ```bash
-talk          # 在终端里练
-talk --mute   # 不朗读
-talk --app    # 打开桌面窗口
+taotao          # 在终端里练
+taotao --mute   # 不朗读
+taotao --app    # 打开桌面窗口
 ```
 
-其他选项见 `talk --help`。
+其他选项见 `taotao --help`。
 
-想换成其他本地模型、OpenAI 兼容服务或云端服务，把 [config.example.toml](config.example.toml) 复制到数据目录，改名为 `config.toml`，按注释填写：
+想换成其他本地模型、OpenAI 兼容服务或云端服务，把 [config.example.toml](config.example.toml) 复制为 `~/.taotao/config.toml`，按注释填写。
 
-| 系统 | 数据目录 |
-|---|---|
-| macOS | `~/Library/Application Support/Taotao` |
-| Windows | `%LOCALAPPDATA%\Taotao` |
-| Linux | `~/.local/share/taotao` |
+### 数据放在哪里
+
+三个系统都放在 `~/.taotao`：学习记录在 `data/`，备份在 `backups/`，另有 `models/`、`logs/` 和 `config.toml`。
 
 ## 词典
 
@@ -108,7 +106,7 @@ sh packaging/install.sh
 
 ```bash
 ./setup                                   # 装依赖，生成词库
-./talk --app                              # 从源码运行
+./taotao --app                            # 从源码运行
 uv run python -m unittest discover tests  # 不需要模型和麦克风
 ```
 

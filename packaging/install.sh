@@ -5,7 +5,6 @@
 set -eu
 
 fail() { echo "安装没有完成：$*" >&2; exit 1; }
-running() { pgrep -f "$1" >/dev/null 2>&1; }
 
 # In a function, so that nothing runs before the whole script has arrived.
 main() {
@@ -20,15 +19,13 @@ main() {
 	esac
 	bin="$HOME/.local/bin"
 	if [ $kind = macos-arm64 ]; then
-		home="$HOME/Library/Application Support/Taotao"
 		apps="$HOME/Applications"
 		if [ -d /Applications/Taotao.app ] && [ ! -d "$apps/Taotao.app" ]; then apps=/Applications; fi
-		app="$apps/Taotao.app" made=Taotao.app program=Contents/MacOS/talk
+		app="$apps/Taotao.app" made=Taotao.app program=Contents/MacOS/taotao-cli
 	else
-		home="${XDG_DATA_HOME:-$HOME/.local/share}/taotao"
-		app="$home/app" made=taotao program=talk
+		app="${XDG_DATA_HOME:-$HOME/.local/share}/taotao/app" made=taotao program=taotao-cli
 	fi
-	if running "$app/" || running "$home/.venv/bin/python"; then fail "Taotao 正在运行，请先退出它"; fi
+	if pgrep -f "$app/" >/dev/null 2>&1; then fail "Taotao 正在运行，请先退出它"; fi
 	case $version in _*) # run from the source folder: make the app here first
 		here=$(cd "$(dirname "$0")/.." && pwd)
 		[ -f "$here/packaging/build.py" ] || fail "请用发布页上的 install.sh"
@@ -54,30 +51,22 @@ main() {
 	*) fail "在这个系统上打不开：$said" ;;
 	esac
 
-	# An earlier install had the program and its Python here, beside the records: they go, the records and models stay.
-	if [ -f "$home/installed" ] && [ -f "$home/pet/app.py" ]; then
-		for old in "$home"/* "$home"/.[!.]*; do
-			case ${old##*/} in data | models | logs | config.toml) ;; *) rm -rf "${old:?}" ;; esac
-		done
-		rm -f "${home:?}/data/content.db"
-	fi
-
 	mkdir -p "$(dirname "$app")" "$bin"
 	rm -rf "${app:?}.new"
 	mv "$tmp/$made" "$app.new"
 	rm -rf "${app:?}"
 	mv "$app.new" "$app"
 
-	talk="$bin/talk"
-	if [ -L "$talk" ] || grep -q '^# taotao$' "$talk" 2>/dev/null; then rm -f "${talk:?}"; fi
-	if [ -e "$talk" ]; then
-		echo "$talk 是别的程序，没动它"
+	cli="$bin/taotao"
+	if [ -L "$cli" ]; then rm -f "${cli:?}"; fi
+	if [ -e "$cli" ]; then
+		echo "$cli 是别的程序，没动它"
 	else
-		ln -s "$app/$program" "$talk"
+		ln -s "$app/$program" "$cli"
 	fi
 
 	if [ $kind != macos-arm64 ]; then
-		case ":$PATH:" in *":$bin:"*) how=talk ;; *) how=$talk ;; esac
+		case ":$PATH:" in *":$bin:"*) how=taotao ;; *) how=$cli ;; esac
 		echo "装好了。在终端运行 $how"
 	elif [ "${TAOTAO_OPEN:-}" != no ] && open "$app" 2>/dev/null; then
 		echo "装好了，已经打开：小猫在主屏幕右下角。以后从 $apps 里打开 Taotao。"

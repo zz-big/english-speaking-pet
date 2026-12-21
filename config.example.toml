@@ -1,6 +1,5 @@
 # Copy to config.toml to use other models; without it the app uses its two built-in ones. It goes in the app's data
-# folder: ~/Library/Application Support/Taotao, %LOCALAPPDATA%\Taotao or ~/.local/share/taotao; run from source, in
-# the source folder.
+# folder, ~/.taotao; run from source, in the source folder.
 # Each section is optional: leave one out to keep the built-in model for it.
 # PET_CONFIG=/path/to/other.toml points the app at another file.
 #

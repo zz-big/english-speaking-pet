@@ -73,16 +73,16 @@ class Uninstall(unittest.TestCase):
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp()).resolve()
         self.user = self.dir / "user"
-        self.home, self.app = self.user / "Library/Application Support/Taotao", self.user / "Applications/Taotao.app"
-        program(self.app / "Contents/MacOS/talk", "")
+        self.home, self.app = self.user / ".taotao", self.user / "Applications/Taotao.app"
+        program(self.app / "Contents/MacOS/taotao-cli", "")
         for part in ("data/user.db", "models/m/a.gguf", "logs/app.log", "config.toml"):
             program(self.home / part, "the learner's")
-        self.talk = self.user / ".local/bin/talk"
-        self.talk.parent.mkdir(parents=True)
-        self.talk.symlink_to(self.app / "Contents/MacOS/talk")
+        self.cli = self.user / ".local/bin/taotao"
+        self.cli.parent.mkdir(parents=True)
+        self.cli.symlink_to(self.app / "Contents/MacOS/taotao-cli")
         program(self.user / "Library/LaunchAgents/local.taotao.login.plist", f"<string>{self.app}</string>")
         for name in ("taotao-2026-01-01-100000.db", "notes.txt"):  # a copy, and a file of the learner's own
-            program(self.user / "Taotao" / name, "")
+            program(self.home / "backups" / name, "")
         if sys.platform == "darwin":
             for folder in ("WebKit", "Caches"):
                 program(self.user / "Library" / folder / "local.taotao/page", "")
@@ -114,8 +114,7 @@ class Uninstall(unittest.TestCase):
         self.app_running.kill()
         self.app_running.wait()
         self.assertEqual(self.ended(script), 0)
-        self.assertEqual(self.left(), ["Taotao/notes.txt"])
-        self.assertFalse(self.home.exists())
+        self.assertEqual(self.left(), [".taotao/backups/notes.txt"])
         if sys.platform == "darwin":
             self.assertEqual(self.reset.read_text(), "reset Microphone local.taotao\n")
 
@@ -123,7 +122,8 @@ class Uninstall(unittest.TestCase):
         self.app_running.kill()
         self.app_running.wait()
         self.assertEqual(self.ended(self.uninstall("keep")), 0)
-        self.assertEqual(self.left(), ["Taotao/config.toml", "Taotao/notes.txt", "Taotao/taotao-2026-01-01-100000.db"])
+        self.assertEqual(self.left(), [".taotao/backups/notes.txt", ".taotao/backups/taotao-2026-01-01-100000.db",
+                                       ".taotao/config.toml"])
 
     def test_only_the_app_is_taken_and_only_its_own_ways_in(self):
         self.app_running.kill()
@@ -131,10 +131,10 @@ class Uninstall(unittest.TestCase):
         before = self.left()
         self.assertEqual(self.ended(self.uninstall("forget", app=self.user / "Library")), 1)  # not the app
         self.assertEqual(self.left(), before)
-        self.talk.unlink()
-        program(self.talk, "another program")
+        self.cli.unlink()
+        program(self.cli, "another program")
         self.assertEqual(self.ended(self.uninstall("forget")), 0)
-        self.assertEqual(self.left(), [".local/bin/talk", "Taotao/notes.txt"])
+        self.assertEqual(self.left(), [".local/bin/taotao", ".taotao/backups/notes.txt"])
 
     def test_the_source_folder_cannot_be_uninstalled(self):
         self.assertIsNone(Installed.here())
@@ -142,4 +142,4 @@ class Uninstall(unittest.TestCase):
     def test_the_whole_app_is_what_is_taken(self):
         inside = Path("/Applications/Taotao.app/Contents/MacOS/Taotao")
         self.assertEqual(Installed(inside, platform="darwin").app, Path("/Applications/Taotao.app"))
-        self.assertEqual(Installed(Path("/opt/taotao/talk"), platform="linux").app, Path("/opt/taotao"))
+        self.assertEqual(Installed(Path("/opt/taotao/taotao-cli"), platform="linux").app, Path("/opt/taotao"))

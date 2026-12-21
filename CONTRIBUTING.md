@@ -9,10 +9,10 @@ macOS needs `brew install uv llama.cpp ffmpeg`; on Windows `setup.cmd` says what
 
 ```bash
 ./setup        # packages and the word library
-./talk --app   # the desktop app; ./talk for the terminal
+./taotao --app   # the desktop app; ./taotao for the terminal
 ```
 
-On Windows: `.\setup.cmd`, then `.\talk.cmd --app`. Set `PET_DB=/some/other/user.db` to try things without touching
+On Windows: `.\setup.cmd`, then `.\taotao.cmd --app`. Set `PET_DB=/some/other/user.db` to try things without touching
 your own learning records.
 
 ## Before a pull request

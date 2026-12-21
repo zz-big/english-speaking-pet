@@ -33,7 +33,7 @@ a = Analysis([str(ROOT / "packaging/start.py")], pathex=[str(ROOT)], binaries=bi
              excludes=["tkinter", "ruff"] + ([] if MAC or WINDOWS else ["webview"]))
 pyz = PYZ(a.pure)
 icon = str(ROOT / "assets" / ("icon.icns" if MAC else "icon.ico"))
-programs = [EXE(pyz, a.scripts, exclude_binaries=True, name="talk", console=True, icon=icon)]
+programs = [EXE(pyz, a.scripts, exclude_binaries=True, name="taotao-cli", console=True, icon=icon)]
 if MAC or WINDOWS:
     programs.insert(0, EXE(pyz, a.scripts, exclude_binaries=True, name="Taotao", console=False, icon=icon))
 whole = COLLECT(*programs, a.binaries, a.datas, name="taotao")

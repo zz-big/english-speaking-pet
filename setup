@@ -42,4 +42,4 @@ else
   exit 1
 fi
 
-step "完成。运行 ./talk 开始练习，第一次会下载模型"
+step "完成。运行 ./taotao 开始练习，第一次会下载模型"

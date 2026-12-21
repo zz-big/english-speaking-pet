@@ -155,7 +155,7 @@
 | 模块 | 职责 |
 |---|---|
 | `pet/config.py` | 唯一读取环境变量和 `config.toml` 的地方 |
-| `pet/app.py` | 构建存储、模型、语音、`ModelChoice` 和 `Sessions`，检查模型文件，把模型加载提示接到界面上，然后启动界面。`./talk` 启动 CLI；`./talk --app` 打开桌面窗口 |
+| `pet/app.py` | 构建存储、模型、语音、`ModelChoice` 和 `Sessions`，检查模型文件，把模型加载提示接到界面上，然后启动界面。`./taotao` 启动 CLI；`./taotao --app` 打开桌面窗口 |
 | `scripts/content/check.py` | 词典格式，以校验器的形式 |
 | `scripts/content/build.py` | 校验通过后，把词典生成 `content.db` |
 | `scripts/content/review.py` | 确认、修改（立即校验）或删除草稿词 |
@@ -261,8 +261,8 @@ macOS 和 Windows 的功能和数据一致，Linux 只有终端版。Windows 部
 | 朗读 | `say` | PowerShell 调系统自带的 `System.Speech`（SAPI），选第一个英语语音，一行一个进程，停止就结束进程。PowerShell 启动加载约要 1 秒，所以说一行时就先起好下一行的进程等着；语速按 SAPI 的对数刻度换算，0 对应每分钟 165 词 | `voice/audio.py`：`Speaker` 下的 `SayVoice`、`SapiVoice` |
 | 子进程 | `start_new_session`：终端里的 Ctrl+C 不会打断 llama-server、ffmpeg 和朗读 | `CREATE_NEW_PROCESS_GROUP`，作用相同；`CREATE_NO_WINDOW` 不弹出控制台窗口 | `llm/llama.py`、`voice/audio.py` 的 `DETACHED` |
 | 退出 | SIGHUP、SIGTERM 转成正常退出，走 `with models` 的清理。被强制结束时来不及清理，所以 llama-server 的输入接一根只有软件握着的管道，软件一没，管道关闭，它就跟着结束（`llm/llama.py` 的 `WITH_US`） | 没有 SIGHUP，关掉控制台时来不及清理：软件启动时把自己放进一个"最后一个句柄关闭就结束全部进程"的 Job Object，之后启动的子进程都在里面，软件不管怎么退出它们都跟着结束 | `app.py` |
-| 文本编码 | 默认 UTF-8 | 默认是系统代码页（中文系统为 GBK），所以 `talk.cmd` 用 `-X utf8` 启动 Python，安装脚本设 `PYTHONUTF8=1`；在 Windows 上跑测试也要设它 | `talk.cmd`、`scripts/setup.ps1` |
-| 从源码运行 | `setup`、`talk`（sh），brew 装 uv、llama.cpp、ffmpeg | `.\setup.cmd`（调用 `scripts/setup.ps1`，带 BOM，Windows PowerShell 5.1 才读得对中文）、`.\talk.cmd`；缺工具时列出 winget 命令，没有英文语音时提示去系统设置添加。`.cmd` 和 `.ps1` 在 git 里固定为 CRLF | 仓库根目录 |
+| 文本编码 | 默认 UTF-8 | 默认是系统代码页（中文系统为 GBK），所以 `taotao.cmd` 用 `-X utf8` 启动 Python，安装脚本设 `PYTHONUTF8=1`；在 Windows 上跑测试也要设它 | `taotao.cmd`、`scripts/setup.ps1` |
+| 从源码运行 | `setup`、`taotao`（sh），brew 装 uv、llama.cpp、ffmpeg | `.\setup.cmd`（调用 `scripts/setup.ps1`，带 BOM，Windows PowerShell 5.1 才读得对中文）、`.\taotao.cmd`；缺工具时列出 winget 命令，没有英文语音时提示去系统设置添加。`.cmd` 和 `.ps1` 在 git 里固定为 CRLF | 仓库根目录 |
 | 模型加速 | llama.cpp 用 Metal | Vulkan 版，N 卡、A 卡和核显都能用 | — |
 | 词典审校的编辑器 | 没设 `EDITOR` 时用 `vi` | 用记事本 | `scripts/content/review.py` |
 | 桌面窗口 | pywebview → WKWebView | pywebview → WebView2（Windows 11 自带） | `desktop/window.py` |

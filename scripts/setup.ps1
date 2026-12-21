@@ -37,4 +37,4 @@ if (Test-Path data/content.db) {
   exit 1
 }
 
-Step '完成。运行 .\talk.cmd 开始练习，第一次会下载模型'
+Step '完成。运行 .\taotao.cmd 开始练习，第一次会下载模型'

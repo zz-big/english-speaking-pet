@@ -11,19 +11,9 @@ CODE = Path(__file__).resolve().parent.parent  # in the packaged app, the folder
 PACKAGED = getattr(sys, "frozen", False)
 
 
-def _home():
-    """The learner's records, the models and config.toml: beside the code when run from source, in a folder of their
-    own for the packaged app, so that updating or moving it leaves them alone."""
-    if not PACKAGED:
-        return CODE
-    if sys.platform == "win32":
-        return Path(os.environ["LOCALAPPDATA"]) / "Taotao"
-    if sys.platform == "darwin":
-        return Path.home() / "Library/Application Support/Taotao"
-    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "taotao"
-
-
-HOME = _home()
+# The learner's records and their backups, the models, the logs and config.toml: beside the code when run from source,
+# in one folder of their own for the packaged app, so that updating or moving it leaves them alone.
+HOME = Path.home() / ".taotao" if PACKAGED else CODE
 
 
 def about():
@@ -102,8 +92,7 @@ class Config:
             # PET_DB lets tests run the real program without touching real progress.
             user_db=Path(os.environ.get("PET_DB", data / "user.db")),
             content_db=library,
-            # Where the learner finds them; not Documents, which many computers copy to a cloud.
-            backups=Path(os.environ["PET_DB"]).parent / "backups" if "PET_DB" in os.environ else Path.home() / "Taotao",
+            backups=Path(os.environ["PET_DB"]).parent / "backups" if "PET_DB" in os.environ else root / "backups",
             logs=root / "logs",
             asr_choices=_choices(table.get("asr"), builtin_asr, root, speech=True),
             llm_choices=_choices(table.get("llm"), builtin_llm, root, speech=False),

@@ -58,7 +58,7 @@ class Layout(unittest.TestCase):
     def test_chinese_only_where_the_learner_reads_it(self):
         """Code, comments, scripts and config are English. Chinese belongs to what the learner reads (texts.py,
         the setup scripts, README.zh-CN.md, the dictionary) and to test data. Docs may be either."""
-        names = ("talk", "talk.cmd", "setup.cmd", "config.example.toml", "pyproject.toml", "AGENTS.md")
+        names = ("taotao", "taotao.cmd", "setup.cmd", "config.example.toml", "pyproject.toml", "AGENTS.md")
         web = PET / "desktop" / "web"
         page_sources = (path for path in web.rglob("*") if path.suffix in {".html", ".css", ".js"})
         files = [*PET.rglob("*.py"), *page_sources, *SCRIPTS.rglob("*.py"),

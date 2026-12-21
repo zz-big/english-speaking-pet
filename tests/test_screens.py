@@ -248,7 +248,7 @@ class Screens(unittest.TestCase):
         for objection in (None, None, Objection.FINE, Objection.MISHEARD):
             records.progress.log("s:this is sentence0", "say", objection=objection)
         records.progress.log("s:this is sentence0", "translate", mistakes=2)
-        self.check("tech", lambda: stats.tech(Sessions(records)), Keys([]))  # ./talk --tech
+        self.check("tech", lambda: stats.tech(Sessions(records)), Keys([]))  # ./taotao --tech
 
     def test_switching_models(self):
         (self.dir / "config.toml").write_text('''

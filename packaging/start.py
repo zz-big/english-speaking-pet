@@ -1,4 +1,4 @@
-"""Where the packaged app begins: Taotao opens the window, talk is the terminal's command."""
+"""Where the packaged app begins: Taotao opens the window, taotao-cli is the terminal's taotao."""
 import os
 import subprocess
 import sys
