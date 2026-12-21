@@ -38,6 +38,7 @@ class Model:
     name: str = ""
     api: AsrApi = AsrApi.CHAT
     key: str = ""
+    device: str = ""  # as llama-server names it; empty, it chooses
 
     @property
     def host(self):
@@ -118,11 +119,14 @@ def _choices(kind, sections, builtin, root):
 
 
 def _model(section, root, speech, what):
-    allowed = {"label", "file", "url", "model", "api_key_env"} | ({"projector", "api"} if speech else set())
+    allowed = {"label", "file", "url", "model", "api_key_env", "device"} | ({"projector", "api"} if speech else set())
     if unknown := set(section) - allowed:
         raise ConfigError(f"[{what}]: unknown key {sorted(unknown)}")
     if bool(section.get("file")) == bool(section.get("url")):
         raise ConfigError(f"[{what}]: give either file or url")
+    device = section.get("device", "")
+    if not isinstance(device, str) or device and not section.get("file"):
+        raise ConfigError(f"[{what}]: device is a name in quotes, for a model file only")
     key = ""
     if name := section.get("api_key_env"):
         key = os.environ.get(name, "")
@@ -131,7 +135,8 @@ def _model(section, root, speech, what):
     if section.get("file"):
         if speech and not section.get("projector"):
             raise ConfigError(f"[{what}]: a speech model file needs its projector")
-        return Model(file=root / section["file"], projector=root / section["projector"] if speech else None)
+        return Model(file=root / section["file"], projector=root / section["projector"] if speech else None,
+                     device=device)
     try:
         api = AsrApi(section.get("api", AsrApi.CHAT))
     except ValueError:

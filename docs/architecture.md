@@ -192,6 +192,7 @@ dictionary/ ──校验──► 生成 ──► data/content.db   只读，�
 - 内置对话模型跑在 llama-server 上，两个通道各 8,192 token，分别用于聊天和检查，判分不用排在回复后面。
 - `config.toml` 可以列出其他后端：模型文件、OpenAI 兼容服务或云端服务（语音识别还可以用 `/audio/transcriptions`）。由 `app.py` 构建选中的那个，其他模块都不知道用的是哪个。
 - 生命周期：`ServerModels` 和软件同生同灭。`app.py` 在打开界面前调用 `start()`，在后台线程里为每个本地模型文件启动 llama-server；调用来得比加载完更早时等待，并提示一次"正在加载"。离开 `with models` 时停掉所有服务，包括还在加载的；关闭 App 窗口、CLI 里退出、Ctrl+C、关终端窗口（SIGHUP）和 SIGTERM 都会走到这里（Windows 见第 8 节）。切换模型时旧服务立即停止、新服务在后台启动。配置成 url 的模型不启动任何进程。
+- 显存：llama-server 启动时按空闲显存决定把模型的多少放进显卡，其余留给 CPU。Windows 上两个模型依次加载，先对话、后语音识别，否则两边会把同一份空闲显存都算成自己的。自动分配不合适时，在 `config.toml` 里用 `device` 指定。
 
 ## 6. 扩展点
 

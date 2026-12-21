@@ -2,6 +2,7 @@ import base64
 import contextlib
 import io
 import json
+import sys
 import threading
 import wave
 
@@ -13,6 +14,9 @@ from .llama import MALFORMED, LlamaServer, post, post_form, stream
 # Separate slots keep the chat prompt cached while corrections run (llama-server started here only).
 CHAT_SLOT, CHECK_SLOT = 0, 1
 LANGUAGE_NAMES = {Language.ENGLISH: "English", Language.CHINESE: "Chinese"}  # as the speech model writes them
+# llama-server fits a model in the video memory free as it starts, so two at once would count the same memory. A Mac
+# has one memory for everything, and room in it.
+ONE_AT_A_TIME = sys.platform == "win32"
 CHAT_TEMPERATURE = 0.7
 TRANSCRIPT_TOKENS = 300
 
@@ -59,6 +63,9 @@ class ServerModels:
             self._endpoint(kind)
 
     def _endpoint(self, kind, quiet=False):
+        if ONE_AT_A_TIME and kind == ModelKind.ASR and ModelKind.LLM in self.specs and not self._endpoints[kind]:
+            with contextlib.suppress(ModelError):  # the chat model first: it gains the most from the memory
+                self._endpoint(ModelKind.LLM, quiet)
         told = False
         lock = self._opening[kind]
         if not lock.acquire(blocking=False):
@@ -80,6 +87,8 @@ class ServerModels:
         if not spec.file:
             return Endpoint(spec.url, spec, started=False)
         args = ["--mmproj", spec.projector] if kind == ModelKind.ASR else ["--reasoning", "off"]
+        if spec.device:
+            args += ["--device", spec.device]
         server = {} if kind == ModelKind.ASR else {"slots": 2, "context": 8192}
         with self._guard:
             if self._closed:

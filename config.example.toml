@@ -22,6 +22,7 @@
 [llm]
 # A GGUF file the app runs on llama-server, relative to that folder or absolute:
 # file = "models/my-model/model.gguf"
+# device = "none"                        # only the CPU, or a name from llama-server --list-devices; else it chooses
 #
 # Or a server already running, OpenAI-compatible, with the base URL up to /v1:
 # url = "http://localhost:11434/v1"      # Ollama
@@ -39,6 +40,7 @@
 # A speech model file on llama-server, with its audio projector (Qwen3-ASR style: audio in a chat message):
 # file = "models/qwen3-asr/Qwen3-ASR-0.6B-Q8_0.gguf"
 # projector = "models/qwen3-asr/mmproj-Qwen3-ASR-0.6B-Q8_0.gguf"
+# device = "none"                        # as above
 #
 # Or a server already running. api = "chat" sends the audio in a chat message (a Qwen3-ASR model on
 # llama-server); api = "transcriptions" uses /audio/transcriptions (whisper.cpp server, OpenAI and others):

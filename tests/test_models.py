@@ -73,6 +73,20 @@ class ModelConfig(unittest.TestCase):
         c = self.config('[llm]\nurl = "https://api.example.com/v1"\nmodel = "m"\napi_key_env = "K"', {"K": "secret"})
         self.assertEqual((c.llm.name, c.llm.key, c.llm.remote, c.llm.host), ("m", "secret", True, "api.example.com"))
 
+    def test_a_model_file_can_be_kept_to_a_device(self):
+        c = self.config('[llm]\nfile = "a.gguf"\n[asr]\nfile = "b.gguf"\nprojector = "p.gguf"\ndevice = "none"')
+        self.assertEqual((c.llm.device, c.asr.device), ("", "none"))
+        for section in ('url = "http://localhost:8080/v1"\ndevice = "none"', 'file = "a.gguf"\ndevice = 1'):
+            with self.subTest(section), self.assertRaises(ConfigError):
+                self.config(f"[llm]\n{section}")
+        with mock.patch("pet.llm.models.LlamaServer") as server, \
+                ServerModels(both(c.asr, c.llm), Path("logs")) as models:
+            server.return_value.ready.return_value = "http://127.0.0.1:1"
+            models.ensure()
+        llm, asr = (call.args for call in server.call_args_list)
+        self.assertNotIn("--device", llm)
+        self.assertEqual(asr[-2:], ("--device", "none"))
+
     def test_what_cannot_work_is_refused(self):
         for text, env in (('[llm]\nfile = "a"\nurl = "http://b"', {}), ("[llm]\nmodel = 'm'", {}),
                           ('[asr]\nfile = "a.gguf"', {}), ('[llm]\nurl = "http://b"\napi_key_env = "NOPE"', {}),
@@ -162,6 +176,40 @@ class ModelFailures(unittest.TestCase):
                 models.ensure()  # already running: nothing more starts
                 self.assertEqual(len(events), 2)
             self.assertEqual(sorted(events[2:]), [("stop", "asr"), ("stop", "llm")])
+
+    def in_turn(self, fails):
+        """What started and got ready, speech being asked for while the chat model still loads."""
+        events, loaded = [], threading.Event()
+
+        class Slow:
+            def __init__(self, *args, log_path, **server):
+                self.name = log_path.stem
+                events.append(self.name)
+
+            def ready(self):
+                if self.name == "llm":
+                    loaded.wait(5)
+                    events.append("llm ready")
+                    if fails:
+                        raise ModelError("no room")
+                return "http://127.0.0.1:1"
+
+            def stop(self):
+                pass
+        with mock.patch("pet.llm.models.ONE_AT_A_TIME", True), mock.patch("pet.llm.models.LlamaServer", Slow), \
+                ServerModels(both(Model(file=Path("a")), Model(file=Path("l"))), Path("logs")) as models:
+            models.start()
+            self.wait_for(events, 1)
+            threading.Timer(0.05, loaded.set).start()
+            models._endpoint(ModelKind.ASR)
+        return events
+
+    def test_where_they_share_video_memory_speech_waits_for_the_chat_model(self):
+        for fails in (False, True):
+            with self.subTest(fails=fails):
+                events = self.in_turn(fails)
+                self.assertEqual(events[:2], ["llm", "llm ready"])
+                self.assertEqual(events.count("asr"), 1)
 
     def test_a_model_at_a_url_starts_no_server(self):
         events, fake = self.fake_servers()
