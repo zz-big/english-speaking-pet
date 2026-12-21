@@ -12,6 +12,7 @@ import itertools
 import json
 import os
 import random
+import re
 import sys
 import tempfile
 import threading
@@ -466,6 +467,12 @@ class Window(unittest.TestCase):
         self.assertTrue(asked.wait(5))
         self.desktop._send({"open": True})  # the page still has not answered
         self.assertFalse(answer.is_set())
+
+    def test_the_page_and_the_window_leave_the_folded_cat_the_same_room(self):
+        script = (window.WEB / "app.js").read_text(encoding="utf-8")
+        room = json.loads(re.search(r"const ROOM = (\[.+?\]);", script)[1])
+        added = [int(n) for n in re.findall(r"Math\.ceil\([wh]\) \+ (\d+)", script)]
+        self.assertEqual(tuple(r + a for r, a in zip(room, added, strict=True)), window.FOLDED)
 
     def test_first_seen_near_the_bottom_right_clear_of_the_dock(self):
         screens = [types.SimpleNamespace(x=0, y=0, width=1512, height=982)]

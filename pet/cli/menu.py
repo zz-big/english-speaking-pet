@@ -3,6 +3,7 @@ from functools import partial
 from . import articles, screens, stats, ui
 from .chat import Chat, confirm
 from .drill import Drill
+from .. import wording
 from ..core.ports import BackupError, DownloadError, ModelError, ModelFiles
 from ..core.rules import DayStep, Language, ModelKind
 from ..sessions.backups import Keeping
@@ -66,12 +67,12 @@ def pick_per_day(setting: Setting):
 def pick_model(setting: Setting, kind):
     options, current = setting.models(kind)
     pick = choose(Settings.llm if kind == ModelKind.LLM else Settings.asr,
-                  [(id, screens.model_label(kind, label)) for id, label in options], current)
+                  [(id, wording.model_label(kind, label)) for id, label in options], current)
     if not pick or pick == current:
         return
     switched = setting.switch_model(kind, pick)
     lines = screens.missing_models(switched.missing) if switched.missing else \
-        [screens.leaving(switched.leaving)] if switched.leaving else []
+        [wording.leaving(switched.leaving)] if switched.leaving else []
     if lines:
         ui.show(*lines)
         ui.press({"enter": Common.go_on}, gap=True)
@@ -260,7 +261,7 @@ def run(sessions: Sessions, ear, speaker):
             fetch(files)
         setting = sessions.setting()
         if leaving := setting.leaving():
-            ui.show(*map(screens.leaving, leaving))  # before anything is sent
+            ui.show(*map(wording.leaving, leaving))  # before anything is sent
             ui.press({"enter": Common.go_on}, gap=True)
         if sessions.first_run():
             pick_deck(setting, first=True)

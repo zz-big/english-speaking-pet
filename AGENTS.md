@@ -36,16 +36,17 @@ config file, `PET_MIC` replaces the ffmpeg input (e.g. a wav file).
 - Layers (`tests/test_layers.py`): `core` (values, ports, rules) imports nothing else. `storage` (SQLite, FSRS),
   `llm` (the local model runtime) and `voice` (microphone, speech, recognition) implement core's ports and import
   only `core`. `agent` holds every prompt, schema and parse of a model's answer, over core's model ports only.
-  `sessions` import only `core` and `agent`. Interfaces (`cli`, `desktop`) import only `sessions`, `core` and
-  `texts`, and get only `Sessions` (`sessions/factory.py`), which hands each session only the ports it uses (never
-  the whole `Records`, `tests/test_layers.py`). Only `app.py` wires the layers; only `config.py` reads
-  the environment, and says where the program (`CODE`) and the learner's files (`HOME`) are.
+  `sessions` import only `core` and `agent`. Interfaces (`cli`, `desktop`) import only `sessions`, `core`,
+  `texts` and `wording`, and get only `Sessions` (`sessions/factory.py`), which hands each session only the
+  ports it uses (never the whole `Records`, `tests/test_layers.py`). Only `app.py` wires the layers; only
+  `config.py` reads the environment, and says where the program (`CODE`) and the learner's files (`HOME`) are.
 - A feature's flow (what to ask, how it grades, what is logged, what comes next, how a failure is undone) is written
   once, in `sessions/`. Long work reaches the interface as a generator of events (`chat.Event`,
   `articles.Rendered`); the interface shows them and turns keys into actions (e.g. `Objection.MISHEARD`), nothing more.
 - One home each (`tests/test_layout.py`): SQL in `storage/sql.py` as named queries; prompts in `agent/`; wording
-  in `texts.py`; terminal layout in `cli/screens.py`; terminal output in `cli/ui.py`; the window's views in
-  `desktop/views.py` (the page in `desktop/web/` lays them out and holds no wording).
+  in `texts.py`, and lines both interfaces fill in the same way in `wording.py`; terminal
+  layout in `cli/screens.py`; terminal output in `cli/ui.py`; the window's views in `desktop/views.py` (the page in
+  `desktop/web/` lays them out and holds no wording).
 - Every model call can raise `ModelError`: degrade on the current screen, never exit. The prompts were measured on
   the built-in 4B; after changing one, try it on that model.
 

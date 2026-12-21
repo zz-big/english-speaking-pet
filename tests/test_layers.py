@@ -57,7 +57,7 @@ class Layers(unittest.TestCase):
     def test_interfaces_go_through_the_sessions(self):
         """An interface shows and reads input; it never picks an implementation or calls a service itself."""
         for ui in ("cli", "desktop"):
-            self.check(PET.rglob(f"{ui}/**/*.py"), {"core", "sessions", "texts", ui}, outside_ok=False)
+            self.check(PET.rglob(f"{ui}/**/*.py"), {"core", "sessions", "texts", "wording", ui}, outside_ok=False)
 
     def test_interfaces_get_only_sessions(self):
         """app.py hands an interface the sessions (sessions/factory.py), never the records or models: otherwise
@@ -143,8 +143,9 @@ class Layers(unittest.TestCase):
                     self.assertEqual(str(f.relative_to(PET).as_posix()), homes[node.attr],
                                      f"{f.relative_to(PET)}:{node.lineno} uses {owner}.{node.attr}")
 
-    def test_wording_needs_nothing(self):
+    def test_wording_needs_no_interface(self):
         self.check([PET / "texts.py"], set())
+        self.check([PET / "wording.py"], {"core", "sessions", "texts"}, outside_ok=False)
 
     def test_features_reach_data_only_through_the_store(self):
         """No feature runs SQL itself: it calls a named Store method."""

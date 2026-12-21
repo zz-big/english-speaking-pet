@@ -225,15 +225,18 @@ const app = (() => {
     if (eventHandler) eventHandler(event);
   }
 
+  const FADE = 400; // ms, a note's
+
   function note({ text, tone }) {
+    const stay = tone === "bad" ? 7000 : 3500;
     if (folded) {
-      say(text, tone === "bad" ? 7000 : 3500);
+      say(text, stay);
       return;
     }
     const item = el("div", { class: `note ${tone}`, text });
     document.getElementById("notes").append(item);
-    setTimeout(() => item.classList.add("gone"), tone === "bad" ? 7000 : 3500);
-    setTimeout(() => item.remove(), tone === "bad" ? 7400 : 3900);
+    setTimeout(() => item.classList.add("gone"), stay);
+    setTimeout(() => item.remove(), stay + FADE);
   }
 
   function down() {

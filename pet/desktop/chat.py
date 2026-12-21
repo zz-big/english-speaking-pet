@@ -3,6 +3,7 @@ from .ear import Ear
 from .onward import onward
 from .page import Leave, Page
 from .settings import confirm
+from .. import wording
 from ..core.ports import ModelError
 from ..core.rules import Vote
 from ..sessions.chat import Better, Chinese, Done, Failed, Reply, Sentence, Used
@@ -173,5 +174,5 @@ class Chat:
                 self.page.note(Summary.more.format(n=r.more))
         if r := s.remembered():
             if r.learned:
-                self.page.note(views.learned(r.learned), "good")
+                self.page.note(wording.learned(r.learned), "good")
             confirm(self.page, s.confirm, r.asks)

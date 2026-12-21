@@ -6,11 +6,13 @@ from ...core.rules import Skill, Step
 from ...core.text import words
 from .base import MISSED, RIGHT, Exercise, register
 
+NEIGHBOURS = 40  # words of about the same rank to take the wrong answers from
+
 
 def options(library: Library, progress: Answers, item: Item):
     wrong = [c.item for c in progress.confusions(item.id) if c.item.zh != item.zh][:1]
     mine = set(words(item.en))
-    similar_first = sorted(library.neighbours(item), key=lambda o: -len(mine & set(words(o.en))))
+    similar_first = sorted(library.neighbours(item, NEIGHBOURS), key=lambda o: -len(mine & set(words(o.en))))
     for o in similar_first:
         if len(wrong) == 2:
             break

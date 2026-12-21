@@ -1,5 +1,5 @@
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 
 from ..core import context
@@ -116,9 +116,11 @@ class Reading:
         self.articles.untranslate(article_id)
         return self.translate(article_id)
 
-    def rename(self, article_id, title):
+    def rename(self, article_id, title) -> str:
+        """The title as kept; empty when there was nothing to keep, and the old one stays."""
         if title := printable(title).strip():
             self.articles.rename(article_id, title)
+        return title
 
     def next_view(self, article: Article):
         view = ARTICLE_VIEWS[(ARTICLE_VIEWS.index(article.view) + 1) % len(ARTICLE_VIEWS)]
@@ -131,3 +133,48 @@ class Reading:
 
     def close(self):
         self.background.close(wait=False)
+
+
+class OpenArticle:
+    """An article being read: as shown, and kept as it changes."""
+
+    def __init__(self, reading: Reading, article_id):
+        self.reading = reading
+        self.article, self.paragraphs = reading.open(article_id)
+        self.failed, self.translating = set(), False
+
+    @property
+    def unfinished(self):
+        return any(p.target is None for p in self.paragraphs)
+
+    def translate(self, again=False) -> Iterator[bool]:
+        """Stops between the pieces for the learner's keys, True when what is shown has changed. Closed early, it
+        leaves the paragraph half done and stops its model call."""
+        self.translating = True
+        self.failed.clear()
+        if again:
+            self.paragraphs = [replace(p, target=None) for p in self.paragraphs]
+            self.article = replace(self.article, translated=0)
+        rendered = (self.reading.retranslate if again else self.reading.translate)(self.article.id)
+        try:
+            yield True
+            for r in rendered:
+                if r.kind == RenderKind.FAILED:
+                    self.failed.add(r.n)
+                elif r.kind == RenderKind.DONE:
+                    self.paragraphs[r.n] = replace(self.paragraphs[r.n], target=r.text)
+                    self.article = replace(self.article, translated=sum(p.target is not None for p in self.paragraphs))
+                yield r.kind != RenderKind.PIECE
+        finally:
+            rendered.close()
+            self.translating = False
+
+    def next_view(self):
+        self.article = replace(self.article, view=self.reading.next_view(self.article))
+
+    def rename(self, title):
+        if title := self.reading.rename(self.article.id, title):
+            self.article = replace(self.article, title=title)
+
+    def delete(self):
+        self.reading.delete(self.article.id)

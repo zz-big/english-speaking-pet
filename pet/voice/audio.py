@@ -11,11 +11,8 @@ import threading
 import numpy as np
 
 from ..core.ports import SAMPLE_RATE as RATE
-from ..core.ports import MicrophoneError
-
-# Its own session or process group: Ctrl+C in the terminal must not reach the child; the app stops it.
-DETACHED = {"start_new_session": True, "creationflags": getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-            | getattr(subprocess, "CREATE_NO_WINDOW", 0)}  # nor open a console window of its own beside the app
+from ..core.ports import WORDS_A_MINUTE, MicrophoneError
+from ..core.process import DETACHED
 
 
 class FfmpegMicrophone:
@@ -128,7 +125,7 @@ def dshow_microphones(listing):
 class Speaker:
     """Says one line at a time on a worker thread; stop() cuts the line being said and drops the ones waiting."""
 
-    def __init__(self, rate=165, mute=False):
+    def __init__(self, rate=WORDS_A_MINUTE, mute=False):
         self.rate, self.mute = rate, mute
         self._queue = queue.Queue()
         self._lock = threading.Lock()
@@ -171,7 +168,7 @@ class Speaker:
 
 
 class SayVoice(Speaker):
-    def __init__(self, rate=165, mute=False, voice="Samantha"):
+    def __init__(self, rate=WORDS_A_MINUTE, mute=False, voice="Samantha"):
         self.voice = voice
         super().__init__(rate, mute)
 
@@ -195,7 +192,7 @@ class SapiVoice(Speaker):
     """Windows speech, one PowerShell process a line. PowerShell takes about a second to start and load the voice, so
     the next process is started while a line is said and waits for its text."""
 
-    def __init__(self, rate=165, mute=False):
+    def __init__(self, rate=WORDS_A_MINUTE, mute=False):
         self._spare = None
         super().__init__(rate, mute)
 
@@ -220,5 +217,5 @@ class SapiVoice(Speaker):
 
 def sapi_rate(words_a_minute):
     """SAPI's rate runs from -10 (a third of normal speed) to 10 (three times), evenly in log scale; 0 is taken to be
-    165 words a minute, the rate `say` uses by default."""
-    return max(-10, min(10, round(10 * math.log(words_a_minute / 165, 3))))
+    the normal speed."""
+    return max(-10, min(10, round(10 * math.log(words_a_minute / WORDS_A_MINUTE, 3))))

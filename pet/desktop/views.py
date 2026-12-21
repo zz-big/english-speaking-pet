@@ -1,6 +1,6 @@
 from ..core.model import Article, Item, Paragraph
 from ..core.profile import Fact, Proposal
-from ..core.rules import (ArticleView, DayStep, EntryKind, FactStatus, Grade, Judged, Language, ModelKind, Objection,
+from ..core.rules import (ArticleView, DayStep, EntryKind, Grade, Judged, Language, ModelKind, Objection, Strength,
                           Vote)
 from ..sessions.articles import chinese, english
 from ..sessions.chat import ChatView
@@ -11,8 +11,9 @@ from ..sessions.translate import Verdict
 from ..sessions.settings import (COATS, LEVELS, LIVELINESS, PER_DAY, PET_SIZES, REMINDERS, SPEEDS, THEMES, TIMINGS,
                                  VOICES)
 from ..sessions.views import Ahead, MenuView, SettingsView, SkillView, StatsView, Studied, WordView
-from ..texts import (About, App, Articles, Backups, Chat, Common, Detail, Drill, Errors, Exercises, Fetching, Memory,
+from ..texts import (About, App, Articles, Backups, Chat, Common, Detail, Drill, Exercises, Fetching, Memory,
                      Menu, Settings, Stats, Summary, Translate, Tray, Uninstall, in_chinese)
+from ..wording import fact_line, memory_ask, memory_in_short, model_label, next_step
 
 
 def button(action, label, key=None, value=None, primary=False, minor=False):
@@ -72,22 +73,10 @@ def pet(v: MenuView):
     return {"left": left, "say": say, "done": v.next is None}
 
 
-def to_study(v: MenuView):
-    return Menu.joiner.join(text.format(n=n) for n, text in ((v.new, Menu.new), (v.due, Menu.review)) if n)
-
-
-def to_test(v: MenuView):
-    return Menu.joiner.join(text.format(n=n) for n, text in ((v.tests, Menu.tests), (v.to_say, Menu.to_say)) if n)
-
-
-def next_step(step, v: MenuView):
-    note = {DayStep.STUDY: to_study, DayStep.TEST: to_test}.get(step, lambda _: "")(v)
-    return Menu.next_step.format(step=getattr(Menu, step)) + (Menu.next_note.format(note=note) if note else "")
-
-
 def memory_parts(s: StatsView):
     return [text.format(n=s.memory[k]) for k, text in
-            {"strong": Stats.strong, "learning": Stats.learning, "fading": Stats.fading, "weak": Stats.weak}.items()]
+            {Strength.STRONG: Stats.strong, Strength.LEARNING: Stats.learning, Strength.FADING: Stats.fading,
+             Strength.WEAK: Stats.weak}.items()]
 
 
 def home(v: MenuView):
@@ -186,15 +175,6 @@ def choices(title, options, current):
 
 
 # Settings and what the app remembers
-
-def leaving(w):
-    what = Errors.sent_voice if w.kind == ModelKind.ASR else Errors.sent_text
-    return Errors.leaves_computer.format(what=what, host=w.host)
-
-
-def model_label(kind, label):
-    return label or (Settings.builtin_llm if kind == ModelKind.LLM else Settings.builtin_asr)
-
 
 def switch(name, label, on, off=""):
     """Changed in place; `off` says why it cannot be."""
@@ -304,17 +284,6 @@ def fetch_failed(error):
                    [button("fetch", Fetching.again, "enter", primary=True)])
 
 
-def fact_line(f: Fact):
-    return Memory.fact.format(slot=Memory.slots[f.slot], value=f.value,
-                              date=Memory.on.format(date=f.date) if f.date else "")
-
-
-def memory_ask(p: Proposal):
-    if p.observation.status == FactStatus.ENDED:
-        return Memory.end_ask.format(old=p.fact.value)
-    return Memory.replace_ask.format(slot=Memory.slots[p.fact.slot], new=p.observation.value, old=p.fact.value)
-
-
 def memory(facts, waiting, mistakes):
     """What the app remembers: picking a fact asks to forget it, picking "waiting" asks about each change."""
     rows = [option(n, fact_line(f), text=Memory.since.format(since=f"{f.since.astimezone():%Y-%m-%d}", times=f.times))
@@ -343,15 +312,6 @@ def confirm_change(p: Proposal):
 
 # Statistics
 
-def in_short(s: StatsView):
-    n = sum(s.memory.values())
-    if not n:
-        return Stats.plain_none
-    if not s.memory["fading"]:
-        return Stats.plain_steady.format(n=n, strong=s.memory["strong"])
-    return Stats.plain.format(n=n, strong=s.memory["strong"], fading=s.memory["fading"])
-
-
 def stats(s: StatsView, min_reviews, target, hard_after):
     plan = Stats.plan.format(due=s.due, new=s.new, minutes=max(1, round(s.minutes))) if s.due or s.new \
         else Stats.all_done
@@ -372,7 +332,7 @@ def stats(s: StatsView, min_reviews, target, hard_after):
                    ("   " + Stats.mixed.format(en=r.mixed) if r.mixed else "")) for r in s.forgotten]))
     if s.too_easy:
         groups.append(("", [option("too_easy", Stats.too_easy.format(n=s.too_easy))]))
-    return pick(Stats.title, groups, lead=in_short(s), facts=facts, foot=Stats.legend.format(n=hard_after),
+    return pick(Stats.title, groups, lead=memory_in_short(s), facts=facts, foot=Stats.legend.format(n=hard_after),
                 aside=Stats.streak.format(n=s.streak) if s.streak else "")
 
 
@@ -582,10 +542,6 @@ def correction(c: Correction, n, total):
                    [button("vote", Summary.misheard, "q", Vote.MISHEARD),
                     button("vote", Summary.fine, "w", Vote.UNNEEDED),
                     button("vote", Summary.add, "enter", Vote.USEFUL, True)], (n, total))
-
-
-def learned(facts):
-    return Memory.learned.format(list=Memory.joiner.join(fact_line(f) for f in facts))
 
 
 # Articles

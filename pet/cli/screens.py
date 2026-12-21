@@ -5,9 +5,10 @@ from ..texts import (About, Articles, Backups, Chat, Common, Detail, Done, Drill
 from .ui import blue, bold, dim, focus, green, keys, red, typed
 from .view import Screen, column, width
 from ..core.model import Article, Paragraph
-from ..core.rules import ArticleView, DayStep, EntryKind, Grade, Language, ModelKind, Step, Vote
+from ..core.rules import ArticleView, EntryKind, Grade, Language, ModelKind, Step, Strength, Vote
 from ..sessions.articles import chinese, english
 from ..sessions.views import Ahead, MenuView, SettingsView, SkillView, StatsView, WordView
+from ..wording import fact_line, memory_ask, memory_in_short, model_label, next_step, to_study, to_test
 
 LABELS = 12
 STATS_LABELS = 8
@@ -47,28 +48,18 @@ def fill_keys():
 
 def finish_keys(more, ahead: Ahead):
     if ahead.step:
-        return {"enter": next_step(ahead), **({"more": Done.more.format(n=more)} if more else {}), "esc": Common.back}
+        return {"enter": next_step(ahead.step, ahead.day), **({"more": Done.more.format(n=more)} if more else {}),
+                "esc": Common.back}
     labels = {"enter": Done.more.format(n=more) if more else Common.to_menu}
     if more:
         labels["esc"] = Common.back
     return labels
 
 
-def to_study(v: MenuView):
-    return Menu.joiner.join(text.format(n=n) for n, text in ((v.new, Menu.new), (v.due, Menu.review)) if n)
-
-
-def to_test(v: MenuView):
-    return Menu.joiner.join(text.format(n=n) for n, text in ((v.tests, Menu.tests), (v.to_say, Menu.to_say)) if n)
-
-
-def next_step(ahead: Ahead):
-    note = {DayStep.STUDY: to_study, DayStep.TEST: to_test}.get(ahead.step, lambda _: "")(ahead.day)
-    return Menu.next_step.format(step=getattr(Menu, ahead.step)) + (Menu.next_note.format(note=note) if note else "")
-
-
 def step_keys(ahead: Ahead):
-    return {"enter": next_step(ahead), "esc": Common.to_menu} if ahead.step else {"enter": Common.to_menu}
+    if ahead.step:
+        return {"enter": next_step(ahead.step, ahead.day), "esc": Common.to_menu}
+    return {"enter": Common.to_menu}
 
 
 def main_menu(v: MenuView, at, voice=True):
@@ -171,10 +162,6 @@ def word(found: WordView | None, text):
     return ["", head, *(f"{s.pos} {s.zh}".strip() for s in found.senses), *([dim(note)] if note else [])]
 
 
-def model_label(kind, label):
-    return label or (Settings.builtin_llm if kind == ModelKind.LLM else Settings.builtin_asr)
-
-
 def missing_models(files):
     return [Errors.no_models.format(files="\n".join(files))]
 
@@ -185,11 +172,6 @@ def fetch_ask(left):
 
 def fetching(have, total):
     return Screen(Fetching.title, (Fetching.going.format(have=f"{have / 1e9:.1f}", total=f"{total / 1e9:.1f}"),), {})
-
-
-def leaving(w):
-    what = Errors.sent_voice if w.kind == ModelKind.ASR else Errors.sent_text
-    return Errors.leaves_computer.format(what=what, host=w.host)
 
 
 def per_day_ask(most):
@@ -372,8 +354,9 @@ def stats(s: StatsView, min_reviews, target, hard_after, at=0):
         if s.due or s.new else Stats.all_done
     if s.streak:
         plan += STREAK_GAP + Stats.streak.format(n=s.streak)
-    buckets = [green(Stats.strong.format(n=memory["strong"])), Stats.learning.format(n=memory["learning"]),
-               blue(Stats.fading.format(n=memory["fading"])), red(Stats.weak.format(n=memory["weak"]))]
+    buckets = [green(Stats.strong.format(n=memory[Strength.STRONG])),
+               Stats.learning.format(n=memory[Strength.LEARNING]),
+               blue(Stats.fading.format(n=memory[Strength.FADING])), red(Stats.weak.format(n=memory[Strength.WEAK]))]
     spent = Stats.spent.format(minutes=round(s.spent))
     if s.graded >= min_reviews:
         week = f"{Stats.rate.format(rate=s.recalled / s.graded, target=target)}   {spent}"
@@ -382,11 +365,7 @@ def stats(s: StatsView, min_reviews, target, hard_after, at=0):
                 f"{dim(Stats.too_few.format(n=min_reviews))}")
     left = Stats.days_left.format(per_day=s.per_day, days=s.days) if s.days else Stats.deck_finished
     deck = f"{Stats.deck_progress.format(deck=s.deck, learned=s.learned, total=s.total)}   {dim(left)}"
-    studied = sum(memory.values())
-    plain = Stats.plain_none if not studied else \
-        Stats.plain.format(n=studied, strong=memory["strong"], fading=memory["fading"]) if memory["fading"] else \
-        Stats.plain_steady.format(n=studied, strong=memory["strong"])
-    lines = [plain, "", column(Stats.today, plan, STATS_LABELS), column(Stats.deck, deck, STATS_LABELS),
+    lines = [memory_in_short(s), "", column(Stats.today, plan, STATS_LABELS), column(Stats.deck, deck, STATS_LABELS),
              column(Stats.memory, "   ".join(buckets), STATS_LABELS), column(Stats.week, week, STATS_LABELS)]
     if s.forgotten:
         lines += ["", Stats.forgotten]
@@ -556,21 +535,6 @@ def article_page(a: Article, page, at, total, actions, lit, speaks=True):
     rows = [keys(lit=lit, **labels) for labels in (reading_keys(speaks), actions) if labels]
     return Screen(clip(a.title, TITLE_WIDTH * 2), (under, "", *(line for _, line in page), "", *rows),
                   progress=(at + 1, total))
-
-
-def fact_line(f):
-    return Memory.fact.format(slot=Memory.slots[f.slot], value=f.value,
-                              date=Memory.on.format(date=f.date) if f.date else "")
-
-
-def learned(facts):
-    return Memory.learned.format(list=Memory.joiner.join(fact_line(f) for f in facts))
-
-
-def memory_ask(p):
-    if p.observation.status == "ended":
-        return Memory.end_ask.format(old=p.fact.value)
-    return Memory.replace_ask.format(slot=Memory.slots[p.fact.slot], new=p.observation.value, old=p.fact.value)
 
 
 def memory_page(facts, waiting, mistakes, at=0):

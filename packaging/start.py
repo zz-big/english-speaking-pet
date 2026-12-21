@@ -6,7 +6,7 @@ import traceback
 from pathlib import Path
 
 from pet.app import main
-from pet.config import CODE, HOME
+from pet.config import CODE, HOME, LOGS
 
 
 def alert(text):
@@ -23,8 +23,8 @@ if Path(sys.executable).stem != "Taotao":
     main()
 else:
     sys.argv[1:] = ["--app"]
-    (HOME / "logs").mkdir(parents=True, exist_ok=True)
-    sys.stdout = sys.stderr = open(HOME / "logs" / "app.log", "w", encoding="utf-8", buffering=1)
+    (HOME / LOGS).mkdir(parents=True, exist_ok=True)
+    sys.stdout = sys.stderr = open(HOME / LOGS / "app.log", "w", encoding="utf-8", buffering=1)
     try:
         main()
     except SystemExit as e:
@@ -34,5 +34,5 @@ else:
         raise SystemExit(1 if isinstance(e.code, str) else e.code) from None
     except Exception as e:
         traceback.print_exc()
-        alert(f"{type(e).__name__}: {e}\n\n{HOME / 'logs' / 'app.log'}")
+        alert(f"{type(e).__name__}: {e}\n\n{HOME / LOGS / 'app.log'}")
         raise SystemExit(1) from None

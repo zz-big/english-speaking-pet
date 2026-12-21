@@ -9,8 +9,6 @@ from ..texts import Exercises as T
 
 RATINGS = {"1": Rating.KNEW, "2": Rating.UNSURE, "3": Rating.FORGOT, "report": Rating.REPORTED,
            "known": Rating.KNOWN}
-TITLES = {Step.FLASH: (T.study, T.study_review), Step.CHOOSE: (T.choose, ""), Step.ORDER: (T.order, ""),
-          Step.FILL: (T.fill, T.fill_review), Step.SAY: (T.say_learn, T.say)}
 
 
 def card(p: Practice, item):

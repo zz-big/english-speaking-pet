@@ -8,6 +8,7 @@ import typing
 import unittest
 from pathlib import Path
 
+from pet import wording
 from pet.storage.fsrs import GRADES
 from pet.cli import answer as cli_answer
 from pet.cli import chat as cli_chat
@@ -80,7 +81,7 @@ class Learning(unittest.TestCase):
                          table)
         self.assertEqual(tuple(Skill), ("recall_zh", "recall_en", "say"))
         self.assertEqual(set(cli_exercises.VIEWS), set(EXERCISES))
-        self.assertEqual(set(cli_exercises.TITLES), set(EXERCISES))
+        self.assertEqual(set(wording.EXERCISE_TITLES), set(EXERCISES))
         self.assertLessEqual(set(steps_in_order()), set(EXERCISES))  # every step on a path has its exercise
 
     def test_slips_allowed(self):
@@ -93,10 +94,7 @@ class Learning(unittest.TestCase):
         self.assertEqual(members("sessions/study.py", RoundKind) | members("sessions/test.py", RoundKind), table)
 
     def test_memory_buckets(self):
-        buckets = ast.parse((PET / "sessions/stats.py").read_text())
-        found = next(n for n in ast.walk(buckets) if isinstance(n, ast.Dict) and n.keys
-                     and getattr(n.keys[0], "value", None) == "strong")
-        self.assertEqual([k.value for k in found.keys], ["strong", "learning", "fading", "weak"])
+        self.assertEqual(tuple(rules.Strength), ("strong", "learning", "fading", "weak"))
 
     def test_card_ratings(self):
         table = {"knew": "good", "unsure": "hard", "forgot": "again", "known": KNOWN, "reported": REPORTED}
@@ -224,7 +222,6 @@ class Events(unittest.TestCase):
         table = {"piece", "done", "failed"}
         self.assertEqual(set(RenderKind), table)
         self.assertEqual(members("sessions/articles.py", RenderKind), table)
-        self.assertLessEqual(members("cli/articles.py", RenderKind), table)
 
 
 class Talking(unittest.TestCase):

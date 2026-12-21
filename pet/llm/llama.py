@@ -10,6 +10,7 @@ import uuid
 from pathlib import Path
 
 from ..core.ports import ModelError, Truncated
+from ..core.process import DETACHED
 
 
 # Only the request and the reading of the reply are guarded with these, so a bug of our own still shows as one.
@@ -80,10 +81,6 @@ def pieces_of(reply, url=""):
         yield from (piece for piece in pieces if piece)
     if cut:
         raise Truncated(f"{url}: stopped at the token limit")
-
-
-DETACHED = {"start_new_session": True, "creationflags": getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-            | getattr(subprocess, "CREATE_NO_WINDOW", 0)}  # nor open a console window of its own beside the app
 
 
 # The server's input is a pipe only the app holds: closed, by `stop` or by the app's end however it comes, killed too,

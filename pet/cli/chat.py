@@ -1,4 +1,5 @@
 from . import screens, ui
+from .. import wording
 from ..core.ports import Heard, ModelError
 from ..core.rules import Vote
 from ..sessions.chat import Better, Chinese, Done, Failed, Reply, Sentence, Used
@@ -133,7 +134,7 @@ class Chat:
         if not (r := self.session.remembered()):
             return
         if r.learned:
-            ui.show("", screens.learned(r.learned))
+            ui.show("", wording.learned(r.learned))
         confirm(self.session.confirm, r.asks)
 
     def corrections(self):
@@ -164,7 +165,7 @@ VOTES = {"enter": Vote.USEFUL, "w": Vote.UNNEEDED, "q": Vote.MISHEARD}
 def confirm(answer, asks):
     """Yes or no for each change; Esc leaves the rest for later."""
     for p in asks:
-        while (k := ui.press({"yes": Memory.yes, "no": Memory.no, "esc": Memory.skip}, screens.memory_ask(p) + "  ")) \
+        while (k := ui.press({"yes": Memory.yes, "no": Memory.no, "esc": Memory.skip}, wording.memory_ask(p) + "  ")) \
                 not in ("yes", "no", "esc"):
             pass
         if k == "esc":

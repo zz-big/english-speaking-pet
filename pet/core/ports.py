@@ -59,6 +59,7 @@ class Heard:
 
 
 SAMPLE_RATE = 16000  # speech is mono int16 samples at this rate, from the microphone to the recogniser
+WORDS_A_MINUTE = 165  # normal speed of speech, and what macOS's `say` uses by default
 
 
 @runtime_checkable
@@ -125,7 +126,7 @@ class Library(Protocol):
 
     def unseen(self, deck: str, n: int) -> list[Item]: ...
 
-    def neighbours(self, item: Item, n: int = 40) -> list[Item]: ...
+    def neighbours(self, item: Item, n: int) -> list[Item]: ...
 
     def word(self, text: str) -> Item | None:
         """The dictionary's word with this spelling, or with this among its forms."""
@@ -156,7 +157,7 @@ class Queue(Protocol):
     def learned_since(self, at: dt.datetime) -> int:
         """Entries first seen since then, less those found too easy."""
 
-    def recent_phrases(self, n: int = 5) -> list[Phrase]: ...
+    def recent_phrases(self, n: int) -> list[Phrase]: ...
 
     def phrases(self, entry_ids: list[str]) -> list[Phrase]: ...
 

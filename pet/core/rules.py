@@ -184,6 +184,14 @@ class Step(StrEnum):
     KNOWN = "known"  # too easy: never practised again, until brought back
 
 
+class Strength(StrEnum):
+    """How well something met is remembered."""
+    STRONG = "strong"
+    LEARNING = "learning"
+    FADING = "fading"  # due for review
+    WEAK = "weak"  # forgotten again and again
+
+
 class Grade(StrEnum):
     GOOD = "good"
     HARD = "hard"

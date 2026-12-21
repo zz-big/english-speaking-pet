@@ -6,6 +6,7 @@ import types
 import unittest
 from unittest import mock
 
+from pet import wording
 from pet.agent.runtime import Runner
 from pet.cli import drill, exercises, ui
 from pet.cli.chat import Chat
@@ -196,7 +197,7 @@ class Practice(StoreCase):
             return base.RIGHT
         self.records.settings.save(new_per_day=10)
         with mock.patch.dict(EXERCISES, {"echo": Echo()}), mock.patch.dict(exercises.VIEWS, {"echo": echo}), \
-             mock.patch.dict(exercises.TITLES, {"echo": ("Echo", "")}), \
+             mock.patch.dict(wording.EXERCISE_TITLES, {"echo": ("Echo", "")}), \
              mock.patch.dict(rules.PATHS, {"word": ("flash", "choose", "echo", "fill")}):
             self.practise(self.player())
         self.assertEqual(sorted(asked), ["w:aterm0", "w:aterm1"])

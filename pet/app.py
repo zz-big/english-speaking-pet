@@ -9,7 +9,7 @@ from .llm.models import ServerModels
 from .storage.store import LibraryMissing, NewerDatabase, open_records
 from .cli import menu, stats, uninstall
 from .cli.ear import Ear
-from .config import Config, ConfigError, about
+from .config import MODELS, Config, ConfigError, about
 from .core.rules import ModelKind
 from .installed import Installed
 from .llm.download import ModelDownload
@@ -55,7 +55,7 @@ def main():
     if args.uninstall:
         return uninstall.run(Sessions(records).keeping(), Installed.here(), not args.keep_records)
     voice = Speaker(mute=True) if TYPED else SapiVoice(mute=args.mute) if WINDOWS else \
-        SayVoice(mute=args.mute, voice=config.voice)
+        SayVoice(mute=args.mute)
     if args.app:
         from .desktop.window import Desktop  # only the app needs the window toolkit
         desktop = Desktop(Installed.here())
@@ -64,9 +64,9 @@ def main():
                           kinds=kinds)
     chosen = ModelChoice(config, records.settings, models)
     current = {kind: chosen.current(kind).model for kind in kinds}
-    files = ModelDownload(config.root / "models", {p for m in current.values() for p in (m.file, m.projector)},
+    files = ModelDownload(config.root / MODELS, {p for m in current.values() for p in (m.file, m.projector)},
                           models.start)
-    fetched = {str(Path("models", f.path)) for f in files.files}
+    fetched = {str(Path(MODELS, f.path)) for f in files.files}
     if missing := [p for m in current.values() for p in chosen.missing(m) if p not in fetched]:
         raise SystemExit(Errors.no_models.format(files="\n".join(missing)))
     models.use(**current)

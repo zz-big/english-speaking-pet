@@ -22,7 +22,7 @@
          pet/cli/  终端界面          pet/desktop/  桌面 App（pywebview 窗口 + 网页界面）
               │                           │
               └─────────────┬─────────────┘
-                            ▼          共用：pet/texts.py（所有文案）
+                            ▼          共用：pet/texts.py（所有文案）、pet/wording.py（拼好的句子）
                      pet/sessions/  会话：每个功能的流程，收动作、出视图数据
                             │
                      pet/agent/     给模型的任务：提示词、输出格式、解析（判分、纠错、聊天、翻译）
@@ -41,7 +41,8 @@
 | `pet/storage/`、`pet/llm/`、`pet/voice/` | `core`、第三方包 | 其他各层、彼此 |
 | `pet/agent/` | `core` | 其他各层、第三方包 |
 | `pet/sessions/` | `core`、`agent` | 界面、存储、模型、语音 |
-| `pet/cli/`、`pet/desktop/` | `sessions`、`core` 的值、`texts` | 其他各层、彼此 |
+| `pet/cli/`、`pet/desktop/` | `sessions`、`core` 的值、`texts`、`wording` | 其他各层、彼此 |
+| `pet/wording.py` | `sessions`、`core` 的值、`texts` | 界面、其他各层 |
 | `pet/app.py`、`pet/config.py` | 全部 | — |
 
 ## 3. 模块
@@ -53,6 +54,7 @@
 | `model.py` | 各层之间传递的不可变值：`Item`、`Memory`、`Settings`、`Deck`、`Phrase`、统计行、文章的 `Article`、`Paragraph` 等。`sqlite3.Row` 和松散的 dict 不会传出存储层 |
 | `ports.py` | 接口：`Recognizer`、`ChatModel`、`StructuredModel`（合起来是 `Models`）、`ModelFiles`（内置模型的下载）、`Voice`、`Microphone`、`Scheduler`，以及学习者数据 `Records` 的各部分：`library`、`progress`（又分 `Queue`、`Answers`、`Memories` 三个接口，各处只用自己那份）、`settings`、`talk`、`stats`、`articles`、`calls`、`profile`、`backups` 和 `clock`；还有各种错误，模型的都是 `ModelError` 的一种 |
 | `rules.py` | 学习规则和共用的枚举（`StrEnum`）：存进数据库或跨层传递的取值都在这里，由 `test_specs` 的表格固定。练习插件可以登记 `Step` 之外的新步骤，所以 `Item.step` 仍是字符串 |
+| `process.py` | `DETACHED`：启动外部程序（模型服务、录音、朗读）的共用参数 |
 | `clock.py` | 时间：`Clock` 给出现在（带时区的 UTC）和本地时区，学习日（本地凌晨 4 点切分）和它的起止只在这里算；测试注入 `FixedClock`。时间在各层之间是 `datetime`，只在存储层和 UTC ISO 文本互转 |
 | `profile.py` | 关于学习者的事：`merge(观察, 决定)` 得出当前事实和要确认的改动，`current()` 选出今天还用得上的 |
 | `memory.py` | 基于 `Scheduler` 的评分规则：每项能力每个学习日只评一次，复习顺序 |
@@ -130,7 +132,7 @@
 | `background.py` | `Background`：后台模型任务的唯一入口，`submit()` 和 `close()`；`Inline` 是测试用的同步版本 |
 | `factory.py` | `Sessions`：把学习记录拆开，每个会话只拿它用到的接口（`Desk`、`Agenda` 或单个接口），再加上模型；是界面拿到的唯一东西。整份 `Records` 只在这里和各个 `of()` 里拆开（`test_layers` 检查） |
 | `views.py` | 各页面的数据结构：`MenuView`、`Ahead`（一步练完后的下一步）、`SettingsView`、`StatsView`、`SkillView` |
-| `articles.py` | `Reading`：文章的列表、粘贴、打开、改名和删除；`translate()` 逐段翻译还没有译文的段落，以 `Rendered` 事件交出，每段译好就写回，失败即停，下次从这里接着翻；`look_up()` 查词典，`add_word()` 加入学习 |
+| `articles.py` | `Reading`：文章的列表、粘贴、打开、改名和删除；`translate()` 逐段翻译还没有译文的段落，以 `Rendered` 事件交出，每段译好就写回，失败即停，下次从这里接着翻；`look_up()` 查词典，`add_word()` 加入学习。`OpenArticle`：正在读的一篇，各界面共用的状态（各段译文、翻译到哪、哪段失败、视图、标题），改动时和存下的保持一致 |
 
 耗时的结果以生成器交给界面：聊天的一轮是事件流，回复逐句 `yield`，界面边收边显示、边朗读；模型失败也是一个事件，会话自己把这一轮撤出对话。中文翻译、语法检查、前情提要、提取学习者信息和文章术语都交给会话的 `Background`（`sessions/background.py`，一次只跑一件，给前台留出另一个模型槽位），界面在需要时取结果；测试里换成 `Inline`，提交即执行，不用等线程。界面只把按键翻译成动作（比如 `q` → `Objection.MISHEARD`），一轮要调用什么、出错后怎么收拾都由会话决定。
 
@@ -139,7 +141,8 @@
 | 模块 | 职责 |
 |---|---|
 | `pet/texts.py` | 两个界面共用的所有文案，用具名 `{字段}` 填充；代码里唯一出现中文的地方 |
-| `pet/cli/` | `console.py`（按平台读原始按键、切换按键模式），`ui.py`（唯一的终端输入输出，包括 ↑↓ 选择的列表 `pick` 和 ←→ 选择的按钮栏 `press`）、`view.py` 和 `screens.py`（排版）、`menu.py`（主菜单和设置）、`exercises.py`（每种练习的显示，按名字登记在 `VIEWS`，轮次标题在 `TITLES`）、`drill.py`、`translate.py`、`chat.py`、`articles.py`、`stats.py`（各功能的驱动：读按键 → 调会话 → 画出来）、`ear.py`（按键结束录音、显示录音问题）、`practice.py` 和 `answer.py`（练习界面共用的按键和朗读） |
+| `pet/wording.py` | 两个界面写法相同的句子：由会话给的数据和 `texts` 拼成，不带样式（下一步、外发提示、记住的事、练习标题 `EXERCISE_TITLES`、记忆概况等） |
+| `pet/cli/` | `console.py`（按平台读原始按键、切换按键模式），`ui.py`（唯一的终端输入输出，包括 ↑↓ 选择的列表 `pick` 和 ←→ 选择的按钮栏 `press`）、`view.py` 和 `screens.py`（排版）、`menu.py`（主菜单和设置）、`exercises.py`（每种练习的显示，按名字登记在 `VIEWS`）、`drill.py`、`translate.py`、`chat.py`、`articles.py`、`stats.py`（各功能的驱动：读按键 → 调会话 → 画出来）、`ear.py`（按键结束录音、显示录音问题）、`practice.py` 和 `answer.py`（练习界面共用的按键和朗读） |
 | `pet/desktop/window.py` | 用 pywebview 打开一个没有边框、背景透明、总在最前的窗口。大小由网页按当前内容报上来（`fit`），以右下角（小猫所在）为准伸缩，所以小猫不动。会话在一个驱动线程里跑，窗口的事件循环占着主线程；发给网页的消息由 `_deliver` 线程按顺序送，因为网页要经过主线程才能回话。网页只暴露 `act(name, value)`，Python 用 `app.receive(消息)` 推回去 |
 | `pet/desktop/macos.py` | 只在 macOS 用：菜单栏的猫（`MenuBar`）、App 图标、窗口放到所有桌面但不进全屏、是否进 Dock，以及系统要结束 App 时的收尾（`before_terminating`：⌘Q、注销会直接结束进程，不再回到 Python）。用 pywebview 自带的 PyObjC |
 | `pet/desktop/tray.py` | `Tray`，只在 macOS 用：菜单栏菜单有哪几行、点了做什么，隐藏和叫回小猫、暂停。方法都在主线程上跑，别的线程经 `on_main` 过来 |

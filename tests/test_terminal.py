@@ -3,6 +3,7 @@ import contextlib
 import datetime as dt
 import io
 import os
+import types
 import unittest
 from unittest import mock
 
@@ -25,16 +26,15 @@ class Reading(unittest.TestCase):
                 yield Rendered(RenderKind.DONE, 0, "never got to")
             finally:
                 closed.append(True)
-        page = cli_articles.Page.__new__(cli_articles.Page)
-        page.reading, page.speaker = None, SayVoice(mute=True)
-        page.article = Article(1, "Title", "en", dt.datetime(2026, 12, 19, tzinfo=dt.timezone.utc))
-        page.paragraphs = [Paragraph(0, "A long paragraph.")]
-        page.at, page.lit, page.order, page.failed, page.translating = 0, "down", [], set(), False
-        keys = iter([None, "esc"])
+        article = Article(1, "Title", "en", dt.datetime(2026, 12, 19, tzinfo=dt.timezone.utc))
+        page = cli_articles.Page(types.SimpleNamespace(
+            open=lambda article_id: (article, [Paragraph(0, "A long paragraph.")]),
+            translate=lambda article_id: rendered()), 1, SayVoice(mute=True))
+        keys = iter([None, None, "esc"])  # as it starts, then after each piece
         with mock.patch.object(ui, "key", lambda *a, **k: next(keys)), mock.patch.object(page, "draw"):
-            self.assertFalse(page.translate(rendered()))
+            self.assertFalse(page.translate())
         self.assertEqual((closed, next(pieces)), ([True], " and the rest"))  # stopped after the second piece
-        self.assertFalse(page.translating)
+        self.assertFalse(page.open.translating)
 
 
 class FillIn(unittest.TestCase):

@@ -1,10 +1,11 @@
 from . import screens, ui
 from .answer import Quit
-from .exercises import TITLES, VIEWS
+from .exercises import VIEWS
 from .practice import Practice
 from ..sessions.factory import Sessions
 from ..sessions.rounds import RoundKind
 from ..texts import Drill as T
+from ..wording import EXERCISE_TITLES
 from .view import Screen
 
 
@@ -68,7 +69,7 @@ class Drill:
 
     def run(self, r):
         v = r.view()
-        learn, review = TITLES[v.step]
+        learn, review = EXERCISE_TITLES[v.step]
         self.practice.title = {RoundKind.LEARN: learn, RoundKind.STUDY: learn, RoundKind.ONE: T.one}.get(v.kind, review)
         view, self.practice.round = VIEWS[v.step], r
         while True:

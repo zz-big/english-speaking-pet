@@ -25,7 +25,7 @@ class SqlLibrary:
     def unseen(self, deck, n):
         return [as_item(r) for r in self.db.all(sql.UNSEEN, new=NEW, deck=deck, n=n)]
 
-    def neighbours(self, item, n=40):
+    def neighbours(self, item, n):
         return [as_item(r) for r in self.db.all(sql.NEIGHBOURS, kind=item.kind, id=item.id, zh=item.zh, rank=item.rank,
                                               pool=4 * n, n=n)]
 
@@ -123,7 +123,7 @@ class SqlProgress:
     def confusions(self, entry_id):
         return [Confusion(as_item(r), r["n"]) for r in self.db.all(sql.CONFUSIONS, entry_id)]
 
-    def recent_phrases(self, n=5):
+    def recent_phrases(self, n):
         return [as_phrase(r) for r in self.db.all(sql.RECENT_PHRASES, n=n, known=KNOWN)]
 
     def phrases(self, entry_ids):

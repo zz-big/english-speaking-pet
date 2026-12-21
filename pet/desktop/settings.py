@@ -1,5 +1,6 @@
 from . import views
 from .page import Page
+from .. import wording
 from ..core.model import About
 from ..core.ports import BackupError
 from ..core.rules import ModelKind
@@ -46,14 +47,14 @@ def own(page: Page, title, prompt, now, read):
 def pick_model(page: Page, setting: Setting, kind):
     options, current = setting.models(kind)
     pick = choose(page, Settings.llm if kind == ModelKind.LLM else Settings.asr,
-                  [(id, views.model_label(kind, label)) for id, label in options], current)
+                  [(id, wording.model_label(kind, label)) for id, label in options], current)
     if not pick or pick == current:
         return
     switched = setting.switch_model(kind, pick)
     if switched.missing:
         page.note(Errors.no_models.format(files="\n".join(switched.missing)), "bad")
     elif switched.leaving:
-        page.note(views.leaving(switched.leaving))
+        page.note(wording.leaving(switched.leaving))
 
 
 class App:

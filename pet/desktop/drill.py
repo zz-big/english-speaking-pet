@@ -14,10 +14,7 @@ from ..sessions.rounds import Round, RoundKind
 from ..texts import Done
 from ..texts import Drill as T
 from ..texts import Exercises
-
-TITLES = {Step.FLASH: (Exercises.study, Exercises.study_review), Step.CHOOSE: (Exercises.choose, ""),
-          Step.ORDER: (Exercises.order, ""), Step.FILL: (Exercises.fill, Exercises.fill_review),
-          Step.SAY: (Exercises.say_learn, Exercises.say)}
+from ..wording import EXERCISE_TITLES
 
 
 @dataclass
@@ -189,7 +186,7 @@ class Drill:
 
     def run(self, r: Round):
         v = r.view()
-        learn, review = TITLES[v.step]
+        learn, review = EXERCISE_TITLES[v.step]
         self.practice.title = {RoundKind.LEARN: learn, RoundKind.STUDY: learn, RoundKind.ONE: T.one}.get(v.kind, review)
         self.practice.round = r
         while True:

@@ -2,7 +2,7 @@ import re
 from dataclasses import dataclass
 
 from ..core import profile
-from ..core.ports import Library, Profile, SettingsStore
+from ..core.ports import WORDS_A_MINUTE, Library, Profile, SettingsStore
 from ..core.rules import CHAT_LEVELS, Coat, Liveliness, ModelKind, PetSize, Speed, Theme, Timing
 from .views import SettingsView
 
@@ -14,7 +14,7 @@ PET_SIZES = tuple(PetSize)
 LIVELINESS = tuple(Liveliness)
 PER_DAY = ("10", "20", "30")
 MOST_PER_DAY = 200
-RATES = {Speed.SLOW: 130, Speed.NORMAL: 165, Speed.FAST: 195}  # words a minute
+RATES = {Speed.SLOW: 130, Speed.NORMAL: WORDS_A_MINUTE, Speed.FAST: 195}  # words a minute
 LEVELS = tuple(CHAT_LEVELS)
 # Settings with a few values to choose from, saved as chosen
 CHOICES = {"chat_level": LEVELS, "speed": SPEEDS, "correct": TIMINGS, "coat": COATS, "theme": THEMES,

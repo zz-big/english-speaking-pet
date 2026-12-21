@@ -5,6 +5,7 @@ from .fetching import fetch
 from .page import Leave, Page
 from .settings import App, pick_deck, pick_voice, settings
 from .translate import Translation
+from .. import wording
 from ..core.ports import ModelError
 from ..core.rules import DayStep
 from ..sessions.factory import Sessions
@@ -52,7 +53,7 @@ class Sitting:
             self.page.open()
         setting = self.sessions.setting()
         for w in setting.leaving():  # before anything is sent
-            self.page.note(views.leaving(w))
+            self.page.note(wording.leaving(w))
         if self.sessions.first_run():
             pick_deck(self.page, setting, first=True)
             pick_voice(self.page, setting)

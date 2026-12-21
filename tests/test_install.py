@@ -23,6 +23,20 @@ def program(path, text):
     path.chmod(0o755)
 
 
+class Name(unittest.TestCase):
+    def test_macos_knows_the_app_by_one_name(self):
+        """Python, shell and the package each write it out: they cannot share a constant."""
+        name = "local.taotao"
+        for path, use in (("packaging/taotao.spec", f'bundle_identifier="{name}"'),
+                          ("packaging/build.py", f'identifier "{name}"'),
+                          ("pet/desktop/login.py", f'"{name}.login.plist"'),
+                          ("packaging/uninstall.sh", f"LaunchAgents/{name}.login.plist"),
+                          ("packaging/uninstall.sh", f"reset Microphone {name} "),
+                          ("packaging/uninstall.sh", f"WebKit/{name}\""),
+                          ("packaging/uninstall.sh", f"Caches/{name}\"")):
+            self.assertIn(use, (ROOT / path).read_text(encoding="utf-8"), path)
+
+
 @unittest.skipIf(sys.platform == "win32", "Windows ends them with a job")
 class Servers(unittest.TestCase):
     def run_app(self, then):

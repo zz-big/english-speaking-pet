@@ -24,7 +24,7 @@ from pet.sessions.exercises import EXERCISES, KNOWN, base
 from pet.sessions.exercises.fill import FillIn
 from pet.agent import chat as talk
 from pet.sessions.exercises.say import Spoken
-from pet.sessions.articles import Reading
+from pet.sessions.articles import OpenArticle, Reading
 from pet.sessions import factory
 from pet.sessions.background import Inline
 from pet.sessions.conversation import Conversation
@@ -822,6 +822,36 @@ class Articles(SessionCase):
         r.delete(article_id)
         self.assertEqual((r.all(), self.q("SELECT COUNT(*) FROM paragraph")), ([], [(0,)]))
 
+    def test_an_open_article_shows_what_is_kept(self):
+        r = self.reading(fail_on="Two")
+        o = OpenArticle(r, r.paste("T\n\nOne.\n\nTwo."))
+
+        def kept():
+            article_id = o.article.id
+            return self.records.articles.get(article_id), self.records.articles.paragraphs(article_id)
+
+        def shown():
+            article, paragraphs = kept()
+            self.assertEqual((o.article.title, o.article.view, o.article.translated, [p.target for p in o.paragraphs]),
+                             (article.title, article.view, article.translated, [p.target for p in paragraphs]))
+        changed = list(o.translate())
+        self.assertEqual((changed.count(True), changed[0]), (3, True))  # as it starts, one done, one failed
+        self.assertEqual((o.failed, o.translating, o.unfinished), ({1}, False, True))
+        shown()
+        for title, now in (("  New\x1b ", "New"), ("\x1b", "New")):  # cleaned, or nothing left to keep
+            o.rename(title)
+            self.assertEqual(o.article.title, now)
+            shown()
+        o.next_view()
+        shown()
+        steps = o.translate(again=True)
+        next(steps)
+        self.assertTrue(o.translating)
+        shown()  # the old translation is gone from both
+        steps.close()  # the learner leaves
+        self.assertFalse(o.translating)
+        o.delete()
+        self.assertEqual(r.all(), [])
 
 
 class Runtime(SessionCase):

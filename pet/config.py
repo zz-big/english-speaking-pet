@@ -16,6 +16,7 @@ PACKAGED = getattr(sys, "frozen", False)
 # The learner's records and their backups, the models, the logs and config.toml: beside the code when run from source,
 # in one folder of their own for the packaged app, so that updating or moving it leaves them alone.
 HOME = Path.home() / ".taotao" if PACKAGED else CODE
+MODELS, LOGS = "models", "logs"  # folders in it
 
 
 def about():
@@ -64,7 +65,6 @@ class Config:
     asr_choices: tuple
     llm_choices: tuple
     mic_input: str
-    voice: str = "Samantha"
 
     # Without a choice saved in settings: the first model config.toml adds, else the built-in one.
     @property
@@ -79,7 +79,7 @@ class Config:
     def from_env(cls, root=None):
         library = (root or CODE) / "data" / "content.db"
         root = root or HOME
-        data, models = root / "data", root / "models"
+        data, models = root / "data", root / MODELS
         path = Path(os.environ.get("PET_CONFIG", root / "config.toml"))
         table = _read(path) if path.exists() else {}
         unknown = set(table) - set(ModelKind)
@@ -93,7 +93,7 @@ class Config:
             user_db=Path(os.environ.get("PET_DB", data / "user.db")),
             content_db=library,
             backups=Path(os.environ["PET_DB"]).parent / "backups" if "PET_DB" in os.environ else root / "backups",
-            logs=root / "logs",
+            logs=root / LOGS,
             asr_choices=_choices(ModelKind.ASR, table, builtin_asr, root),
             llm_choices=_choices(ModelKind.LLM, table, builtin_llm, root),
             mic_input=os.environ.get("PET_MIC", "" if sys.platform == "win32" else "-f avfoundation -i :default"))

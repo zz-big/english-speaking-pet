@@ -27,7 +27,6 @@ default-groups = []
 
 [tool.ruff]
 line-length = 120
-target-version = "py312"
 
 [tool.ruff.lint]
 # pycodestyle, pyflakes and bugbear: style slips, unused or undefined names, likely bugs
