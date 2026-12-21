@@ -11,7 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from pet.cli import ui  # noqa: E402
-from pet.voice.audio import FfmpegMicrophone, SayVoice  # noqa: E402
+from pet.voice.audio import Recording, SayVoice, quality  # noqa: E402
 from pet.llm.models import ServerModels  # noqa: E402
 from pet.storage.store import Database  # noqa: E402
 from pet.cli.chat import Chat  # noqa: E402
@@ -24,7 +24,18 @@ from pet.voice import ear as voice_ear  # noqa: E402
 from pet.sessions.factory import Sessions  # noqa: E402
 
 config = Config.from_env()
-mic = FfmpegMicrophone(config.mic_input)
+
+
+class Played:
+    """Plays a file as the microphone, and has no way to the real one."""
+    path = None
+    quality = staticmethod(quality)
+
+    def start(self):
+        return Recording(["-re", "-i", str(self.path)])
+
+
+mic = Played()
 
 
 def speak(text):
@@ -50,7 +61,7 @@ def script(tmp, steps):
             subprocess.run(["say", "-v", "Samantha", "-o", path, "--data-format=LEI16@16000", step[1]], check=True)
             with wave.open(str(path)) as w:
                 pending.append(w.getnframes() / w.getframerate() + 0.3)
-            mic.input = f"-re -i {path}"
+            mic.path = path
             step = "enter"
         print(f"{prompt}<{step}>")
         return step
