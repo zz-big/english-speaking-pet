@@ -211,6 +211,7 @@ class Screens(unittest.TestCase):
             except (EOFError, StopIteration):
                 print("[keys ran out]")
         text = without_folder(out.getvalue(), self.dir)
+        text = text.replace(str(Path("models/big.gguf")), "models/big.gguf")  # a file named from the home folder
         path = SNAPSHOTS / f"{name}.txt"
         if os.environ.get("UPDATE_SNAPSHOTS") or not path.exists():
             path.write_text(text)
