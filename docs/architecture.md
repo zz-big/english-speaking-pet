@@ -266,7 +266,7 @@ macOS 和 Windows 的功能和数据一致，Linux 只有终端版。Windows 部
 | 模型加速 | llama.cpp 用 Metal | Vulkan 版，N 卡、A 卡和核显都能用 | — |
 | 词典审校的编辑器 | 没设 `EDITOR` 时用 `vi` | 用记事本 | `scripts/content/review.py` |
 | 桌面窗口 | pywebview → WKWebView | pywebview → WebView2（Windows 11 自带） | `desktop/window.py` |
-| 麦克风权限 | 系统设置里允许 Taotao（从源码运行时是终端）使用麦克风。App 只有临时签名，更新后系统会再问一次 | 设置 → 隐私和安全性 → 麦克风里允许桌面应用使用 | 安装说明 |
+| 麦克风权限 | 系统设置里允许 Taotao（从源码运行时是终端）使用麦克风。App 没有 Apple 签名，打包时让系统按名字（`local.taotao`）认它，更新后不用再问 | 设置 → 隐私和安全性 → 麦克风里允许桌面应用使用 | 安装说明 |
 
 Linux 的终端版只打字：不录音、不朗读，也不加载语音识别模型，也不下载语音模型；从源码运行时只要 uv 和 llama-server。`app.py` 按 `sys.platform` 选：`Speaker(mute=True)`、不建 `Ear`、`ServerModels(kinds=("llm",))`、`Sessions(hears=False)`；`--app` 直接提示用终端版。`Sessions.hears` 为假时 `silent()` 总为真，所以要出声的练习不出现、翻译按回车打字；CLI 再按它去掉主菜单的「本次出声」、设置里的出声和语音模型两行、首次运行问能否出声那一步，以及各处的「再听 / 朗读」键；没有 `ear` 的聊天按回车打字，没有「听错了」，总结写「你写的」。
 

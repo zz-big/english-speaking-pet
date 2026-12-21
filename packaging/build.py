@@ -79,6 +79,14 @@ def check(app):
         raise SystemExit(f"llama-server does not start in the app: {done.stderr.strip()}")
 
 
+def sign(app):
+    """Without an Apple certificate macOS knows an app by its exact contents, and asks for the microphone again after
+    every update. This has it known by its name instead."""
+    subprocess.run(["codesign", "--force", "--sign", "-", "--requirements",
+                    '=designated => identifier "local.taotao"', str(app)], check=True, capture_output=True)
+    subprocess.run(["codesign", "--verify", "--deep", "--strict", str(app)], check=True)
+
+
 def main(out):
     kind, name, digest = KINDS[sys.platform, platform.machine()]
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
@@ -93,6 +101,8 @@ def main(out):
                     str(ROOT / "packaging/taotao.spec")], check=True, env=env, cwd=ROOT)
 
     made = "Taotao.app" if sys.platform == "darwin" else "taotao"
+    if sys.platform == "darwin":
+        sign(BUILD / "dist" / made)
     check(BUILD / "dist" / made)
 
     out = Path(out).resolve()
