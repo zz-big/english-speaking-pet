@@ -39,6 +39,7 @@ class Input:
 
 class Menu:
     title = "Taotao"
+    microphone = "练口语时要听你说的英语；录音只在内存里，不存盘。"
     welcome = "欢迎"
     hello = "Hi, I'm {name}."
     first_run = "我是 {name}，陪你练英语。先选一本词书。"
@@ -182,6 +183,29 @@ class Backups:
     restore = "恢复"
     restored = "已恢复。"
     failed = "没有成功，现在的记录没有变：{error}"
+
+
+class Uninstall:
+    title = "卸载"
+    ask = "删掉程序和模型。"
+    forget = "同时删除学习记录和备份"
+    forgotten = "删了不能恢复。"
+    kept = "学习记录会先备份到 {folder}。"
+    failed = "没有卸载：{error}"
+    from_source = "这是从源码运行的，没有安装。"
+    confirm = "输入 y 卸载："
+    done = "已卸载。"
+    help = "卸载，学习记录和备份一起删"
+    keep_help = "卸载时留一份学习记录的备份"
+
+
+class Fetching:
+    title = "下载模型"
+    ask = "第一次使用要先下载模型（{size} GB）。"
+    start = "开始下载"
+    going = "{have} / {total} GB"
+    failed = "下载中断了，已下载的会保留。"
+    again = "接着下载"
 
 
 class Articles:
@@ -443,7 +467,7 @@ class Errors:
     typed_only = "Linux 上只有终端版，请运行 ./talk"
     no_library = "缺少词库 data/content.db，请先运行：./setup"
     newer_db = "data/user.db 是新版本写的，这个版本不能打开。请更新软件；学习记录没有改动。"
-    no_models = "缺少模型文件：\n{files}\n内置模型请运行 ./setup 下载；自己配置的模型请检查 config.toml。"
+    no_models = "缺少模型文件：\n{files}\n自己配置的模型请检查 config.toml；去掉配置再打开，会下载内置模型。"
     bad_config = "config.toml 有问题：{problem}\n写法见 config.example.toml。"
     leaves_computer = "注意：{what}会发送到 {host}，不在本机处理。"
     sent_voice = "你的语音"

@@ -1,146 +1,90 @@
 #!/bin/sh
-# Install or update the app on macOS or Linux, from the source folder this script is in: the tools it needs, a copy
-# of the code in one fixed place, the models and the word library (./setup), and a way to open it (on macOS
-# Taotao.app, everywhere the `talk` command). Running it again updates the code and keeps the learner's data, the
-# models and config.toml. PET_HOME, PET_APPS and PET_BIN change where it installs, for trying it out.
+# Install or update the app on macOS or Linux: curl -fsSL <release>/install.sh | sh
+# scripts/package.py fills in the release this is attached to; run from the source folder, it makes the app first. TAOTAO_DOWNLOAD names another place to download from,
+# TAOTAO_OPEN=no leaves the app closed. The app fetches its models itself, when it is first opened.
 set -eu
 
-name=taotao
-title=Taotao
 fail() { echo "安装没有完成：$*" >&2; exit 1; }
-step() { printf '\n==> %s\n' "$1"; }
+running() { pgrep -f "$1" >/dev/null 2>&1; }
 
-case $(uname -s) in
-Darwin) os=mac; home="$HOME/Library/Application Support/$title" ;;
-Linux) os=linux; home="${XDG_DATA_HOME:-$HOME/.local/share}/$name" ;;
-*) fail "这个系统不支持；Windows 请运行 scripts\\windows\\install.ps1" ;;
-esac
-dest=${PET_HOME:-$home}
-apps=${PET_APPS:-$HOME/Applications}
-bin=${PET_BIN:-$HOME/.local/bin}
-app=""
-
-source=$(cd "$(dirname "$0")/.." 2>/dev/null && pwd -P || true)
-[ -n "$source" ] && [ -f "$source/pet/app.py" ] && [ -x "$source/setup" ] ||
-	fail "请在源码目录里运行：sh scripts/install.sh"  # a download from a release comes here, once there is one
-mkdir -p "$dest"
-dest=$(cd "$dest" && pwd -P)
-[ "$dest" != "$source" ] || fail "安装位置就是源码目录，请换一个 PET_HOME"
-if [ -n "$(ls -A "$dest")" ] && [ ! -f "$dest/pet/app.py" ]; then
-	fail "$dest 里已有别的文件，不是这个软件装的；请清空它或换一个 PET_HOME"
-fi
-if pgrep -f "$dest/.venv/bin/python" >/dev/null 2>&1; then fail "$title 正在运行，请先退出它"; fi
-
-step "检查系统工具"
-if [ $os = mac ]; then
-	missing=""
-	for t in uv llama-server ffmpeg; do command -v "$t" >/dev/null 2>&1 || missing="$missing $t"; done
-	if [ -n "$missing" ]; then
-		command -v brew >/dev/null 2>&1 || fail "缺少$missing；请先装 Homebrew（https://brew.sh），再运行一次"
-		formulae=$(echo "$missing" | sed 's/llama-server/llama.cpp/')
-		echo "用 Homebrew 安装：$formulae"
-		# shellcheck disable=SC2086
-		brew install $formulae
+# In a function, so that nothing runs before the whole script has arrived.
+main() {
+	version=__VERSION__
+	base=${TAOTAO_DOWNLOAD:-__REPO__/releases/download/v$version}
+	command -v curl >/dev/null 2>&1 || fail "缺少 curl"
+	case $(uname -s)-$(uname -m) in
+	Darwin-arm64) kind=macos-arm64 ;;
+	Linux-x86_64) kind=linux-x64 ;;
+	Linux-aarch64 | Linux-arm64) kind=linux-arm64 ;;
+	*) fail "没有适合 $(uname -s) $(uname -m) 的版本" ;;
+	esac
+	bin="$HOME/.local/bin"
+	if [ $kind = macos-arm64 ]; then
+		home="$HOME/Library/Application Support/Taotao"
+		apps="$HOME/Applications"
+		if [ -d /Applications/Taotao.app ] && [ ! -d "$apps/Taotao.app" ]; then apps=/Applications; fi
+		app="$apps/Taotao.app" made=Taotao.app program=Contents/MacOS/talk
+	else
+		home="${XDG_DATA_HOME:-$HOME/.local/share}/taotao"
+		app="$home/app" made=taotao program=talk
 	fi
-else
-	for t in uv llama-server; do
-		command -v "$t" >/dev/null 2>&1 && continue
-		case $t in
-		uv) fail "缺少 uv：https://docs.astral.sh/uv/getting-started/installation/" ;;
-		*) fail "缺少 llama-server：https://github.com/ggml-org/llama.cpp/releases 下载编译好的 Linux 版，或 brew install llama.cpp" ;;
-		esac
+	if running "$app/" || running "$home/.venv/bin/python"; then fail "Taotao 正在运行，请先退出它"; fi
+	case $version in _*) # run from the source folder: make the app here first
+		here=$(cd "$(dirname "$0")/.." && pwd)
+		[ -f "$here/scripts/package.py" ] || fail "请用发布页上的 install.sh"
+		(cd "$here" && uv run --group package python scripts/package.py release) || fail "没有打包成功"
+		TAOTAO_DOWNLOAD="file://$here/release" exec sh "$here/release/install.sh"
+		;;
+	esac
+
+	tmp=$(mktemp -d "${TMPDIR:-/tmp}/taotao.XXXXXX")
+	trap 'rm -rf "${tmp:?}"' EXIT
+	trap 'exit 130' INT
+	trap 'exit 143' TERM HUP
+	name=taotao-$version-$kind.tar.gz
+	echo "下载 Taotao $version"
+	for f in "$name" "$name.sha256"; do
+		curl -fsSL --retry 3 -o "$tmp/$f" "$base/$f" || fail "下载不了 $base/$f"
 	done
-fi
-echo "工具都在。"
+	if command -v sha256sum >/dev/null 2>&1; then sum="sha256sum"; else sum="shasum -a 256"; fi
+	(cd "$tmp" && $sum -c "$name.sha256" >/dev/null 2>&1) || fail "$name 校验不符，请再试一次"
+	tar -xzf "$tmp/$name" -C "$tmp"
+	said=$("$tmp/$made/$program" --help 2>&1) || case $said in
+	*GLIBC*) fail "系统太旧：要 Ubuntu 24.04、Debian 13、Fedora 40 或更新的版本" ;;
+	*) fail "在这个系统上打不开：$said" ;;
+	esac
 
-step "复制程序到 $dest"
-stage="$dest.new"
-rm -rf "$stage"
-mkdir -p "$stage"
-tar -C "$source" --exclude=./data --exclude=./models --exclude=./.venv --exclude=./logs --exclude=./.git \
-	--exclude=./config.toml --exclude=./.claude --exclude=./.idea --exclude=./.ruff_cache --exclude='__pycache__' \
-	--exclude=.DS_Store -cf - . | tar -C "$stage" -xf -
-for kept in data models .venv logs config.toml; do
-	if [ -e "$dest/$kept" ]; then mv "$dest/$kept" "$stage/$kept"; fi
-done
-rm -rf "$dest"
-mv "$stage" "$dest"
-if [ ! -e "$dest/models" ] && [ -d "$source/models" ]; then
-	echo "复制源码目录里已下载的模型"
-	cp -cR "$source/models" "$dest/models" 2>/dev/null || cp -R --reflink=auto "$source/models" "$dest/models" 2>/dev/null ||
-		cp -R "$source/models" "$dest/models"
-fi
-
-step "安装依赖、模型和词库"
-rm -f "$dest/data/content.db"  # built again from this version's dictionary; the learner's records are in user.db
-(cd "$dest" && ./setup)
-
-if [ ! -e "$dest/data/user.db" ] && [ -f "$source/data/user.db" ]; then
-	step "带上源码目录里的学习记录"
-	# SQLite's own backup, so a copy taken while the old one is open is still whole; the old one is left as it was.
-	(cd "$dest" && .venv/bin/python -c 'import sqlite3, sys
-with sqlite3.connect(sys.argv[1]) as old, sqlite3.connect(sys.argv[2]) as new:
-    old.backup(new)' "$source/data/user.db" data/user.db)
-	echo "已复制 $source/data/user.db；以后用装好的这份，源码目录里那份不再更新。"
-fi
-
-step "建立入口"
-ours="# $name"
-mkdir -p "$bin"
-if [ -e "$bin/talk" ] && ! grep -q "^$ours\$" "$bin/talk"; then
-	echo "$bin/talk 已经有别的程序，没动它；可以直接运行 \"$dest/talk\""
-else
-	printf '#!/bin/sh\n%s\nexec "%s/talk" "$@"\n' "$ours" "$dest" >"$bin/talk"
-	chmod 0755 "$bin/talk"
-	echo "命令：talk（在 $bin）"
-	case ":$PATH:" in *":$bin:"*) ;; *) echo "把 $bin 加进 PATH 才能直接用 talk 命令" ;; esac
-fi
-
-if [ $os = mac ]; then
-	app="$apps/$title.app"
-	if [ -e "$app" ] && ! grep -q "^$ours\$" "$app/Contents/MacOS/pet" 2>/dev/null; then
-		fail "$app 已经有别的程序，没动它"
+	# An earlier install had the program and its Python here, beside the records: they go, the records and models stay.
+	if [ -f "$home/installed" ] && [ -f "$home/pet/app.py" ]; then
+		for old in "$home"/* "$home"/.[!.]*; do
+			case ${old##*/} in data | models | logs | config.toml) ;; *) rm -rf "${old:?}" ;; esac
+		done
+		rm -f "${home:?}/data/content.db"
 	fi
-	# Opened from Finder the app gets a bare PATH, so the tools' folders are written in.
-	tools=$(for t in llama-server ffmpeg uv; do dirname "$(command -v "$t")"; done | awk '!seen[$0]++' | paste -sd: -)
-	rm -rf "$app"
-	mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-	cp "$dest/assets/icon.icns" "$app/Contents/Resources/icon.icns"
-	version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$dest/pyproject.toml")
-	cat >"$app/Contents/Info.plist" <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-	<key>CFBundleName</key><string>$title</string>
-	<key>CFBundleDisplayName</key><string>$title</string>
-	<key>CFBundleIdentifier</key><string>local.$name</string>
-	<key>CFBundleExecutable</key><string>pet</string>
-	<key>CFBundleIconFile</key><string>icon</string>
-	<key>CFBundlePackageType</key><string>APPL</string>
-	<key>CFBundleShortVersionString</key><string>$version</string>
-	<key>LSUIElement</key><true/>
-	<key>LSApplicationCategoryType</key><string>public.app-category.education</string>
-	<key>NSMicrophoneUsageDescription</key><string>练口语时要听你说的英语；录音只在内存里，不存盘。</string>
-	<key>NSHighResolutionCapable</key><true/>
-</dict>
-</plist>
-EOF
-	cat >"$app/Contents/MacOS/pet" <<EOF
-#!/bin/sh
-$ours
-export PATH="$tools:/usr/bin:/bin:/usr/sbin:/sbin"
-cd "$dest" && mkdir -p logs && exec "$dest/.venv/bin/python" -m pet --app >>logs/app.log 2>&1
-EOF
-	chmod 0755 "$app/Contents/MacOS/pet"
-	touch "$app"
-	echo "App：$app"
-fi
 
-step "装好了"
-if [ $os = mac ]; then
-	echo "在启动台或「应用程序」里打开「$title」，或在终端运行 talk。"
-else
-	echo "在终端运行 talk。"
-fi
-echo "程序和学习记录在 $dest。卸载：删掉 $dest${app:+、$app}、$bin/talk。"
+	mkdir -p "$(dirname "$app")" "$bin"
+	rm -rf "${app:?}.new"
+	mv "$tmp/$made" "$app.new"
+	rm -rf "${app:?}"
+	mv "$app.new" "$app"
+
+	talk="$bin/talk"
+	if [ -L "$talk" ] || grep -q '^# taotao$' "$talk" 2>/dev/null; then rm -f "${talk:?}"; fi
+	if [ -e "$talk" ]; then
+		echo "$talk 是别的程序，没动它"
+	else
+		ln -s "$app/$program" "$talk"
+	fi
+
+	if [ $kind != macos-arm64 ]; then
+		case ":$PATH:" in *":$bin:"*) how=talk ;; *) how=$talk ;; esac
+		echo "装好了。在终端运行 $how"
+	elif [ "${TAOTAO_OPEN:-}" != no ] && open "$app" 2>/dev/null; then
+		echo "装好了，已经打开：小猫在主屏幕右下角。以后从 $apps 里打开 Taotao。"
+	else
+		echo "装好了。从 $apps 里打开 Taotao。"
+	fi
+	exit 0
+}
+
+main

@@ -82,7 +82,8 @@ def pieces_of(reply, url=""):
         raise Truncated(f"{url}: stopped at the token limit")
 
 
-DETACHED = {"start_new_session": True, "creationflags": getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)}
+DETACHED = {"start_new_session": True, "creationflags": getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+            | getattr(subprocess, "CREATE_NO_WINDOW", 0)}  # nor open a console window of its own beside the app
 
 
 # The server's input is a pipe only the app holds: closed, by `stop` or by the app's end however it comes, killed too,

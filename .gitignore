@@ -2,6 +2,8 @@
 data/
 models/
 config.toml
+build/
+release/
 
 # Runtime and tooling
 logs/

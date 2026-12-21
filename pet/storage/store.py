@@ -26,6 +26,7 @@ class Database:
         self.clock = clock or Clock()
         if not Path(content).exists():
             raise LibraryMissing(content)
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
         # Model calls are logged from the chat's background thread; the lock keeps them out of a transaction.
         self.conn = sqlite3.connect(Path(path), isolation_level=None, check_same_thread=False, uri=True)
         self.lock = threading.RLock()

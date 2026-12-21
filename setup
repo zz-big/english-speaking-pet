@@ -1,5 +1,5 @@
 #!/bin/sh
-# One-time setup: Python packages, the two models the app runs, and the word library built from the dictionary.
+# One-time setup: Python packages and the word library built from the dictionary.
 # Safe to run again: every step that is already done is skipped.
 set -e
 cd "$(dirname "$0")"
@@ -30,19 +30,16 @@ fi
 echo "$(echo $tools | sed 's/ /、/g') 都在。"
 
 step "安装 Python 依赖"
-uv sync --inexact --group tools
-
-step "下载模型（macOS 约 5 GB，Linux 约 3 GB；已有的文件会跳过）"
-uv run --group tools python scripts/download_models.py
+uv sync --inexact --no-dev
 
 if [ -f data/content.db ]; then
   step "词库已存在：data/content.db（要重建就运行 scripts/content/build.py）"
 elif [ -d dictionary/words ]; then
   step "用词典生成词库"
-  uv run python scripts/content/build.py
+  uv run --no-sync python scripts/content/build.py
 else
   echo "缺少词典 dictionary/，无法生成词库。"
   exit 1
 fi
 
-step "完成。运行 ./talk 开始练习"
+step "完成。运行 ./talk 开始练习，第一次会下载模型"

@@ -8,9 +8,12 @@ Windows support is written but not yet tried on Windows), `dictionary.md` (dicti
 ## Commands
 
 ```bash
-./setup                                   # first time: packages, built-in models, data/content.db
-sh scripts/install.sh                     # install or update a copy with its app and `talk` (Windows: scripts\windows\install.ps1)
-uv run python scripts/icon.py             # redraw assets/icon.* from pet/desktop/cat.py
+./setup                                   # first time: packages, data/content.db (the app fetches its models itself)
+sh scripts/install.sh                     # make the standalone app and install or update it (Windows: scripts\windows\install.ps1)
+uv run --group package python scripts/package.py <folder>  # what a release holds, for this system only
+sh tests/try_install.sh <folder>          # install, update and uninstall that, in a home folder of its own
+talk --uninstall                          # the installed app; also Uninstall in its settings
+uv run python scripts/icon.py             # redraw assets/ (app icon, menu bar) from the cat's pose
 ./talk                                    # run in the terminal (--mute: no speech; --tech: technical data only)
 ./talk --app                              # run in a desktop window
 uv run python -m unittest discover tests  # no models or mic; after every change
@@ -24,7 +27,7 @@ uv run python scripts/content/review.py   # confirm, edit or reject draft words
 
 On Windows: `.\setup.cmd`, `.\talk.cmd`, and `$env:PYTHONUTF8 = '1'` before running the tests or scripts.
 
-`PET_DB` points at another user database, `PET_CONFIG` at another config file, `PET_MIC` replaces the ffmpeg input
+`PET_DB` points at another user database (backups then go beside it, not to `~/Taotao`), `PET_CONFIG` at another config file, `PET_MIC` replaces the ffmpeg input
 (e.g. a wav file).
 
 ## Structure
@@ -35,7 +38,7 @@ On Windows: `.\setup.cmd`, `.\talk.cmd`, and `$env:PYTHONUTF8 = '1'` before runn
   `sessions` import only `core` and `agent`. Interfaces (`cli`, `desktop`) import only `sessions`, `core` and
   `texts`, and get only `Sessions` (`sessions/factory.py`), which hands each session only the ports it uses (never
   the whole `Records`, `tests/test_layers.py`). Only `app.py` wires the layers; only `config.py` reads
-  the environment.
+  the environment, and says where the program (`CODE`) and the learner's files (`HOME`) are.
 - A feature's flow (what to ask, how it grades, what is logged, what comes next, how a failure is undone) is written
   once, in `sessions/`. Long work reaches the interface as a generator of events (`chat.Event`,
   `articles.Rendered`); the interface shows them and turns keys into actions (e.g. `Objection.MISHEARD`), nothing more.

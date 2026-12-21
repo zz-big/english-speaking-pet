@@ -5,7 +5,23 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlparse
 
-ROOT = Path(__file__).resolve().parent.parent
+CODE = Path(__file__).resolve().parent.parent  # in the packaged app, the folder its files are in
+PACKAGED = getattr(sys, "frozen", False)
+
+
+def _home():
+    """The learner's records, the models and config.toml: beside the code when run from source, in a folder of their
+    own for the packaged app, so that updating or moving it leaves them alone."""
+    if not PACKAGED:
+        return CODE
+    if sys.platform == "win32":
+        return Path(os.environ["LOCALAPPDATA"]) / "Taotao"
+    if sys.platform == "darwin":
+        return Path.home() / "Library/Application Support/Taotao"
+    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "taotao"
+
+
+HOME = _home()
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
 ASR_APIS = ("chat", "transcriptions")
 
@@ -60,7 +76,9 @@ class Config:
         return self.llm_choices[min(1, len(self.llm_choices) - 1)].model
 
     @classmethod
-    def from_env(cls, root=ROOT):
+    def from_env(cls, root=None):
+        library = (root or CODE) / "data" / "content.db"
+        root = root or HOME
         data, models = root / "data", root / "models"
         path = Path(os.environ.get("PET_CONFIG", root / "config.toml"))
         table = _read(path) if path.exists() else {}
@@ -74,7 +92,7 @@ class Config:
             root=root,
             # PET_DB lets tests run the real program without touching real progress.
             user_db=Path(os.environ.get("PET_DB", data / "user.db")),
-            content_db=data / "content.db",
+            content_db=library,
             # Where the learner finds them; not Documents, which many computers copy to a cloud.
             backups=Path(os.environ["PET_DB"]).parent / "backups" if "PET_DB" in os.environ else Path.home() / "Taotao",
             logs=root / "logs",

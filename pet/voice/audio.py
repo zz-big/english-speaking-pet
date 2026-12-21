@@ -14,7 +14,8 @@ from ..core.ports import SAMPLE_RATE as RATE
 from ..core.ports import MicrophoneError
 
 # Its own session or process group: Ctrl+C in the terminal must not reach the child; the app stops it.
-DETACHED = {"start_new_session": True, "creationflags": getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)}
+DETACHED = {"start_new_session": True, "creationflags": getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+            | getattr(subprocess, "CREATE_NO_WINDOW", 0)}  # nor open a console window of its own beside the app
 
 
 class FfmpegMicrophone:

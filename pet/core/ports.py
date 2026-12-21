@@ -28,6 +28,19 @@ class BackupError(RuntimeError):
     """A copy could not be made or taken up; the records are as they were."""
 
 
+class DownloadError(RuntimeError): ...
+
+
+class ModelFiles(Protocol):
+    """The built-in models, fetched when the app is first opened."""
+
+    def missing(self) -> int:
+        """Bytes still to fetch."""
+
+    def fetch(self) -> Iterator[tuple[int, int]]:
+        """Bytes there and in all, as they come; DownloadError when it stops, to go on from there another time."""
+
+
 class Problem(StrEnum):
     """Why nothing came of a recording."""
     NO_MODEL = "no_model"

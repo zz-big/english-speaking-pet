@@ -30,7 +30,8 @@ class Desktop:
     own, so the window stays responsive while a model works. The page asks for the size of what it shows; the window
     grows and shrinks from its bottom right corner, where the cat is, so the cat stays put."""
 
-    def __init__(self):
+    def __init__(self, installed=None):
+        self.installed = installed
         self.page = Page(self._send)
         self.window = None
         self.size = FOLDED
@@ -163,7 +164,7 @@ class Desktop:
 
     def _drive(self, sessions, ear, speaker):
         tray = self.tray
-        app = App(Login())
+        app = App(Login(self.installed and self.installed.app), install=self.installed, quit=self.window.destroy)
         if tray:
             app.dock = lambda on: tray.on_main(tray.dock, on)
             app.hide = lambda: tray.on_main(tray.hide, True)

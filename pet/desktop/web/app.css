@@ -363,6 +363,33 @@ button.row:hover { background: var(--fill); }
 .segments button.on { background: var(--ink); color: var(--bg); }
 .segments button.ring { outline-offset: 2px; }
 
+button.check {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 4px 6px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+button.check::before {
+  content: "";
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--soft);
+  border-radius: 4px;
+  box-sizing: border-box;
+}
+
+button.check[aria-checked="true"]::before { content: "\2713"; border-color: var(--ink); background: var(--ink); color: var(--bg); font-size: 11px; line-height: 13px; text-align: center; }
+
+.fetched.bar { align-self: center; width: 200px; margin-top: 12px; }
+
 button.toggle {
   flex: none;
   position: relative;

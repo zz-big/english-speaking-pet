@@ -28,6 +28,7 @@ class Page:
 
     def __init__(self, send):
         self._send = send
+        self.starting = False
         self._inputs = queue.Queue()
         self.framed = self.shown = self.pet_state = None
         self.aside = {}  # actions taken on the way, whatever page waits, e.g. the folded pet's questions
@@ -87,6 +88,8 @@ class Page:
                 raise Closed
             if action.name in self.aside:
                 self.aside[action.name](action.value)
+                continue
+            if action.name == "go" and self.starting:  # from the menu bar, before there is a page to go to
                 continue
             if action.name == "go":
                 raise Leave(action.value)

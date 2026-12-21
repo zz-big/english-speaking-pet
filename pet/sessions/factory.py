@@ -1,6 +1,6 @@
 from ..agent.runtime import Runner
 from ..core.agenda import Agenda
-from ..core.ports import Records
+from ..core.ports import ModelFiles, Records
 from . import today
 from .articles import Reading
 from .background import Background
@@ -19,8 +19,9 @@ from .translate import Translating
 class Sessions:
     """Where each session gets only the parts of the learning records it uses."""
 
-    def __init__(self, records: Records, models=None, chosen=None, background=Background, hears=True):
+    def __init__(self, records: Records, models=None, chosen=None, background=Background, hears=True, files=None):
         self._records, self._chosen, self._background = records, chosen, background
+        self._files = files
         self.hears = hears  # False: no microphone or speech here, the learner types
         self._desk, self._agenda = Desk.of(records), Agenda.of(records)
         self._models = Runner(models, records.calls, self._model) if models is not None else None
@@ -28,6 +29,10 @@ class Sessions:
 
     def _model(self):
         return self._chosen.current("llm").id if self._chosen else ""
+
+    def fetching(self) -> ModelFiles | None:
+        """The models still to be fetched before anything else, if any."""
+        return self._files if self._files and self._files.missing() else None
 
     def studying(self):
         return Studying(self._desk, self._agenda)

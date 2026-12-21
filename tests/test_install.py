@@ -1,4 +1,4 @@
-"""Leaving nothing behind: the model servers when the app is killed."""
+"""Leaving nothing behind: the model servers when the app is killed, and what the installer put in place."""
 import os
 import signal
 import subprocess
@@ -7,6 +7,8 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+
+from pet.installed import Installed
 
 ROOT = Path(__file__).resolve().parent.parent
 STAND_IN = """#!/bin/sh
@@ -64,5 +66,73 @@ print("up", flush=True)
         self.assert_ends(server)
 
 
-if __name__ == "__main__":
-    unittest.main()
+@unittest.skipIf(sys.platform == "win32", "uninstall.ps1 has its own")
+class Uninstall(unittest.TestCase):
+    """The real script, on an app and a home folder made for the test."""
+
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp()).resolve()
+        self.user = self.dir / "user"
+        self.home, self.app = self.user / "Library/Application Support/Taotao", self.user / "Applications/Taotao.app"
+        program(self.app / "Contents/MacOS/talk", "")
+        for part in ("data/user.db", "models/m/a.gguf", "logs/app.log", "config.toml"):
+            program(self.home / part, "the learner's")
+        self.talk = self.user / ".local/bin/talk"
+        self.talk.parent.mkdir(parents=True)
+        self.talk.symlink_to(self.app / "Contents/MacOS/talk")
+        program(self.user / "Library/LaunchAgents/local.taotao.login.plist", f"<string>{self.app}</string>")
+        for name in ("taotao-2026-01-01-100000.db", "notes.txt"):  # a copy, and a file of the learner's own
+            program(self.user / "Taotao" / name, "")
+        for name in ("tccutil", "osascript"):  # nothing of this computer's own is touched
+            program(self.dir / "stand-ins" / name, "#!/bin/sh\n")
+        self.app_running = subprocess.Popen(["sleep", "60"])
+        self.addCleanup(self.app_running.wait)
+        self.addCleanup(self.app_running.kill)
+
+    def uninstall(self, records, app=None):
+        env = {**os.environ, "HOME": str(self.user), "PATH": f"{self.dir}/stand-ins:{os.environ['PATH']}"}
+        return subprocess.Popen(["/bin/sh", str(ROOT / "scripts/uninstall.sh"), str(app or self.app), str(self.home),
+                                 str(self.app_running.pid), records], env=env, stderr=subprocess.PIPE, text=True)
+
+    def left(self):
+        return sorted(str(p.relative_to(self.user)) for p in self.user.rglob("*") if not p.is_dir() or p.is_symlink())
+
+    def ended(self, script):
+        script.communicate(timeout=30)
+        return script.returncode
+
+    def test_everything_goes_once_the_app_has_ended(self):
+        before = self.left()
+        script = self.uninstall("forget")
+        time.sleep(0.3)
+        self.assertEqual(self.left(), before)
+        self.app_running.kill()
+        self.app_running.wait()
+        self.assertEqual(self.ended(script), 0)
+        self.assertEqual(self.left(), ["Taotao/notes.txt"])
+        self.assertFalse(self.home.exists())
+
+    def test_the_copies_stay_when_the_records_are_kept(self):
+        self.app_running.kill()
+        self.app_running.wait()
+        self.assertEqual(self.ended(self.uninstall("keep")), 0)
+        self.assertEqual(self.left(), ["Taotao/config.toml", "Taotao/notes.txt", "Taotao/taotao-2026-01-01-100000.db"])
+
+    def test_only_the_app_is_taken_and_only_its_own_ways_in(self):
+        self.app_running.kill()
+        self.app_running.wait()
+        before = self.left()
+        self.assertEqual(self.ended(self.uninstall("forget", app=self.user / "Library")), 1)  # not the app
+        self.assertEqual(self.left(), before)
+        self.talk.unlink()
+        program(self.talk, "another program")
+        self.assertEqual(self.ended(self.uninstall("forget")), 0)
+        self.assertEqual(self.left(), [".local/bin/talk", "Taotao/notes.txt"])
+
+    def test_the_source_folder_cannot_be_uninstalled(self):
+        self.assertIsNone(Installed.here())
+
+    def test_the_whole_app_is_what_is_taken(self):
+        inside = Path("/Applications/Taotao.app/Contents/MacOS/Taotao")
+        self.assertEqual(Installed(inside, platform="darwin").app, Path("/Applications/Taotao.app"))
+        self.assertEqual(Installed(Path("/opt/taotao/talk"), platform="linux").app, Path("/opt/taotao"))

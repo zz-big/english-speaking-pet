@@ -23,7 +23,7 @@ from zoneinfo import ZoneInfo
 
 from pet.core import profile
 from pet.core.clock import FixedClock
-from pet.core.ports import Heard, ModelError
+from pet.core.ports import BackupError, DownloadError, Heard, ModelError
 from pet.desktop import drill, login, menu, window
 from pet.desktop.ear import Ear
 from pet.desktop.page import Closed, Page
@@ -161,7 +161,8 @@ class Desktop(unittest.TestCase):
         self.conn = db.conn  # for setting up a scene
         return db.records()
 
-    def play(self, name, records, moves, models=None, heard=(), learner=None, app=None):
+    def play(self, name, records, moves, models=None, heard=(), learner=None, app=None,
+             files=None):
         page = Played(moves, learner)
         said = iter(heard)
 
@@ -175,7 +176,8 @@ class Desktop(unittest.TestCase):
             for patch in learner.patches() if learner else ():
                 patches.enter_context(patch)
             try:
-                menu.Sitting(page, Sessions(records, models), Ear(ear, page), SayVoice(mute=True),
+                menu.Sitting(page, Sessions(records, models, files=files),
+                             Ear(ear, page), SayVoice(mute=True),
                              app=app).run()
             except AssertionError as e:  # the script and the pages went different ways: show where
                 raise AssertionError("\n".join([str(e), *(line[:160] for line in page.lines[-12:])])) from None
@@ -231,10 +233,7 @@ class Desktop(unittest.TestCase):
                  ("go", "stats"), ("pick", "w:a1word0"), ("back", None),
                  ("pick", "too_easy"), ("pick", "w:a1word5")]  # brought back: nothing is left there
         home, docked, hidden = self.dir / "home", [], []
-        start = home / "Applications/Taotao.app/Contents/MacOS/pet"
-        start.parent.mkdir(parents=True)
-        start.write_text(f'exec "{login.ROOT}/.venv/bin/python"')
-        entry = login.Login(home, windows=False)
+        entry = login.Login(home / "Applications/Taotao.app", home, windows=False)
         self.play("settings", records, moves, app=App(entry, docked.append, lambda: hidden.append(True)))
         self.assertTrue(entry.on)
         self.assertEqual((docked, hidden), ([True], [True]))
@@ -244,6 +243,40 @@ class Desktop(unittest.TestCase):
         self.assertEqual(s.pet_name, "Mimi")
         self.assertEqual((s.coat, s.theme, s.pet_size, s.liveliness), ("white", "dark", "large", "calm"))
         self.assertEqual(records.progress.known(), [])
+
+    def test_uninstalling_takes_the_records_too_unless_unticked(self):
+        records = self.records()
+        records.settings.save(deck="daily")
+        removed, quit = [], []
+        install = types.SimpleNamespace(remove=removed.append)
+        kept = lambda: len(records.backups.all())  # noqa: E731
+        moves = [("go", "settings"), ("pick", "uninstall"), ("back", None),
+                 ("pick", "uninstall"), ("uninstall", None)]
+        self.play("uninstalling", records, moves, app=App(install=install, quit=lambda: quit.append(True)))
+        self.assertEqual((removed, len(quit), kept()), ([True], 1, 0))
+        moves = [("go", "settings"), ("pick", "uninstall"), ("forget", None), ("uninstall", None)]
+        self.play("uninstalling-keep", records, moves, app=App(install=install, quit=lambda: quit.append(True)))
+        self.assertEqual((removed, len(quit), kept()), ([True, False], 2, 1))
+        records.backups.make = mock.Mock(side_effect=BackupError("full"))
+        self.play(None, records, moves, app=App(install=install, quit=lambda: quit.append(True)))
+        self.assertEqual((removed, len(quit)), ([True, False], 2))  # no copy: nothing goes
+
+    def test_the_models_are_fetched_before_anything_else(self):
+        records = self.records()
+        records.settings.save(deck="daily")
+        left = [5_261_000_000]
+
+        def fetch():
+            yield 1_000_000_000, 5_261_000_000
+            if left[0] == 5_261_000_000:
+                left[0] = 4_261_000_000
+                raise DownloadError("huggingface: timed out")
+            yield 5_261_000_000, 5_261_000_000
+            left[0] = 0
+        files = types.SimpleNamespace(missing=lambda: left[0], fetch=fetch)
+        self.play("fetching", records, [("back", None), ("go", "settings"), ("fetch", None),
+                                             ("go", "settings"), ("fetch", None)], files=files)
+        self.assertEqual(left, [0])
 
     def test_testing(self):
         """Picking, ordering and filling in, the learner slipping once at each; then the day's next step. Saying is

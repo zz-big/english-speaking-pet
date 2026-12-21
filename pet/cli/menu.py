@@ -3,13 +3,13 @@ from functools import partial
 from . import articles, screens, stats, ui
 from .chat import Chat, confirm
 from .drill import Drill
-from ..core.ports import BackupError, ModelError
+from ..core.ports import BackupError, DownloadError, ModelError, ModelFiles
 from ..core.rules import DayStep, Language
 from ..sessions.backups import Keeping
 from ..sessions.factory import Sessions
 from ..sessions.memory import Memories
 from ..sessions.settings import LEVELS, MOST_PER_DAY, PER_DAY, SPEEDS, TIMINGS, VOICES, Setting
-from ..texts import Backups, Common, Memory, Menu, Settings, Translate
+from ..texts import Backups, Common, Fetching, Memory, Menu, Settings, Translate
 from .translate import Translation
 
 
@@ -234,8 +234,27 @@ def loading():
     ui.show(Common.loading)
 
 
+def fetch(files: ModelFiles):
+    """Before anything else: every page needs the models. Ctrl+C leaves what has come for the next time."""
+    ui.draw(screens.fetch_ask(files.missing()))
+    ui.press({"enter": Fetching.start}, gap=True)
+    while True:
+        shown = None
+        try:
+            for have, total in files.fetch():
+                if shown != (shown := round(have / 1e8)):
+                    ui.draw(screens.fetching(have, total))
+            return
+        except DownloadError as e:
+            ui.bad(Fetching.failed)
+            ui.note(str(e))
+            ui.press({"enter": Fetching.again}, gap=True)
+
+
 def run(sessions: Sessions, ear, speaker):
     try:
+        if files := sessions.fetching():
+            fetch(files)
         setting = sessions.setting()
         if leaving := setting.leaving():
             ui.show(*map(screens.leaving, leaving))  # before anything is sent

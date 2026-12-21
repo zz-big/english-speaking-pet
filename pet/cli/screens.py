@@ -1,7 +1,7 @@
 import re
 
-from ..texts import (Articles, Backups, Chat, Common, Detail, Done, Drill, Errors, Exercises, Input, Memory, Menu,
-                    Review, Settings, Stats, Summary, Tech, Translate, in_chinese)
+from ..texts import (Articles, Backups, Chat, Common, Detail, Done, Drill, Errors, Exercises, Fetching, Input,
+                     Memory, Menu, Review, Settings, Stats, Summary, Tech, Translate, in_chinese)
 from .ui import blue, bold, dim, focus, green, keys, red, typed
 from .view import Screen, column, width
 from ..core.model import Article, Paragraph
@@ -170,6 +170,14 @@ def model_label(kind, label):
 
 def missing_models(files):
     return [Errors.no_models.format(files="\n".join(files))]
+
+
+def fetch_ask(left):
+    return Screen(Fetching.title, (Fetching.ask.format(size=f"{left / 1e9:.1f}"),), {})
+
+
+def fetching(have, total):
+    return Screen(Fetching.title, (Fetching.going.format(have=f"{have / 1e9:.1f}", total=f"{total / 1e9:.1f}"),), {})
 
 
 def leaving(w):

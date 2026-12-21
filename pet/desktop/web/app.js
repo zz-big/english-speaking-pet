@@ -1069,7 +1069,12 @@ const app = (() => {
         el("i", { style: `animation-duration: ${v.soon.seconds}s` })),
       el("span", { class: "faint", text: v.soon.text })) : null;
       return el("div", { class: "body center" },
-        el("div", { class: "lines" }, v.lines.map((line) => el("p", { text: line }))), soon);
+        el("div", { class: "lines" }, v.lines.map((line) => el("p", { text: line }))),
+        v.share === undefined ? null
+          : el("div", { class: "fetched bar" }, el("i", { style: `width: ${share(v.share, 1)}%` })),
+        v.check ? el("button", { class: "check", role: "checkbox", "aria-checked": String(v.check.on),
+          onclick: () => press(v.check), text: v.check.label }) : null,
+        v.after ? el("p", { class: "faint", text: v.after }) : null, soon);
     },
   };
 

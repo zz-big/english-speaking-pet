@@ -2,17 +2,20 @@
 import argparse
 import signal
 import sys
+from pathlib import Path
 
 from .voice.audio import FfmpegMicrophone, SapiVoice, SayVoice, Speaker
 from .llm.models import ServerModels
 from .storage.store import LibraryMissing, NewerDatabase, open_records
-from .cli import menu, stats
+from .cli import menu, stats, uninstall
 from .cli.ear import Ear
 from .config import Config, ConfigError
+from .installed import Installed
+from .llm.download import ModelDownload
 from .voice import ear
 from .sessions.factory import Sessions
 from .sessions.settings import KINDS, ModelChoice
-from .texts import Errors
+from .texts import Errors, Uninstall
 
 WINDOWS = sys.platform == "win32"
 TYPED = sys.platform.startswith("linux")  # the terminal only, typed: no microphone or speech
@@ -23,6 +26,8 @@ def main():
     ap.add_argument("--mute", action="store_true", help=Errors.mute)
     ap.add_argument("--tech", action="store_true", help=Errors.tech)
     ap.add_argument("--app", action="store_true", help=Errors.app)
+    ap.add_argument("--uninstall", action="store_true", help=Uninstall.help)
+    ap.add_argument("--keep-records", action="store_true", help=Uninstall.keep_help)
     args = ap.parse_args()
     # Closing the terminal window must also stop the model servers: exiting runs the `with models` cleanup.
     for name in ("SIGHUP", "SIGTERM"):
@@ -45,22 +50,28 @@ def main():
         raise SystemExit(Errors.newer_db) from None
     if args.tech:
         return stats.tech(Sessions(records))
+    if args.uninstall:
+        return uninstall.run(Sessions(records).keeping(), Installed.here(), not args.keep_records)
     voice = Speaker(mute=True) if TYPED else SapiVoice(mute=args.mute) if WINDOWS else \
         SayVoice(mute=args.mute, voice=config.voice)
     if args.app:
         from .desktop.window import Desktop  # only the app needs the window toolkit
-        desktop = Desktop()
+        desktop = Desktop(Installed.here())
     kinds = ("llm",) if TYPED else KINDS
     models = ServerModels(config.asr, config.llm, config.logs, on_load=desktop.loading if args.app else menu.loading,
                           kinds=kinds)
     chosen = ModelChoice(config, records.settings, models)
     current = {kind: chosen.current(kind).model for kind in kinds}
-    if missing := [p for m in current.values() for p in chosen.missing(m)]:
+    files = ModelDownload(config.root / "models", {p for m in current.values() for p in (m.file, m.projector)},
+                          models.start)
+    fetched = {str(Path("models", f.path)) for f in files.files}
+    if missing := [p for m in current.values() for p in chosen.missing(m) if p not in fetched]:
         raise SystemExit(Errors.no_models.format(files="\n".join(missing)))
     models.use(**current)
     with models:
-        models.start()
-        sessions = Sessions(records, models, chosen, hears=not TYPED)
+        if not files.missing():
+            models.start()
+        sessions = Sessions(records, models, chosen, hears=not TYPED, files=files)
         listener = None if TYPED else ear.Ear(models, FfmpegMicrophone(config.mic_input))
         if args.app:
             desktop.run(sessions, listener, voice, models.close)
@@ -92,7 +103,7 @@ def _end_children_with_us():
     kernel.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
     kernel.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
     limits = Extended()
-    limits.basic.flags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+    limits.basic.flags = 0x2800  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, and _BREAKAWAY_OK for the uninstaller
     job = kernel.CreateJobObjectW(None, None)
     # Left open on purpose: the handle closes when the app's process ends. Failing here only loses the cleanup.
     if job and kernel.SetInformationJobObject(job, 9, ctypes.byref(limits), ctypes.sizeof(limits)):

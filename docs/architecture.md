@@ -146,6 +146,7 @@
 | `pet/desktop/macos.py` | 只在 macOS 用：系统要结束 App 时的收尾（`before_terminating`：⌘Q、Dock 的退出、注销会直接结束进程，不再回到 Python，所以在通知里等驱动线程、存位置、停模型服务）、菜单栏的猫（`MenuBar`，每次点开时按 `Tray` 给的行现做菜单）、菜单栏模板图和两个小动作 `WAG`、`CHEER`（读 `assets/menubar*.png`，由 `scripts/icon.py` 从姿势图生成）、App 图标（读 `assets/icon.icns`）、窗口放到所有桌面但不进全屏、是否进 Dock。都在主线程上，用 pywebview 自带的 PyObjC |
 | `pet/desktop/tray.py` | `Tray`，只在 macOS 用：菜单栏菜单有哪几行、点了做什么，隐藏和叫回小猫、暂停、是否进 Dock、隐藏期间到点摇尾巴。方法都在主线程上跑，别的线程经 `on_main` 过来；`Desktop` 把发给网页的消息也给它看一份（`hear`）。隐藏、去哪一页、出题间隔和 Dock 交给 `Page.aside` 记进设置，暂停只在这里计时 |
 | `pet/desktop/login.py` | `Login`：开机时出现。macOS 在 `~/Library/LaunchAgents` 放一个打开已安装 App 的 plist，Windows 把开始菜单的快捷方式复制进「启动」文件夹；系统里有没有这个文件就是唯一的记录，不另存设置。只对安装的 App 可用：从源码由系统启动时没有应用身份，拿不到麦克风权限 |
+| `pet/desktop/fetching.py` | 第一次打开时下载模型的页面 |
 | `pet/desktop/page.py` | `Page`：驱动线程和网页之间的队列。进来的是动作（`Action`），出去的是消息：`frame`（标题、返回、收起、小猫的右键菜单、外观和活跃程度、出题间隔；首次运行时没有返回）、`pet`（今天还剩多少、打开时说什么、是否做完）、`quiz`（收起时小猫旁的题目和答案，见 `views.quiz`）、`open`（展开，首次运行用）、`view`（整页视图）、`event`（流式事件，如录音开关）、`note`（提示）、`busy`。`wait(*动作)` 阻塞到其中之一，可以限时；去别的页（`go`）抛 `Leave`，关窗抛 `Closed`，返回在没人等它时回首页。`aside` 里登记的动作（小猫出题 `quiz`、作答 `quiz_pick`）不论哪页在等都当场处理，处理完接着等，所以收起时答题不会打断停在半路的那一页 |
 | `pet/desktop/views.py` | 把会话给的数据和 `texts` 的文案拼成网页画的视图字典（`kind`、`title`、`progress`、`buttons` 加各页字段；按钮标 `minor` 的放在主按钮下面一行小字里）；网页里没有一个字的文案。通用的 `kind` 有 `pick`（分组的列表，可带上方的概要和下方的说明）、`ask`（输入一行）、`message`；各页专用的有 `home`、`settings`（在原处改的开关和并排选项，改动以 `change` 动作送回）、`card`、`detail`、`chat`、`paste`、`article`；所有练习和翻译都是一个 `exercise`，由要用的部分拼成（题目、选项、拼句子、填空、麦克风、输入框、反馈、答案） |
 | `pet/desktop/menu.py`、`onward.py`、`drill.py`、`translate.py`、`chat.py`、`articles.py`、`settings.py`、`stats.py`、`ear.py` | 和 CLI 同名模块对应的驱动：`Sitting` 管首次运行、页面切换和模型失败，留着中途离开、没按结束的那段聊天（`Chat`）好接着聊，首页每 10 分钟重看一次，让宠物的数字跟上，`onward` 是每一步的结尾（3 秒后自动进入今天的下一步，可以回首页或再学几个），`Drill` 跑学习卡片和巩固的各种练习，`Translation` 跑翻译（方向在窗口开着时记住），`Chat` 自己留着对话记录、每轮画一次整页（回复逐句以事件推过去），`Reader` 显示整篇文章、边翻边能切换看法，`settings.py` 管设置和「它记得关于你的事」，`stats.py` 管统计、详情和太简单的词，`Ear` 把麦克风按钮变成 `Ear.listen` 的 `wait` |
@@ -162,7 +163,8 @@
 | `scripts/content/check.py` | 词典格式，以校验器的形式 |
 | `scripts/content/build.py` | 校验通过后，把词典生成 `content.db` |
 | `scripts/content/review.py` | 确认、修改（立即校验）或删除草稿词 |
-| `scripts/download_models.py` | 下载内置模型 |
+| `pet/installed.py` | `Installed`：打包后的 App 在哪、启动卸载脚本；从源码运行时没有（见第 8 节） |
+| `packaging/`、`scripts/package.py` | 用 PyInstaller 打出独立 App |
 
 ## 4. 数据
 
@@ -259,17 +261,40 @@ macOS 和 Windows 都正式支持，功能和数据一致。Linux 只有终端�
 | 终端按键 | `termios` 进入 cbreak，`select` 等待超时 | ctypes 调 `SetConsoleMode`：关掉行输入和回显，打开 VT 输入，于是方向键和括号粘贴读到的序列和 macOS 相同，解析共用；用 `ReadConsoleW` 读（按字节读会受代码页影响，丢掉中文），超时靠 `msvcrt.kbhit` 轮询；旧的控制台宿主要打开 VT 输出才认颜色。需要 Windows Terminal（Windows 11 自带） | `cli/console.py`（只读原始按键），解析和显示仍在 `cli/ui.py` |
 | 录音 | ffmpeg `-f avfoundation -i :default` | ffmpeg `-f dshow -i audio=<设备名>`：dshow 没有"默认设备"，第一次录音时用 ffmpeg 列出的第一个音频输入（新旧两种列表格式都认）；要换就设 `PET_MIC`，设置页里选麦克风尚未实现 | `voice/audio.py`、`config.py` |
 | 朗读 | `say` | PowerShell 调系统自带的 `System.Speech`（SAPI），选第一个英语语音，一行一个进程，停止就结束进程。PowerShell 启动加载约要 1 秒，所以说一行时就先起好下一行的进程等着；语速按 SAPI 的对数刻度换算，0 对应每分钟 165 词 | `voice/audio.py`：`Speaker` 下的 `SayVoice`、`SapiVoice` |
-| 子进程 | `start_new_session`：终端里的 Ctrl+C 不会打断 llama-server、ffmpeg 和朗读 | `CREATE_NEW_PROCESS_GROUP`，作用相同 | `llm/llama.py`、`voice/audio.py` 的 `DETACHED` |
+| 子进程 | `start_new_session`：终端里的 Ctrl+C 不会打断 llama-server、ffmpeg 和朗读 | `CREATE_NEW_PROCESS_GROUP`，作用相同；`CREATE_NO_WINDOW` 不弹出控制台窗口 | `llm/llama.py`、`voice/audio.py` 的 `DETACHED` |
 | 退出 | SIGHUP、SIGTERM 转成正常退出，走 `with models` 的清理。被强制结束时来不及清理，所以 llama-server 的输入接一根只有软件握着的管道，软件一没，管道关闭，它就跟着结束（`llm/llama.py` 的 `WITH_US`） | 没有 SIGHUP，关掉控制台时来不及清理：软件启动时把自己放进一个"最后一个句柄关闭就结束全部进程"的 Job Object，之后启动的子进程都在里面，软件不管怎么退出它们都跟着结束 | `app.py` |
 | 文本编码 | 默认 UTF-8 | 默认是系统代码页（中文系统为 GBK），所以 `talk.cmd` 用 `-X utf8` 启动 Python，安装脚本设 `PYTHONUTF8=1`；在 Windows 上跑测试也要设它 | `talk.cmd`、`scripts/windows/setup.ps1` |
-| 安装和启动 | `setup`、`talk`（sh），brew 装 uv、llama.cpp、ffmpeg | `.\setup.cmd`（调用 `scripts/windows/setup.ps1`，带 BOM，Windows PowerShell 5.1 才读得对中文）、`.\talk.cmd`；缺工具时列出 winget 命令（`astral-sh.uv`、`ggml.llamacpp`、`Gyan.FFmpeg`），没有英文语音时提示去系统设置添加。`.cmd` 和 `.ps1` 在 git 里固定为 CRLF | 仓库根目录 |
+| 从源码运行 | `setup`、`talk`（sh），brew 装 uv、llama.cpp、ffmpeg | `.\setup.cmd`（调用 `scripts/windows/setup.ps1`，带 BOM，Windows PowerShell 5.1 才读得对中文）、`.\talk.cmd`；缺工具时列出 winget 命令，没有英文语音时提示去系统设置添加。`.cmd` 和 `.ps1` 在 git 里固定为 CRLF | 仓库根目录 |
 | 模型加速 | llama.cpp 用 Metal | winget 的 llama.cpp 是 Vulkan 版，N 卡、A 卡和核显都能用；只有 CPU 时的速度、以及评测和耗时都要在 Windows 上单独跑，结果分平台记在 [agent.md](agent.md) | — |
 | 词典审校的编辑器 | 没设 `EDITOR` 时用 `vi` | 用记事本 | `scripts/content/review.py` |
 | 桌面窗口 | pywebview → WKWebView | pywebview → WebView2（Windows 11 自带） | `desktop/window.py` |
-| 麦克风权限 | 系统设置里允许终端（以后是 App）使用麦克风 | 设置 → 隐私和安全性 → 麦克风里允许桌面应用使用 | 安装说明 |
+| 麦克风权限 | 系统设置里允许 Taotao（从源码运行时是终端）使用麦克风。App 只有临时签名，更新后系统会再问一次 | 设置 → 隐私和安全性 → 麦克风里允许桌面应用使用 | 安装说明 |
 
-Linux 的终端版只打字：不录音、不朗读，也不加载语音识别模型，只要 uv 和 llama-server（`./setup` 不查 ffmpeg 和 say，`scripts/download_models.py` 不下载语音模型）。`app.py` 按 `sys.platform` 选：`Speaker(mute=True)`、不建 `Ear`、`ServerModels(kinds=("llm",))`、`Sessions(hears=False)`；`--app` 直接提示用终端版。`Sessions.hears` 为假时 `silent()` 总为真，所以要出声的练习不出现、翻译按回车打字；CLI 再按它去掉主菜单的「本次出声」、设置里的出声和语音模型两行、首次运行问能否出声那一步，以及各处的「再听 / 朗读」键；没有 `ear` 的聊天按回车打字，没有「听错了」，总结写「你写的」。
+Linux 的终端版只打字：不录音、不朗读，也不加载语音识别模型，也不下载语音模型；从源码运行时只要 uv 和 llama-server。`app.py` 按 `sys.platform` 选：`Speaker(mute=True)`、不建 `Ear`、`ServerModels(kinds=("llm",))`、`Sessions(hears=False)`；`--app` 直接提示用终端版。`Sessions.hears` 为假时 `silent()` 总为真，所以要出声的练习不出现、翻译按回车打字；CLI 再按它去掉主菜单的「本次出声」、设置里的出声和语音模型两行、首次运行问能否出声那一步，以及各处的「再听 / 朗读」键；没有 `ear` 的聊天按回车打字，没有「听错了」，总结写「你写的」。
 
-安装：`scripts/install.sh`（macOS、Linux）和 `scripts/windows/install.ps1` 从所在的源码目录安装或更新。先补工具（brew / winget；Linux 只提示），再把代码复制到固定位置（`~/Library/Application Support/Taotao`、`~/.local/share/taotao`、`%LOCALAPPDATA%\Programs\Taotao`，`PET_HOME` 可改），`data/`、`models/`、`.venv/`、`logs/`、`config.toml` 原地保留；第一次安装时把源码目录里的模型（macOS 用 APFS 克隆）和 `user.db`（SQLite backup，原文件不动）带过去。`content.db` 每次删掉重建，再跑 setup。入口：macOS 在 `~/Applications` 生成 `Taotao.app`，只是一个外壳：`Contents/MacOS/pet` 是写死了安装目录和工具所在目录（Finder 打开时 PATH 很短）的 sh，`exec` 安装目录里的 Python，于是麦克风权限记在这个 App 名下；Windows 在开始菜单建快捷方式（`pythonw`，不留控制台窗口）；三处都在 `~/.local/bin` 放 `talk`。脚本只覆盖自己写的入口（认里面的 `taotao` 标记），安装目录正被运行时不动。以后发到 GitHub 时，同一个脚本加一段从 Release 下载源码包的分支即可。图标由 `scripts/icon.py` 从 `desktop/cat.py` 生成 `assets/icon.png`、`.ico`、`.icns`（`.icns` 要在 macOS 上用 `iconutil`），生成结果提交进仓库。
+独立 App：`scripts/package.py` 用 PyInstaller（只在打包时用，`package` 依赖组）把 Python、界面、`content.db`、llama.cpp 官方发布的 `llama-server`（版本和 SHA-256 写在脚本里）和打包机上的 ffmpeg 收进一个目录，用户的电脑上不用另装任何工具。macOS 得到 `Taotao.app`，里面有两个程序：`Taotao` 开窗口，`talk` 是终端命令；Windows 是 `taotao\` 下的 `Taotao.exe`、`talk.exe`；Linux 只有 `talk`，不带 ffmpeg。每个系统要在自己上面打包。macOS 只有 Apple 芯片版，能用的最低系统版本由打包机上的 ffmpeg 决定；Linux 要 glibc 2.38 以上（Ubuntu 24.04、Debian 13）。入口 `packaging/start.py` 把带的工具放到 PATH 最前，窗口程序的输出写进 `logs/app.log`。
 
-检查：单元测试（包括快照）和 `ruff` 在两个平台上都要通过；`tests/test_core.Windows` 在 macOS 上测 Windows 代码里不依赖系统的部分（麦克风列表、语速换算、按键文字、朗读进程）。录音、朗读、按键、退出清理和桌面窗口只能在真机上手动检查，再跑一遍 `tests/e2e.py`。
+程序和数据分开（`config.py` 的 `CODE`、`HOME`）：更新只换程序，从源码运行时两者都是源码目录。
+
+| | 程序 | 学习记录、模型、日志、`config.toml` |
+|---|---|---|
+| macOS | `~/Applications/Taotao.app`（放在 `/Applications` 也行） | `~/Library/Application Support/Taotao` |
+| Windows | `%LOCALAPPDATA%\Programs\Taotao` | `%LOCALAPPDATA%\Taotao` |
+| Linux | `~/.local/share/taotao/app` | `~/.local/share/taotao` |
+
+模型：不在包里，第一次打开时由 App 或终端版下载（`llm/download.py`，实现 `ModelFiles`），只下当前设置要用的内置模型。先从 Hugging Face 下载，连不上就改从 ModelScope 下载相同的文件，中断后接着下；每个文件的 SHA-256 写在代码里，不符就不留。下完再启动 llama-server。
+
+安装：`scripts/install.sh`（macOS、Linux）和 `scripts/windows/install.ps1` 下载这个系统的包，校验、试运行后换掉旧的程序，在 `~/.local/bin` 放 `talk`，Windows 再建开始菜单项。App 正开着时不动；不覆盖不是自己的 `talk`。早先的安装把程序源码和数据放在一起，安装脚本认出后只留下数据。在源码目录里运行同一个脚本，就先打包再安装。`install.ps1` 只用 ASCII，因为 Windows PowerShell 读下载来的脚本时用别的编码。推一个和 `pyproject.toml` 版本相同的标签（如 `v0.1.0`），`.github/workflows/release.yml` 就在各系统上检查、打包，再生成 Release 草稿，由人看过后发布。
+
+图标由 `scripts/icon.py` 从姿势图 `cat-alert.png` 加上球生成 `assets/icon.png`、`.ico`、`.icns` 和 `menubar.png`（`.icns` 要在 macOS 上用 `iconutil`），生成结果提交进仓库。
+
+卸载：在 App 的设置里，或运行 `talk --uninstall`。`Installed.remove` 起一个独立的进程跑包里的 `scripts/uninstall.sh` 或 `uninstall.ps1`，自己退出，脚本等它结束再删。
+
+| 安装或使用时留下的 | 卸载时 |
+|---|---|
+| 程序，`models/`、`logs/` | 删 |
+| `user.db`、`config.toml` 和 `~/Taotao` 里的备份 | 默认一起删；取消勾选（终端是 `--keep-records`）就先备份到 `~/Taotao` 再删，备份失败就什么都不删 |
+| `talk`、开始菜单项、开机启动项 | 删，只删指向这份安装的 |
+| 麦克风权限（macOS）、加进 PATH 的 `~/.local/bin`（Windows，目录空了才移出） | 撤掉 |
+
+检查：`.github/workflows/ci.yml` 在 macOS、Windows、Linux 上跑单元测试（包括快照）和 `ruff`，再打出独立 App，走一遍安装、更新、卸载（`tests/try_install.sh`、`tests/try_install.ps1`，不带模型）；`tests/test_voice.Windows` 在 macOS 上测 Windows 代码里不依赖系统的部分（麦克风列表、语速换算、按键文字、朗读进程）。录音、朗读、按键、退出清理和桌面窗口只能在真机上手动检查，再跑一遍 `tests/e2e.py`。

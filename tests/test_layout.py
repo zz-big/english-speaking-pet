@@ -107,7 +107,7 @@ class Layout(unittest.TestCase):
                 self.assertEqual({k.arg for k in node.keywords}, fields(template), where)
 
     def test_every_text_is_used(self):
-        code = "\n".join(p.read_text() for p in sources() if p.name != "texts.py")
+        code = "\n".join(p.read_text() for p in [*sources(), SCRIPTS / "package.py"] if p.name != "texts.py")
         for name, cls in inspect.getmembers(texts, inspect.isclass):
             for attr in vars(cls):
                 if not attr.startswith("_"):

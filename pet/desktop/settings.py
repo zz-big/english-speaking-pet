@@ -5,7 +5,7 @@ from ..sessions.backups import Keeping
 from ..sessions.factory import Sessions
 from ..sessions.memory import Memories
 from ..sessions.settings import CHOICES, LONGEST_NAME, MOST_MINUTES, MOST_PER_DAY, Setting
-from ..texts import Backups, Errors, Menu, Settings
+from ..texts import Backups, Errors, Menu, Settings, Uninstall
 
 
 def choose(page: Page, title, options, current=None):
@@ -57,9 +57,10 @@ def pick_model(page: Page, setting: Setting, kind):
 class App:
     """What the settings page can change of the window itself, where there is such a thing."""
 
-    def __init__(self, login=None, dock=None, hide=None):
-        # Login; a function that shows the app in the Dock or takes it out; one that puts the cat away in the menu bar
-        self.login, self.dock, self.hide = login, dock, hide
+    def __init__(self, login=None, dock=None, hide=None, install=None, quit=None):
+        # Login; a function that shows the app in the Dock or takes it out; one that puts the cat away in the menu bar;
+        # what takes the installed app away; one that ends the app
+        self.login, self.dock, self.hide, self.install, self.quit = login, dock, hide, install, quit
 
 
 def settings(page: Page, sessions: Sessions, speaker, app: App, frame, restored):
@@ -68,7 +69,8 @@ def settings(page: Page, sessions: Sessions, speaker, app: App, frame, restored)
     setting = sessions.setting()
     while True:
         page.show(views.settings(setting.view(), (app.login.on, app.login.ready) if app.login else None,
-                                 setting.load().in_dock if app.dock else None, app.hide is not None))
+                                 setting.load().in_dock if app.dock else None, app.hide is not None,
+                                 app.install is not None))
         a = page.wait("pick", "change")
         if a.name == "change":
             change(page, setting, app, *a.value)
@@ -86,6 +88,8 @@ def settings(page: Page, sessions: Sessions, speaker, app: App, frame, restored)
         elif a.value == "backups":
             if backups(page, sessions.keeping()):
                 restored()
+        elif a.value == "uninstall":
+            uninstall(page, app, sessions.keeping())
         else:
             pick_model(page, setting, a.value)
         speaker.rate = setting.speech_rate()
@@ -118,6 +122,27 @@ def change(page: Page, setting: Setting, app: App, name, value):
             app.login.set(bool(value))
         except OSError as e:
             page.note(Settings.login_failed.format(error=e), "bad")
+
+
+def uninstall(page: Page, app: App, keeping: Keeping):
+    """The records go too unless the learner unticks it; then they are copied first, or nothing goes."""
+    forget = True
+    while True:
+        page.show(views.uninstall(keeping.folder, forget))
+        a = page.wait("forget", "uninstall", "back")
+        if a.name == "back":
+            return
+        if a.name == "uninstall":
+            break
+        forget = not forget
+    try:
+        if not forget:
+            keeping.make()
+        app.install.remove(forget)
+    except (BackupError, OSError) as e:
+        page.note(Uninstall.failed.format(error=e), "bad")
+        return
+    app.quit()
 
 
 def backups(page: Page, keeping: Keeping):

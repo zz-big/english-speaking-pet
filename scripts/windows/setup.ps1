@@ -1,4 +1,4 @@
-﻿# One-time setup on Windows: Python packages, the two models the app runs, and the word library built from the
+﻿# One-time setup on Windows: Python packages and the word library built from the
 # dictionary. Safe to run again: every step that is already done is skipped. Started by setup.cmd.
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..\..')
@@ -25,19 +25,16 @@ if (-not ($voices | Where-Object { $_.VoiceInfo.Culture.Name -like 'en-*' })) {
 }
 
 Step '安装 Python 依赖'
-Run uv sync --inexact --group tools
-
-Step '下载模型（约 5 GB，已有的文件会跳过）'
-Run uv run --group tools python scripts/download_models.py
+Run uv sync --inexact --no-dev
 
 if (Test-Path data/content.db) {
   Step '词库已存在：data/content.db（要重建就运行 scripts/content/build.py）'
 } elseif (Test-Path dictionary/words) {
   Step '用词典生成词库'
-  Run uv run python scripts/content/build.py
+  Run uv run --no-sync python scripts/content/build.py
 } else {
   Write-Host '缺少词典 dictionary/，无法生成词库。'
   exit 1
 }
 
-Step '完成。运行 .\talk.cmd 开始练习'
+Step '完成。运行 .\talk.cmd 开始练习，第一次会下载模型'

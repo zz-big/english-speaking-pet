@@ -10,8 +10,8 @@ from ..sessions.translate import Verdict
 from ..sessions.settings import (COATS, LEVELS, LIVELINESS, PER_DAY, PET_SIZES, REMINDERS, SPEEDS, THEMES, TIMINGS,
                                  VOICES)
 from ..sessions.views import Ahead, MenuView, SettingsView, SkillView, StatsView, Studied, WordView
-from ..texts import (App, Articles, Backups, Chat, Common, Detail, Drill, Errors, Exercises, Memory, Menu, Settings,
-                     Stats, Summary, Translate, Tray, in_chinese)
+from ..texts import (App, Articles, Backups, Chat, Common, Detail, Drill, Errors, Exercises, Fetching, Memory,
+                     Menu, Settings, Stats, Summary, Translate, Tray, Uninstall, in_chinese)
 
 
 def button(action, label, key=None, value=None, primary=False, minor=False):
@@ -216,7 +216,7 @@ def with_own(options, value):
     return [*options, ("own", Settings.own_value.format(n=value) if own else Settings.own)], "own" if own else value
 
 
-def settings(v: SettingsView, login=None, dock=None, can_hide=False):
+def settings(v: SettingsView, login=None, dock=None, can_hide=False, installed=False):
     """`login` is (on, ready) and `dock` whether the app is in the Dock, where there are such things."""
     chosen = v.chosen
     per_day, days = with_own([(int(n), n) for n in PER_DAY], chosen.new_per_day)
@@ -235,6 +235,8 @@ def settings(v: SettingsView, login=None, dock=None, can_hide=False):
     if v.models:
         data += [link("llm", Settings.llm, model_label("llm", v.models[0])),
                  link("asr", Settings.asr, model_label("asr", v.models[1]))]
+    if installed:
+        data.append(link("uninstall", Uninstall.title))
     rows = {"study": [link("deck", Settings.deck, v.deck, v.deck_note),
                       segments("per_day", Settings.per_day, per_day, days)],
             "sound": [switch("voice", Settings.voice, not chosen.silent),
@@ -264,6 +266,32 @@ def backups(copies, folder):
 def restore_ask(copy):
     return message(Backups.title, [Backups.ask.format(at=copy.at)],
                    [button("back", Common.cancel, "esc"), button("restore", Backups.restore, "enter", primary=True)])
+
+
+def uninstall(folder, forget):
+    v = message(Uninstall.title, [Uninstall.ask],
+                [button("back", Common.cancel, "esc"), button("uninstall", Uninstall.title, primary=True)])
+    return {**v, "check": {"action": "forget", "label": Uninstall.forget, "on": forget},
+            "after": Uninstall.forgotten if forget else Uninstall.kept.format(folder=folder)}
+
+
+def gigabytes(n):
+    return f"{n / 1e9:.1f}"
+
+
+def fetch_ask(left):
+    return message(Fetching.title, [Fetching.ask.format(size=gigabytes(left))],
+                   [button("fetch", Fetching.start, "enter", primary=True)])
+
+
+def fetching(have, total):
+    lines = [Fetching.going.format(have=gigabytes(have), total=gigabytes(total))]
+    return view("message", Fetching.title, lines=lines, share=round(have / total, 3))
+
+
+def fetch_failed(error):
+    return message(Fetching.title, [Fetching.failed, str(error)],
+                   [button("fetch", Fetching.again, "enter", primary=True)])
 
 
 def fact_line(f: Fact):

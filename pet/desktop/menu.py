@@ -1,6 +1,7 @@
 from . import articles, stats, views
 from .chat import Chat
 from .drill import Drill
+from .fetching import fetch
 from .page import Leave, Page
 from .settings import App, pick_deck, pick_voice, settings
 from .translate import Translation
@@ -43,7 +44,10 @@ class Sitting:
                 self.talking.close()
 
     def start(self):
+        self.page.starting = True
         self.frame(back=False)
+        if files := self.sessions.fetching():
+            fetch(self.page, files)
         if self.sessions.first_run():
             self.page.open()
         setting = self.sessions.setting()
@@ -54,6 +58,7 @@ class Sitting:
             pick_voice(self.page, setting)
             self.silent = self.sessions.silent()
         self.speaker.rate = setting.speech_rate()
+        self.page.starting = False
         self.frame()
 
     def frame(self, back=True):
