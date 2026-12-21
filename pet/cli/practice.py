@@ -6,12 +6,10 @@ from .answer import Quit
 from ..core.model import Item
 from ..core.ports import Voice
 from ..core.rules import EntryKind
+from ..sessions.pacing import HEARD_OUT, LISTEN_STEP
 from ..sessions.rounds import Round
 from .ear import Ear
 from .view import Screen
-
-HEARD_OUT = 5  # seconds, at most
-LISTEN_STEP = 0.05
 
 
 @dataclass

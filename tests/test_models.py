@@ -19,7 +19,8 @@ from pet.agent.runtime import Runner
 from pet.config import Config, ConfigError, Model
 from pet.core.clock import FixedClock
 from pet.core.ports import MicrophoneError, ModelError, Truncated
-from pet.core.rules import Language
+from pet.core.rules import AsrApi, Language
+from pet.llm.download import ModelDownload
 from pet.llm.llama import LlamaServer, form, pieces_of, post, stream
 from pet.llm.models import Endpoint, ServerModels, cleaned, unlike
 from pet.sessions.background import Inline
@@ -53,6 +54,12 @@ class ModelConfig(unittest.TestCase):
         self.assertEqual(c.llm.file, Path("/app/models/qwen3.5-4b/Qwen3.5-4B-Q4_K_M.gguf"))
         self.assertTrue(c.asr.projector and not c.asr.remote and not c.llm.remote)
 
+    def test_the_built_in_models_can_all_be_fetched(self):
+        c = self.config("")
+        built_in = {c.asr.file, c.asr.projector, c.llm.file}
+        fetched = ModelDownload(Path("/app/models"), built_in).files
+        self.assertEqual({Path("/app/models", f.path) for f in fetched}, built_in)
+
     def test_a_file_a_local_server_or_a_cloud_service(self):
         c = self.config('[llm]\nfile = "models/x.gguf"\n'
                         '[asr]\nurl = "http://localhost:8080/v1/"\napi = "transcriptions"')
@@ -85,7 +92,7 @@ class ModelRequests(unittest.TestCase):
 
     def test_transcriptions_send_a_wav_file_and_the_language(self):
         models = ServerModels(Model(), Model(), Path("logs"))
-        whisper = Model(url="http://h/v1", name="whisper-1", api="transcriptions")
+        whisper = Model(url="http://h/v1", name="whisper-1", api=AsrApi.TRANSCRIPTIONS)
         models._endpoints["asr"] = Endpoint("http://h/v1", whisper, False)
         models._endpoints["llm"] = Endpoint("http://h/v1", Model(url="http://h/v1"), False)
         with mock.patch("pet.llm.models.post_form", return_value={"text": " 我同意。 "}) as sent:
@@ -163,7 +170,7 @@ class ModelFailures(unittest.TestCase):
         events, fake = self.fake_servers()
         with fake, ServerModels(Model(file=Path("a")), Model(file=Path("l")), Path("logs")) as models:
             models.ensure()  # before start: started on first use
-            self.assertEqual(events, [("start", "asr"), ("start", "llm")])
+            self.assertEqual(events, [("start", "llm"), ("start", "asr")])
             models.use(asr=Model(file=Path("b")))
             self.assertEqual(events[2], ("stop", "asr"))
             self.assertIsNotNone(models._endpoints["llm"])  # switching speech leaves the conversation model running
@@ -208,16 +215,16 @@ class ModelFailures(unittest.TestCase):
         models._endpoints["llm"] = Endpoint("http://unused", Model(), started=False)
         reply = {"choices": [{"message": {"content": '{"zh": "好'}, "finish_reason": "length"}]}
         with mock.patch("pet.llm.models.post", return_value=reply), self.assertRaises(Truncated):
-            models.ask("", "", {"required": ["zh"]})
+            models.ask("", "", {"required": ["zh"]}, max_tokens=200, temperature=0.0)
 
     def test_what_a_model_says_is_printable(self):
         models = ServerModels(Model(), Model(), Path("logs"))
         models._endpoints["llm"] = Endpoint("http://unused", Model(), started=False)
         reply = {"choices": [{"message": {"content": '{"zh": "\\u001b[2J好"}'}}]}
         with mock.patch("pet.llm.models.post", return_value=reply):
-            self.assertEqual(models.ask("", "", {"required": ["zh"]}), {"zh": "[2J好"})
+            self.assertEqual(models.ask("", "", {"required": ["zh"]}, max_tokens=200, temperature=0.0), {"zh": "[2J好"})
         with mock.patch("pet.llm.models.stream", return_value=iter(["Hi\x1b[1A", "!"])):
-            self.assertEqual(list(models.chat([])), ["Hi[1A", "!"])
+            self.assertEqual(list(models.chat([], max_tokens=90)), ["Hi[1A", "!"])
 
     def test_a_reply_of_another_shape_is_a_model_error_but_a_bug_is_not(self):
         models = ServerModels(Model(), Model(), Path("logs"))
@@ -226,18 +233,18 @@ class ModelFailures(unittest.TestCase):
             reply = {"choices": [{"message": {"content": content}}]}
             with self.subTest(content), mock.patch("pet.llm.models.post", return_value=reply), \
                     self.assertRaises(ModelError):
-                models.ask("", "", {})
+                models.ask("", "", {}, max_tokens=200, temperature=0.0)
         with mock.patch("pet.llm.models.post", side_effect=NameError("a bug")), self.assertRaises(NameError):
-            models.ask("", "", {})
+            models.ask("", "", {}, max_tokens=200, temperature=0.0)
 
     def test_answer_missing_a_field_is_a_model_error(self):
         models = ServerModels(Model(), Model(), Path("logs"))
         models._endpoints["llm"] = Endpoint("http://unused", Model(), started=True)
         reply = {"choices": [{"message": {"content": '{"has_error": true}'}}]}
         with mock.patch("pet.llm.models.post", return_value=reply), self.assertRaises(ModelError):
-            models.ask("", "", {"required": ["has_error", "corrected"]})
+            models.ask("", "", {"required": ["has_error", "corrected"]}, max_tokens=200, temperature=0.0)
         with mock.patch("pet.llm.models.post", return_value={"error": "busy"}), self.assertRaises(ModelError):
-            models.ask("", "", {})
+            models.ask("", "", {}, max_tokens=200, temperature=0.0)
 
 
 class AnswerShape(unittest.TestCase):

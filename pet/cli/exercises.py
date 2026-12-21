@@ -4,11 +4,9 @@ from functools import partial
 from . import answer as answers, screens, ui
 from .practice import Practice
 from ..core.rules import Judged, Rating, Step
+from ..sessions.pacing import HINT_GRACE, PAUSE, PAUSE_NOTE
 from ..texts import Exercises as T
 
-PAUSE = 0.35
-PAUSE_NOTE = 2.5
-HINT_GRACE = 1.0
 RATINGS = {"1": Rating.KNEW, "2": Rating.UNSURE, "3": Rating.FORGOT, "report": Rating.REPORTED,
            "known": Rating.KNOWN}
 TITLES = {Step.FLASH: (T.study, T.study_review), Step.CHOOSE: (T.choose, ""), Step.ORDER: (T.order, ""),

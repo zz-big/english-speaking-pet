@@ -6,14 +6,15 @@ import threading
 import wave
 
 from ..core.ports import SAMPLE_RATE, MalformedAnswer, ModelError, Truncated
-from ..core.rules import Language
+from ..core.rules import AsrApi, Language, ModelKind
 from ..core.text import printable
 from .llama import MALFORMED, LlamaServer, post, post_form, stream
 
 # Separate slots keep the chat prompt cached while corrections run (llama-server started here only).
 CHAT_SLOT, CHECK_SLOT = 0, 1
 LANGUAGE_NAMES = {Language.ENGLISH: "English", Language.CHINESE: "Chinese"}  # as the speech model writes them
-KINDS = ("asr", "llm")
+CHAT_TEMPERATURE = 0.7
+TRANSCRIPT_TOKENS = 300
 
 
 class Endpoint:
@@ -30,12 +31,12 @@ class Endpoint:
 class ServerModels:
     """Models on servers of our own start in the background, so the menu comes up at once."""
 
-    def __init__(self, asr, llm, logs, on_load=lambda: None, kinds=KINDS):
-        self.specs = {"asr": asr, "llm": llm}
+    def __init__(self, asr, llm, logs, on_load=lambda: None, kinds=tuple(ModelKind)):
+        self.specs = {ModelKind.ASR: asr, ModelKind.LLM: llm}
         self.kinds = kinds  # the ones this app runs: only the chat model where nothing is heard
         self.logs, self.on_load = logs, on_load
-        self._endpoints = dict.fromkeys(KINDS)
-        self._opening = {kind: threading.Lock() for kind in KINDS}
+        self._endpoints = dict.fromkeys(ModelKind)
+        self._opening = {kind: threading.Lock() for kind in ModelKind}
         self._servers = {}  # guarded by _guard so stopping never waits for a start
         self._guard = threading.Lock()
         self._started = self._closed = False
@@ -78,8 +79,8 @@ class ServerModels:
     def _open(self, kind, spec):
         if not spec.file:
             return Endpoint(spec.url, spec, started=False)
-        args = ["--mmproj", spec.projector] if kind == "asr" else ["--reasoning", "off"]
-        server = {} if kind == "asr" else {"slots": 2, "context": 8192}
+        args = ["--mmproj", spec.projector] if kind == ModelKind.ASR else ["--reasoning", "off"]
+        server = {} if kind == ModelKind.ASR else {"slots": 2, "context": 8192}
         with self._guard:
             if self._closed:
                 raise ModelError("the app is closing")
@@ -93,7 +94,7 @@ class ServerModels:
             server.stop()
 
     def use(self, asr=None, llm=None):
-        for kind, spec in (("asr", asr), ("llm", llm)):
+        for kind, spec in ((ModelKind.ASR, asr), (ModelKind.LLM, llm)):
             if spec:
                 self._stop(kind)  # a server still loading stops too, so the wait below is short
                 with self._opening[kind]:
@@ -112,19 +113,19 @@ class ServerModels:
     def close(self):
         with self._guard:
             self._closed = True
-        for kind in KINDS:
+        for kind in ModelKind:
             self._stop(kind)
 
     def transcribe(self, samples, language=Language.ENGLISH):
-        asr = self._endpoint("asr")
-        if asr.api == "transcriptions":
+        asr = self._endpoint(ModelKind.ASR)
+        if asr.api == AsrApi.TRANSCRIPTIONS:
             r = post_form(asr.base + "/audio/transcriptions",
                           {**asr.extra, "language": language, "response_format": "json"},
                           {"file": ("speech.wav", wav_bytes(samples))}, headers=asr.headers)
             return printable(_text(r, "text"))
         audio = base64.b64encode(wav_bytes(samples)).decode()
         r = post(asr.base + "/chat/completions", asr.body(
-            temperature=0, max_tokens=300,
+            temperature=0, max_tokens=TRANSCRIPT_TOKENS,
             messages=[
                 {"role": "user", "content": [
                     {"type": "input_audio", "input_audio": {"data": audio, "format": "wav"}}]},
@@ -133,15 +134,15 @@ class ServerModels:
             headers=asr.headers)
         return printable(_answer(r).split("<asr_text>")[-1]).strip()
 
-    def chat(self, messages, max_tokens=90):
-        llm = self._endpoint("llm")
+    def chat(self, messages, max_tokens):
+        llm = self._endpoint(ModelKind.LLM)
         pieces = stream(llm.base + "/chat/completions",
-                        llm.body(CHAT_SLOT, temperature=0.7, max_tokens=max_tokens, messages=messages),
+                        llm.body(CHAT_SLOT, temperature=CHAT_TEMPERATURE, max_tokens=max_tokens, messages=messages),
                         headers=llm.headers)
         return (printable(piece) for piece in pieces)
 
-    def ask(self, system, user, schema, max_tokens=200, temperature=0.0):
-        llm = self._endpoint("llm")
+    def ask(self, system, user, schema, max_tokens, temperature):
+        llm = self._endpoint(ModelKind.LLM)
         r = post(llm.base + "/chat/completions", llm.body(
             CHECK_SLOT, temperature=temperature, max_tokens=max_tokens,
             messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],

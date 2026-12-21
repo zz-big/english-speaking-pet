@@ -1,6 +1,7 @@
 from ..core.model import Article, Item, Paragraph
 from ..core.profile import Fact, Proposal
-from ..core.rules import ArticleView, DayStep, EntryKind, FactStatus, Grade, Judged, Language, Objection, Vote
+from ..core.rules import (ArticleView, DayStep, EntryKind, FactStatus, Grade, Judged, Language, ModelKind, Objection,
+                          Vote)
 from ..sessions.articles import chinese, english
 from ..sessions.chat import ChatView
 from ..sessions.checking import Correction
@@ -187,11 +188,12 @@ def choices(title, options, current):
 # Settings and what the app remembers
 
 def leaving(w):
-    return Errors.leaves_computer.format(what=Errors.sent_voice if w.kind == "asr" else Errors.sent_text, host=w.host)
+    what = Errors.sent_voice if w.kind == ModelKind.ASR else Errors.sent_text
+    return Errors.leaves_computer.format(what=what, host=w.host)
 
 
 def model_label(kind, label):
-    return label or (Settings.builtin_llm if kind == "llm" else Settings.builtin_asr)
+    return label or (Settings.builtin_llm if kind == ModelKind.LLM else Settings.builtin_asr)
 
 
 def switch(name, label, on, off=""):
@@ -233,8 +235,8 @@ def settings(v: SettingsView, login=None, dock=None, can_hide=False, installed=F
         pet_rows.append(switch("in_dock", Settings.dock, dock))
     data = [link("backups", Backups.title)]
     if v.models:
-        data += [link("llm", Settings.llm, model_label("llm", v.models[0])),
-                 link("asr", Settings.asr, model_label("asr", v.models[1]))]
+        data += [link(ModelKind.LLM, Settings.llm, model_label(ModelKind.LLM, v.models[0])),
+                 link(ModelKind.ASR, Settings.asr, model_label(ModelKind.ASR, v.models[1]))]
     if about:
         data.append(link("about", About.title, about.version))
     if installed:

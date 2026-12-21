@@ -25,14 +25,13 @@ class File:
 
 ASR = ("ggml-org/Qwen3-ASR-1.7B-GGUF", "3b2c29585c2180452ccb14d3b6b58127f352400d")
 LLM = ("unsloth/Qwen3.5-4B-GGUF", "e87f176479d0855a907a41277aca2f8ee7a09523")
-FILES = (
-    File("qwen3.5-4b/Qwen3.5-4B-Q4_K_M.gguf", *LLM, 2740937888,
-         "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4"),
-    File("qwen3-asr-1.7b/Qwen3-ASR-1.7B-Q8_0.gguf", *ASR, 2165035232,
-         "cd5f5ce9d7c9c03ff47d54d7f2726e63a39e61e3001640c5d08b6e4d3aed1e6d"),
-    File("qwen3-asr-1.7b/mmproj-Qwen3-ASR-1.7B-Q8_0.gguf", *ASR, 355709376,
-         "24eaf9a96fa94fe36ed0c1de68d44cccdb3f2229ee614e5b1b5bab951bc37883"),
-)
+LLM_FILE = File("qwen3.5-4b/Qwen3.5-4B-Q4_K_M.gguf", *LLM, 2740937888,
+                "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4")
+ASR_FILE = File("qwen3-asr-1.7b/Qwen3-ASR-1.7B-Q8_0.gguf", *ASR, 2165035232,
+                "cd5f5ce9d7c9c03ff47d54d7f2726e63a39e61e3001640c5d08b6e4d3aed1e6d")
+ASR_PROJECTOR = File("qwen3-asr-1.7b/mmproj-Qwen3-ASR-1.7B-Q8_0.gguf", *ASR, 355709376,
+                     "24eaf9a96fa94fe36ed0c1de68d44cccdb3f2229ee614e5b1b5bab951bc37883")
+FILES = (LLM_FILE, ASR_FILE, ASR_PROJECTOR)
 
 
 class ModelDownload:

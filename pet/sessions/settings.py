@@ -3,7 +3,7 @@ from dataclasses import dataclass
 
 from ..core import profile
 from ..core.ports import Library, Profile, SettingsStore
-from ..core.rules import CHAT_LEVELS, Coat, Liveliness, PetSize, Speed, Theme, Timing
+from ..core.rules import CHAT_LEVELS, Coat, Liveliness, ModelKind, PetSize, Speed, Theme, Timing
 from .views import SettingsView
 
 SPEEDS = tuple(Speed)
@@ -23,7 +23,6 @@ VOICES = (False, True)
 REMINDERS = (30, 10, 0)  # minutes between the pet's questions; 0: never
 MOST_MINUTES = 240
 LONGEST_NAME = 12
-KINDS = ("llm", "asr")
 
 
 def _number(answer, most):
@@ -93,7 +92,7 @@ class Setting:
     def view(self) -> SettingsView:
         s = self.load()
         deck = self.deck(s.deck)
-        models = (self.chosen.label("llm"), self.chosen.label("asr")) if self.chosen else None
+        models = (self.chosen.label(ModelKind.LLM), self.chosen.label(ModelKind.ASR)) if self.chosen else None
         remembered = len(profile.merge(self.learner.observations(), self.learner.decisions())[0])
         return SettingsView(s, deck.title, deck.note, remembered, models)
 
@@ -143,4 +142,4 @@ class Setting:
     def leaving(self):
         if not self.chosen:
             return []
-        return [w for kind in KINDS if (w := self.chosen.leaving(kind))]
+        return [w for kind in ModelKind if (w := self.chosen.leaving(kind))]

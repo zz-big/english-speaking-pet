@@ -68,12 +68,12 @@ class Recognizer(Protocol):
 
 @runtime_checkable
 class ChatModel(Protocol):
-    def chat(self, messages, max_tokens: int = 90) -> Iterator[str]: ...
+    def chat(self, messages, max_tokens: int) -> Iterator[str]: ...
 
 
 @runtime_checkable
 class StructuredModel(ChatModel, Protocol):
-    def ask(self, system: str, user: str, schema: dict, max_tokens: int = 200, temperature: float = 0.0) -> dict: ...
+    def ask(self, system: str, user: str, schema: dict, max_tokens: int, temperature: float) -> dict: ...
 
 
 @runtime_checkable

@@ -1,8 +1,9 @@
 from . import views
-from .drill import PAUSE, heard
+from .drill import heard
 from .onward import onward
 from .page import Page
 from ..core.rules import Judged, Objection
+from ..sessions.pacing import PAUSE
 from ..sessions.factory import Sessions
 from ..sessions.translate import Translating
 from ..texts import Translate as T

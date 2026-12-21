@@ -57,6 +57,18 @@ class DecisionKind(StrEnum):
     FORGET = "forget"  # this value, for good
 
 
+class ModelKind(StrEnum):
+    """The two models the app runs, as config.toml's sections and the <kind>_model settings name them."""
+    LLM = "llm"
+    ASR = "asr"
+
+
+class AsrApi(StrEnum):
+    """How a speech server is asked, as config.toml's api names it."""
+    CHAT = "chat"  # the audio in a chat message
+    TRANSCRIPTIONS = "transcriptions"
+
+
 class Language(StrEnum):
     """Of a text, an article (article.lang) or what a recording is heard as."""
     ENGLISH = "en"

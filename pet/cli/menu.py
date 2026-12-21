@@ -4,7 +4,7 @@ from . import articles, screens, stats, ui
 from .chat import Chat, confirm
 from .drill import Drill
 from ..core.ports import BackupError, DownloadError, ModelError, ModelFiles
-from ..core.rules import DayStep, Language
+from ..core.rules import DayStep, Language, ModelKind
 from ..sessions.backups import Keeping
 from ..sessions.factory import Sessions
 from ..sessions.memory import Memories
@@ -65,7 +65,7 @@ def pick_per_day(setting: Setting):
 
 def pick_model(setting: Setting, kind):
     options, current = setting.models(kind)
-    pick = choose(Settings.llm if kind == "llm" else Settings.asr,
+    pick = choose(Settings.llm if kind == ModelKind.LLM else Settings.asr,
                   [(id, screens.model_label(kind, label)) for id, label in options], current)
     if not pick or pick == current:
         return

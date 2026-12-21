@@ -80,6 +80,7 @@
 |---|---|---|
 | `llama.py` | — | 启动、等待、停止 llama-server 进程；HTTP 请求和流式读取 |
 | `models.py` | `Models` | 自己启动的 llama-server，或任何 OpenAI 兼容服务；两个通道（聊天、检查）；结构化回答按 schema 检查字段、类型、枚举和数组个数上限，不合格抛 `MalformedAnswer`，schema 之外的字段丢掉；回答写满长度上限时抛 `Truncated`（流式的先给完已有的部分）；启动不了 llama-server 时抛 `ModelError`；把录音打包成 wav 发给语音识别 |
+| `download.py` | `ModelFiles` | 内置模型的清单（路径、来源、大小、校验值，只写在这里）；断点续传，校验后才放到位 |
 
 ### 语音（`pet/voice/`）
 
@@ -112,6 +113,7 @@
 | `test.py` | `Testing`：`anything()`、`rounds()` 按顺序给出各学习步骤和到期复习的轮次（到了才计算，前一轮会推进内容）、`one(item)` 单独练一个 |
 | `quiz.py` | `Quizzing`：收起时小猫出的题。`ask(silent)` 先找今天学过、停在「选意思」这一步的，再找到期的识别复习，刚问过的跳过一次；用「选意思」练习出选项，`answer(picked)` 按学习或复习轮次记下并返回正确选项；`greeting()` 按当地时间和今天还剩什么选招呼（`Greeting`） |
 | `rounds.py` | `Round` / `Cards`：一轮里的排队，界面只通过它接触练习。`next()` 给下一个内容，`present()` 给作答前要显示的东西，`judge()` 先判口述，`grade()` 把答案和异议变成结果，`record()` 记录作答、决定是否重出、推进步骤 |
+| `pacing.py` | 练习的节奏，各界面共用：答对答错后停多久、例句最多等多久、刚出题时多久内不给提示 |
 | `exercises/` | 每种练习一个模块，`@register` 注册，只有逻辑。都有两个方法：`present(item)` 给出作答前要显示的东西，`grade(item, given, objection)` 给出结果（`Score`，或 `UNJUDGED` / `KNOWN` / `REPORTED`）。`order`、`fill` 给出逐字母的输入状态 `Typing`，`say` 多一个 `judge()` |
 | `translate.py` | `Translating`：本轮题目，`next()` 按顺序给下一题（用时从这里算起）和 `progress`，`judge(question, said)`、`heard()`、`record(question, verdict, said, objection)`（异议和听错标记在这里处理），统计做了几句、对了几句 |
 | `conversation.py` | `Conversation`：模型看到的对话，一个不可变值（各行、前情提要、说过的目标词）。每次改动都返回新值，撤回就是回到这一轮之前的值；提要盖住的那几行变了就丢弃 |
@@ -154,7 +156,7 @@
 
 | 模块 | 职责 |
 |---|---|
-| `pet/config.py` | 唯一读取环境变量和 `config.toml` 的地方 |
+| `pet/config.py` | 唯一读取环境变量和 `config.toml` 的地方；内置模型的路径取自 `llm/download.py` 的下载清单 |
 | `pet/app.py` | 构建存储、模型、语音、`ModelChoice` 和 `Sessions`，检查模型文件，把模型加载提示接到界面上，然后启动界面。`./taotao` 启动 CLI；`./taotao --app` 打开桌面窗口 |
 | `scripts/content/check.py` | 词典格式，以校验器的形式 |
 | `scripts/content/build.py` | 校验通过后，把词典生成 `content.db` |
@@ -268,6 +270,6 @@ macOS 和 Windows 的功能和数据一致，Linux 只有终端版。Windows 部
 | 桌面窗口 | pywebview → WKWebView | pywebview → WebView2（Windows 11 自带） | `desktop/window.py` |
 | 麦克风权限 | 系统设置里允许 Taotao（从源码运行时是终端）使用麦克风。App 没有 Apple 签名，打包时让系统按名字（`local.taotao`）认它，更新后不用再问 | 设置 → 隐私和安全性 → 麦克风里允许桌面应用使用 | 安装说明 |
 
-Linux 的终端版只打字：不录音、不朗读，也不加载语音识别模型，也不下载语音模型；从源码运行时只要 uv 和 llama-server。`app.py` 按 `sys.platform` 选：`Speaker(mute=True)`、不建 `Ear`、`ServerModels(kinds=("llm",))`、`Sessions(hears=False)`；`--app` 直接提示用终端版。`Sessions.hears` 为假时 `silent()` 总为真，所以要出声的练习不出现、翻译按回车打字；CLI 再按它去掉主菜单的「本次出声」、设置里的出声和语音模型两行、首次运行问能否出声那一步，以及各处的「再听 / 朗读」键；没有 `ear` 的聊天按回车打字，没有「听错了」，总结写「你写的」。
+Linux 的终端版只打字：不录音、不朗读，也不加载语音识别模型，也不下载语音模型；从源码运行时只要 uv 和 llama-server。`app.py` 按 `sys.platform` 选：`Speaker(mute=True)`、不建 `Ear`、`ServerModels(kinds=(ModelKind.LLM,))`、`Sessions(hears=False)`；`--app` 直接提示用终端版。`Sessions.hears` 为假时 `silent()` 总为真，所以要出声的练习不出现、翻译按回车打字；CLI 再按它去掉主菜单的「本次出声」、设置里的出声和语音模型两行、首次运行问能否出声那一步，以及各处的「再听 / 朗读」键；没有 `ear` 的聊天按回车打字，没有「听错了」，总结写「你写的」。
 
 `test_voice.Windows` 在 macOS 上测 Windows 代码里不依赖系统的部分。录音、朗读、按键、退出清理和桌面窗口只能在真机上手动检查，再跑一遍 `tests/e2e.py`。

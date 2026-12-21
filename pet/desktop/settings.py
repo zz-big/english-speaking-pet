@@ -2,6 +2,7 @@ from . import views
 from .page import Page
 from ..core.model import About
 from ..core.ports import BackupError
+from ..core.rules import ModelKind
 from ..sessions.backups import Keeping
 from ..sessions.factory import Sessions
 from ..sessions.memory import Memories
@@ -44,7 +45,7 @@ def own(page: Page, title, prompt, now, read):
 
 def pick_model(page: Page, setting: Setting, kind):
     options, current = setting.models(kind)
-    pick = choose(page, Settings.llm if kind == "llm" else Settings.asr,
+    pick = choose(page, Settings.llm if kind == ModelKind.LLM else Settings.asr,
                   [(id, views.model_label(kind, label)) for id, label in options], current)
     if not pick or pick == current:
         return

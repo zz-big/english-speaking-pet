@@ -1,6 +1,7 @@
 from ..agent.runtime import Runner
 from ..core.agenda import Agenda
 from ..core.ports import ModelFiles, Records
+from ..core.rules import ModelKind
 from . import today
 from .articles import Reading
 from .background import Background
@@ -30,7 +31,7 @@ class Sessions:
         self._stats = Stats.of(records)
 
     def _model(self):
-        return self._chosen.current("llm").id if self._chosen else ""
+        return self._chosen.current(ModelKind.LLM).id if self._chosen else ""
 
     def fetching(self) -> ModelFiles | None:
         """The models still to be fetched before anything else, if any."""

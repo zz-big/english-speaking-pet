@@ -10,11 +10,12 @@ from .storage.store import LibraryMissing, NewerDatabase, open_records
 from .cli import menu, stats, uninstall
 from .cli.ear import Ear
 from .config import Config, ConfigError, about
+from .core.rules import ModelKind
 from .installed import Installed
 from .llm.download import ModelDownload
 from .voice import ear
 from .sessions.factory import Sessions
-from .sessions.settings import KINDS, ModelChoice
+from .sessions.settings import ModelChoice
 from .texts import About, Errors, Menu, Uninstall
 
 WINDOWS = sys.platform == "win32"
@@ -58,7 +59,7 @@ def main():
     if args.app:
         from .desktop.window import Desktop  # only the app needs the window toolkit
         desktop = Desktop(Installed.here())
-    kinds = ("llm",) if TYPED else KINDS
+    kinds = (ModelKind.LLM,) if TYPED else tuple(ModelKind)
     models = ServerModels(config.asr, config.llm, config.logs, on_load=desktop.loading if args.app else menu.loading,
                           kinds=kinds)
     chosen = ModelChoice(config, records.settings, models)

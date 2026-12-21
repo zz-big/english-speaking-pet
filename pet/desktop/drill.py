@@ -9,16 +9,12 @@ from ..core.model import Item
 from ..core.ports import Voice
 from ..core.rules import EntryKind, Judged, Objection, Rating, Step
 from ..sessions.factory import Sessions
+from ..sessions.pacing import HEARD_OUT, HINT_GRACE, LISTEN_STEP, PAUSE, PAUSE_NOTE
 from ..sessions.rounds import Round, RoundKind
 from ..texts import Done
 from ..texts import Drill as T
 from ..texts import Exercises
 
-PAUSE = 0.35
-PAUSE_NOTE = 3
-HEARD_OUT = 5  # seconds, at most
-LISTEN_STEP = 0.05
-HINT_GRACE = 1.0
 TITLES = {Step.FLASH: (Exercises.study, Exercises.study_review), Step.CHOOSE: (Exercises.choose, ""),
           Step.ORDER: (Exercises.order, ""), Step.FILL: (Exercises.fill, Exercises.fill_review),
           Step.SAY: (Exercises.say_learn, Exercises.say)}

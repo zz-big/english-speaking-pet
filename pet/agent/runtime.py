@@ -9,6 +9,9 @@ from ..core.rules import Task
 ATTEMPTS = 2  # a malformed or invalid answer is asked once more; an unreachable model is not
 # The first answer is the model's most likely one; asked again the same way, it gives that answer again.
 RETRY_TEMPERATURE = 0.5
+# At most, for a task that asks for no other length
+ANSWER_TOKENS = 200
+REPLY_TOKENS = 90
 
 
 class Runner:
@@ -19,7 +22,8 @@ class Runner:
     def ensure(self):
         self.models.ensure()
 
-    def ask(self, task: Task, system, user, schema, max_tokens=200, valid: Callable[[dict], bool] | None = None) -> dict:
+    def ask(self, task: Task, system, user, schema, max_tokens=ANSWER_TOKENS,
+            valid: Callable[[dict], bool] | None = None) -> dict:
         start, sent = self.clock(), len(system) + len(user)
         for attempt in range(1, ATTEMPTS + 1):
             try:
@@ -43,7 +47,7 @@ class Runner:
                 self._log(task, CallOutcome.INVALID, start, attempt, sent=sent, received=received)
                 raise MalformedAnswer(f"{task}: the answer failed its check")
 
-    def chat(self, task: Task, messages, max_tokens=90) -> Iterator[str]:
+    def chat(self, task: Task, messages, max_tokens=REPLY_TOKENS) -> Iterator[str]:
         start, sent = self.clock(), sum(len(m["content"]) for m in messages)
         first, received = None, 0
         outcome = CallOutcome.STOPPED

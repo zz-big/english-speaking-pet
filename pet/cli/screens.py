@@ -5,7 +5,7 @@ from ..texts import (About, Articles, Backups, Chat, Common, Detail, Done, Drill
 from .ui import blue, bold, dim, focus, green, keys, red, typed
 from .view import Screen, column, width
 from ..core.model import Article, Paragraph
-from ..core.rules import ArticleView, DayStep, EntryKind, Grade, Language, Step, Vote
+from ..core.rules import ArticleView, DayStep, EntryKind, Grade, Language, ModelKind, Step, Vote
 from ..sessions.articles import chinese, english
 from ..sessions.views import Ahead, MenuView, SettingsView, SkillView, StatsView, WordView
 
@@ -127,11 +127,11 @@ def settings_rows(v: SettingsView, hears=True, about=None):
             ("chat", "memory", Settings.memory, Memory.row.format(n=v.remembered)),
             ("data", "backups", Backups.title, "")]
     if v.models:
-        rows += [("data", "llm", Settings.llm, model_label("llm", v.models[0])),
-                 ("data", "asr", Settings.asr, model_label("asr", v.models[1]))]
+        rows += [("data", ModelKind.LLM, Settings.llm, model_label(ModelKind.LLM, v.models[0])),
+                 ("data", ModelKind.ASR, Settings.asr, model_label(ModelKind.ASR, v.models[1]))]
     if about:
         rows.append(("data", "about", About.title, about.version))
-    return rows if hears else [r for r in rows if r[1] not in ("voice", "asr")]
+    return rows if hears else [r for r in rows if r[1] not in ("voice", ModelKind.ASR)]
 
 
 def settings(v: SettingsView, at, hears=True, about=None):
@@ -172,7 +172,7 @@ def word(found: WordView | None, text):
 
 
 def model_label(kind, label):
-    return label or (Settings.builtin_llm if kind == "llm" else Settings.builtin_asr)
+    return label or (Settings.builtin_llm if kind == ModelKind.LLM else Settings.builtin_asr)
 
 
 def missing_models(files):
@@ -188,7 +188,8 @@ def fetching(have, total):
 
 
 def leaving(w):
-    return Errors.leaves_computer.format(what=Errors.sent_voice if w.kind == "asr" else Errors.sent_text, host=w.host)
+    what = Errors.sent_voice if w.kind == ModelKind.ASR else Errors.sent_text
+    return Errors.leaves_computer.format(what=what, host=w.host)
 
 
 def per_day_ask(most):

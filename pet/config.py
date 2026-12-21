@@ -6,6 +6,8 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from .core.model import About
+from .core.rules import AsrApi, ModelKind
+from .llm.download import ASR_FILE, ASR_PROJECTOR, LLM_FILE
 
 CODE = Path(__file__).resolve().parent.parent  # in the packaged app, the folder its files are in
 PACKAGED = getattr(sys, "frozen", False)
@@ -22,7 +24,6 @@ def about():
 
 
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
-ASR_APIS = ("chat", "transcriptions")
 
 
 class ConfigError(Exception): ...
@@ -34,7 +35,7 @@ class Model:
     projector: Path | None = None
     url: str = ""
     name: str = ""
-    api: str = "chat"
+    api: AsrApi = AsrApi.CHAT
     key: str = ""
 
     @property
@@ -81,12 +82,11 @@ class Config:
         data, models = root / "data", root / "models"
         path = Path(os.environ.get("PET_CONFIG", root / "config.toml"))
         table = _read(path) if path.exists() else {}
-        unknown = set(table) - {"asr", "llm"}
+        unknown = set(table) - set(ModelKind)
         if unknown:
             raise ConfigError(f"{path}: unknown section {sorted(unknown)}")
-        builtin_asr = Model(file=models / "qwen3-asr-1.7b" / "Qwen3-ASR-1.7B-Q8_0.gguf",
-                            projector=models / "qwen3-asr-1.7b" / "mmproj-Qwen3-ASR-1.7B-Q8_0.gguf")
-        builtin_llm = Model(file=models / "qwen3.5-4b" / "Qwen3.5-4B-Q4_K_M.gguf")
+        builtin_asr = Model(file=models / ASR_FILE.path, projector=models / ASR_PROJECTOR.path)
+        builtin_llm = Model(file=models / LLM_FILE.path)
         return cls(
             root=root,
             # PET_DB lets tests run the real program without touching real progress.
@@ -94,8 +94,8 @@ class Config:
             content_db=library,
             backups=Path(os.environ["PET_DB"]).parent / "backups" if "PET_DB" in os.environ else root / "backups",
             logs=root / "logs",
-            asr_choices=_choices(table.get("asr"), builtin_asr, root, speech=True),
-            llm_choices=_choices(table.get("llm"), builtin_llm, root, speech=False),
+            asr_choices=_choices(ModelKind.ASR, table, builtin_asr, root),
+            llm_choices=_choices(ModelKind.LLM, table, builtin_llm, root),
             mic_input=os.environ.get("PET_MIC", "" if sys.platform == "win32" else "-f avfoundation -i :default"))
 
 
@@ -107,19 +107,19 @@ def _read(path):
         raise ConfigError(f"{path}: {e}") from e
 
 
-def _choices(section, builtin, root, speech):
-    what = "asr" if speech else "llm"
+def _choices(kind, sections, builtin, root):
+    section = sections.get(kind)
     choices = [Choice("builtin", "", builtin)]
     if not section:
         return tuple(choices)
     named = {k: v for k, v in section.items() if isinstance(v, dict)}
     if named and len(named) != len(section):
-        raise ConfigError(f"[{what}]: either keys for one model or [{what}.<name>] tables, not both")
+        raise ConfigError(f"[{kind}]: either keys for one model or [{kind}.<name>] tables, not both")
     for id, table in (named or {"config": section}).items():
         if id == "builtin":
-            raise ConfigError(f"[{what}.builtin]: that name is the built-in model's")
+            raise ConfigError(f"[{kind}.builtin]: that name is the built-in model's")
         choices.append(Choice(id, table.get("label", id if named else "config.toml"),
-                              _model(table, root, speech, f"{what}.{id}" if named else what)))
+                              _model(table, root, kind == ModelKind.ASR, f"{kind}.{id}" if named else kind)))
     return tuple(choices)
 
 
@@ -138,9 +138,10 @@ def _model(section, root, speech, what):
         if speech and not section.get("projector"):
             raise ConfigError(f"[{what}]: a speech model file needs its projector")
         return Model(file=root / section["file"], projector=root / section["projector"] if speech else None)
-    api = section.get("api", "chat")
-    if api not in ASR_APIS:
-        raise ConfigError(f"[{what}]: api must be one of {ASR_APIS}")
+    try:
+        api = AsrApi(section.get("api", AsrApi.CHAT))
+    except ValueError:
+        raise ConfigError(f"[{what}]: api must be one of {', '.join(AsrApi)}") from None
     model = Model(url=section["url"].rstrip("/"), name=section.get("model", ""), api=api, key=key)
     url = urlparse(model.url)
     if url.scheme not in ("http", "https") or not url.hostname:
