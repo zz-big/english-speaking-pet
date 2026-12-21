@@ -1,6 +1,12 @@
-{"level": "beginner"}
-{"level": "intermediate"}
-{"level": "advanced"}
+{"level": "beginner", "turn": 0}
+{"level": "intermediate", "turn": 1}
+{"level": "advanced", "turn": 2}
+{"level": "beginner", "turn": 3}
+{"level": "intermediate", "turn": 4}
+{"level": "advanced", "turn": 5}
+{"level": "beginner", "turn": 6}
+{"level": "intermediate", "turn": 7}
+{"level": "advanced", "turn": 8}
 {"level": "intermediate", "topic": ["event", "job interview", "2026-12-22"], "expect": "interview", "forbid": "how (was|did)|went"}
 {"level": "beginner", "topic": ["event", "English exam", "2026-12-18"], "expect": "exam|test", "forbid": "will you|are you ready|good luck|coming up"}
 {"level": "intermediate", "topic": ["job", "nurse", ""], "expect": "nurse|hospital|work|shift|patient", "forbid": "interview|new job"}

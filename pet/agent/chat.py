@@ -36,7 +36,12 @@ would; never list them, never ask what you already know.
 KNOWN_AS = {Slot.JOB: "works as: {value}", Slot.CITY: "lives in: {value}", Slot.FAMILY: "family: {value}",
             Slot.HOBBY: "likes: {value}", Slot.GOAL: "working towards: {value}", Slot.EVENT: "event: {value}{date}"}
 EARLIER = "\nEarlier in this chat (your notes): {}"
-OPEN_INPUT = "(Start: greet me briefly and ask one easy question.)"
+OPEN_INPUT = ("(Start: greet me briefly and ask one easy question about {subject}. Do not guess anything about me, "
+              "and do not ask my name.)")
+# Left to choose, the model asks the learner's name or how they are, chat after chat.
+SUBJECTS = ("how my day is going", "what I like to eat", "how I spend my weekends", "music or films I like",
+            "the weather where I am", "my work or studies", "how I slept last night", "a place I would like to visit",
+            "how I stay healthy")
 OPEN_ON_INPUT = ("(Start: today is {today}. Greet me briefly and ask one easy question about this, which I told you "
                  "before: {topic}. Add nothing else about my life.)")
 EASIER_INPUT = """Rewrite this for a beginner who did not understand it: {}
@@ -63,8 +68,10 @@ def known_line(f):
     return KNOWN_AS[f.slot].format(value=f.value, date=f" on {f.date}" if f.date else "")
 
 
-def open(run: Runner, system, topic=None, today="") -> Iterator[str]:
-    text = OPEN_ON_INPUT.format(today=today, topic=known_line(topic)) if topic else OPEN_INPUT
+def open(run: Runner, system, topic=None, today="", turn=0) -> Iterator[str]:
+    """`turn` counts the chats opened before on nothing known: each takes the next of SUBJECTS."""
+    text = (OPEN_ON_INPUT.format(today=today, topic=known_line(topic)) if topic
+            else OPEN_INPUT.format(subject=SUBJECTS[turn % len(SUBJECTS)]))
     return _spoken(run, Task.OPEN, system, [{"role": "user", "content": text}])
 
 

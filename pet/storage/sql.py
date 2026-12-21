@@ -344,6 +344,7 @@ ADD_DECISION = """
 INSERT INTO memory_decision (at, kind, observation_id, slot, value) VALUES (?, ?, ?, ?, ?)
 """
 ADD_TOPIC = "INSERT INTO chat_topic (at, slot, value) VALUES (?, ?, ?)"
+GENERAL_OPENINGS = "SELECT COUNT(*) FROM chat_topic WHERE slot = ''"
 TOPICS = "SELECT slot, value FROM chat_topic ORDER BY id DESC LIMIT ?"
 DECISIONS = "SELECT kind, observation_id, slot, value FROM memory_decision ORDER BY id"
 

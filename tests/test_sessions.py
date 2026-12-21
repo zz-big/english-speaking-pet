@@ -22,6 +22,7 @@ from pet.core.rules import DONE, HARD_AFTER, DayStep, Greeting, Judged, Objectio
 from pet.core.text import language, split_article
 from pet.sessions.exercises import EXERCISES, KNOWN, base
 from pet.sessions.exercises.fill import FillIn
+from pet.agent import chat as talk
 from pet.sessions.exercises.say import Spoken
 from pet.sessions.articles import Reading
 from pet.sessions import factory
@@ -340,6 +341,18 @@ class Planning(SessionCase):
         before = self.q("SELECT COUNT(*) FROM chat_topic")
         list(self.chat(fail=("chat",)).open())
         self.assertEqual(self.q("SELECT COUNT(*) FROM chat_topic"), before)  # an opening not heard uses nothing up
+
+    def test_chats_opened_on_nothing_known_take_turns_with_the_subjects(self):
+        asked = []
+
+        def chat(messages, max_tokens=90):
+            asked.append(messages[-1]["content"])
+            return iter(["Hi!"])
+        run = Runner(types.SimpleNamespace(chat=chat))
+        for _ in talk.SUBJECTS:
+            list(talk.open(run, "", turn=self.records.profile.general_openings()))
+            self.records.profile.opened_with(None)
+        self.assertEqual([s for s, text in zip(talk.SUBJECTS, asked, strict=True) if s not in text], [])
 
     def test_a_model_that_cannot_start_is_told_on_opening(self):
         s = self.chat()

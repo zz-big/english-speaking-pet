@@ -112,7 +112,8 @@ class Chatting:
 
     def _opening(self):
         failed = False
-        for e in self.reply(talk.open(self.models, self.persona(), self.topic, self.desk.clock.day().isoformat())):
+        today, turn = self.desk.clock.day().isoformat(), self.learner.general_openings()
+        for e in self.reply(talk.open(self.models, self.persona(), self.topic, today, turn)):
             failed = failed or isinstance(e, Failed)
             yield e
         if not failed:  # a topic is used up only by an opening that was heard

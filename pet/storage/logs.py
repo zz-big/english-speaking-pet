@@ -117,6 +117,9 @@ class SqlProfile:
     def topics(self, n):
         return [(Slot(r["slot"]), r["value"]) for r in self.db.all(sql.TOPICS, n) if r["slot"] in SLOTS]
 
+    def general_openings(self):
+        return self.db.one(sql.GENERAL_OPENINGS)[0]
+
     def error_kinds(self, since):
         return [(ErrorKind(r["kind"]), r["n"]) for r in self.db.all(sql.ERROR_KINDS, stamp(since))
                 if r["kind"] in ERROR_KINDS]  # a kind no longer known is left out

@@ -295,6 +295,9 @@ class Profile(Protocol):
     def topics(self, n: int) -> list[tuple[Slot, str]]:
         """What the last n chats opened with, the latest first."""
 
+    def general_openings(self) -> int:
+        """How many chats opened on nothing known."""
+
     def error_kinds(self, since: dt.datetime) -> list[tuple[ErrorKind, int]]:
         """Kinds of the corrections since then, the most frequent first; the ones the learner says were misheard
         do not count."""
