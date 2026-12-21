@@ -3,7 +3,7 @@
 Offline English speaking partner for Chinese adults, in the terminal and a desktop window, on macOS and Windows;
 on Linux the terminal only, typed (no microphone or speech).
 Read `docs/` first: `product.md` (features, what each page does and why), `architecture.md` (layers, modules, data,
-platforms; Windows support is written but not yet tried on Windows), `agent.md` (the models' tasks, context and
+platforms; on Windows recording, speech and the window are not yet tried), `agent.md` (the models' tasks, context and
 memory), `pet.md` (the cat's poses and moves), `packaging.md` (the standalone app, installing, releases),
 `dictionary.md` (its format).
 

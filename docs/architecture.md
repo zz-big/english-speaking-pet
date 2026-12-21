@@ -220,7 +220,7 @@ dictionary/ ──校验──► 生成 ──► data/content.db   只读，�
 
 ## 8. 平台
 
-macOS 和 Windows 的功能和数据一致，Linux 只有终端版。Windows 部分已经写好，还没有在 Windows 上实际验证。平台差别只出现在下表这几处；`core`、`storage`、`agent`、`sessions`、网页界面和词典不知道自己跑在哪个系统上。
+macOS 和 Windows 的功能和数据一致，Linux 只有终端版。Windows 上由 CI 跑单元测试、打包和安装卸载；录音、朗读和窗口还没有在真机上验证。平台差别只出现在下表这几处；`core`、`storage`、`agent`、`sessions`、网页界面和词典不知道自己跑在哪个系统上。
 
 | 差别 | macOS | Windows | 在哪 |
 |---|---|---|---|

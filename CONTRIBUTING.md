@@ -34,4 +34,5 @@ copy from commercial dictionaries, textbooks or exam papers.
 
 ## Most wanted
 
-Trying the app on Windows: recording, speech, the window and uninstalling have not been tried there yet.
+Trying the app on a real Windows computer: CI runs the tests there and installs, updates and uninstalls the app, but
+recording, speech and the window have not been tried yet.

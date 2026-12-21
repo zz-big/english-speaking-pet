@@ -1,6 +1,6 @@
 # 产品设计
 
-为谁做、每个功能的规则、每个页面为什么这样。有两个界面：桌面 App 和终端 CLI，功能和数据一致，共用同一个核心（见 [architecture.md](architecture.md)）。支持 macOS 和 Windows（Windows 版还没有实际验证）；Linux 只有终端版，只打字，不录音、不朗读。
+为谁做、每个功能的规则、每个页面为什么这样。有两个界面：桌面 App 和终端 CLI，功能和数据一致，共用同一个核心（见 [architecture.md](architecture.md)）。支持 macOS 和 Windows（Windows 版还没有在真机上验证）；Linux 只有终端版，只打字，不录音、不朗读。
 
 ## 1. 定位
 
