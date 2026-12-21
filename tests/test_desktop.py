@@ -376,6 +376,38 @@ class Desktop(unittest.TestCase):
                  ("back", None)]
         self.play("chat", records, moves, chat_models(), heard=["I goes home.", "It was fun.", "Bye."])
 
+    def test_a_failed_chat_turn_is_taken_back_from_the_window_too(self):
+        """What the model never answered leaves the talk, and so do the targets in it; undoing then takes back the
+        turn before it, as often as there are turns."""
+        records = self.records()
+        records.settings.save(deck="daily", correct="off", silent=True)
+        records.progress.set_step("s:i agree with you.", "done")
+        calls = itertools.count(1)
+
+        def reply(messages, max_tokens):
+            yield "Hi! "
+            if next(calls) == 3:  # after the opening and a turn, cut off in the middle
+                raise ModelError("down")
+            yield "How was your day?"
+        models = chat_models()
+        models.chat = reply
+        page = self.play(None, records, [
+            ("go", "chat"), ("answer", "It was fun."), ("answer", "I agree with you."),
+            ("answer", "I agree with you."), ("answer", "Fine."), ("undo", None), ("undo", None), ("undo", None)],
+            models)
+        chats = [v for line in page.lines if not line.startswith(">")
+                 and (v := json.loads(line).get("view")) and v["kind"] == "chat"]
+
+        def shown(v):
+            return ([x["text"] for x in v["lines"] if x["who"] == "you"], [w["used"] for w in v["targets"]["words"]])
+        fun, agree = "It was fun.", "I agree with you."
+        self.assertEqual([shown(v) for v in chats[-7:]], [
+            ([fun], [False]), ([fun], [False]), ([fun, agree], [True]), ([fun, agree, "Fine."], [True]),
+            ([fun, agree], [True]), ([fun], [False]), ([], [False])])
+        failed = [x["text"] for x in chats[-6]["lines"]]
+        self.assertNotIn("Hi!", failed)
+        self.assertIn(agree, failed[-1])  # still there to say again
+
     def test_articles(self):
         """Pasted with a preview, translated paragraph by paragraph until one fails, read in each view, renamed,
         picked up again from the list and deleted."""

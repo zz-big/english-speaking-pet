@@ -19,7 +19,8 @@ class Chat:
     def __init__(self, page: Page, sessions: Sessions, ear: Ear, speaker, silent):
         self.page, self.ear, self.speaker, self.silent = page, ear, speaker, silent
         self.session = sessions.chatting()
-        self.lines, self.used, self.just_used = [], [], []  # the targets said, and those of the last turn
+        self.lines, self.used = [], []  # used: the targets said
+        self.before = []  # how many lines and which targets there were before each turn, for taking one back
         self.opened = self.over = False
 
     def draw(self):
@@ -77,13 +78,13 @@ class Chat:
         if a.name == "talk":
             s.start_check()
             if text := (heard := self.ear.listen()).text:
-                self.lines.append(views.line("you", text))
+                self.said(text)
                 if s.is_stop(text):  # a whole line like "stop": no reply is wanted
                     return True
                 self.turn(text, heard)
         elif a.name == "answer" and (text := (a.value or "").strip()):
             s.start_check()
-            self.lines.append(views.line("you", text))
+            self.said(text)
             self.turn(text)
         elif a.name == "again":
             self.speaker.say(s.view().last)
@@ -96,9 +97,12 @@ class Chat:
             self.undo()
         return False
 
+    def said(self, text):
+        self.before.append((len(self.lines), list(self.used)))
+        self.lines.append(views.line("you", text))
+
     def turn(self, text, heard=None):
         """`heard` when it was said, not typed."""
-        self.just_used = []
         if heard is None:
             return self.show(self.session.turn(text, voice=False))
         return self.show(self.session.turn(text, True, heard.asr_ms, heard.released_at))
@@ -118,7 +122,6 @@ class Chat:
                     self.put_chinese(zh)
                 case Used(target):
                     self.used.append(target)
-                    self.just_used.append(target)
                     self.note(T.target_used.format(en=target), "good")
                 case Reply():
                     self.speaker.stop()
@@ -134,6 +137,8 @@ class Chat:
                         self.speaker.say(instead)
                 case Failed():
                     self.speaker.stop()
+                    if self.before:  # not the opening: the session took the turn back
+                        self.take_back(self.lines[self.before[-1][0]]["text"], self.session.view().last)
                     self.page.note(Common.no_model, "bad")
                     return False
                 case Better(text):
@@ -144,14 +149,12 @@ class Chat:
         if not (taken := self.session.undo()):
             self.page.note(T.nothing_to_undo)
             return
-        text, last = taken
-        for target in self.just_used:
-            self.used.remove(target)
-        self.just_used = []
-        while self.lines and self.lines[-1]["who"] != "you":  # the friend's answer to it, and notes on it
-            self.lines.pop()
-        if self.lines:
-            self.lines.pop()
+        self.take_back(*taken)
+
+    def take_back(self, text, last):
+        """The last turn goes, with the friend's answer to it and the notes on it."""
+        n, self.used = self.before.pop()
+        del self.lines[n:]
         self.note(T.undone.format(text=text) + last)
 
     def summary(self):
