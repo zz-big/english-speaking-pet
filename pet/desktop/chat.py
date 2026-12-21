@@ -8,7 +8,7 @@ from ..core.rules import Vote
 from ..sessions.chat import Better, Chinese, Done, Failed, Reply, Sentence, Used
 from ..sessions.factory import Sessions
 from ..texts import Chat as T
-from ..texts import Common, Summary
+from ..texts import Common, Summary, in_chinese
 
 
 class Chat:
@@ -107,7 +107,7 @@ class Chat:
         """The Chinese of the friend's last line."""
         for line in reversed(self.lines):
             if line["who"] == "pet":
-                line["zh"] = zh
+                line["zh"] = in_chinese(zh, self.session.name())
                 return
 
     def show(self, events):

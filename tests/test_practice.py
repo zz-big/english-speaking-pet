@@ -5,25 +5,27 @@ import sqlite3
 import types
 import unittest
 from unittest import mock
-from pet.cli import drill, ui
-from pet.sessions.background import Inline
-from pet.sessions.conversation import Conversation
+
 from pet.agent.runtime import Runner
-from pet.cli import exercises
-from pet.sessions.exercises import EXERCISES, base, choose
-from pet.sessions.desk import Desk
-from pet.sessions.rounds import Round
-from pet.voice.audio import SayVoice
+from pet.cli import drill, exercises, ui
 from pet.cli.chat import Chat
-from pet.sessions.checking import Checker, LearnerLine
-from pet.core.ports import Heard
 from pet.core import rules
 from pet.core.agenda import Agenda
+from pet.core.ports import Heard, ModelError
 from pet.core.rules import DONE, Objection
+from pet.sessions.background import Inline
+from pet.sessions.checking import Checker, LearnerLine
+from pet.sessions.conversation import Conversation
+from pet.sessions.desk import Desk
+from pet.sessions.exercises import EXERCISES, base, choose
+from pet.sessions.rounds import Round
+from pet.voice.audio import SayVoice
 from support import Sessions, StoreCase, spoken
 
 
 class Practice(StoreCase):
+    """The learner answers by reading the screen."""
+
     def test_silent_session_from_new_to_writable(self):
         self.practise(self.player())
         self.assertEqual(self.counts(), {"new": 0, "untested": 0, "recall_zh": 0, "recall_en": 0, "say": 3})
@@ -206,6 +208,11 @@ class Practice(StoreCase):
         self.assertEqual(rules.test_steps(), ["choose", "order", "fill", "say"])
         self.assertEqual([rules.next_step("word", s) for s in ("flash", "fill")], ["fill", "done"])
         self.assertEqual(rules.next_step("sentence", "choose"), "order")
+
+    def failing_models(self):
+        def fail(*a, **k):
+            raise ModelError("down")
+        return types.SimpleNamespace(ask=fail, chat=fail, ensure=lambda: None)
 
     def test_failed_reply_leaves_the_talk_as_it_was(self):
         c = Chat(Sessions(self.records, self.failing_models()), None, SayVoice(mute=True))

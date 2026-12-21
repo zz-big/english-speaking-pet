@@ -1,4 +1,5 @@
 import json
+import re
 
 from ..core.rules import Task
 from .runtime import Runner
@@ -11,6 +12,8 @@ HINT_INPUT = "Friend: {friend}"
 HINT_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["reply_en", "reply_zh"],
                "properties": {"reply_en": {"type": "string"}, "reply_zh": {"type": "string"}}}
 TRANSLATE_LINE_PROMPT = "Translate into natural Simplified Chinese."
+# Only for a line that says it: with the others, the name got into the Chinese.
+KEEP_NAME = " The speaker's name is {name}: write it as {name}, in the same letters, never in Chinese characters."
 TRANSLATE_LINE_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["zh"],
                          "properties": {"zh": {"type": "string"}}}
 SUMMARIZE_PROMPT = """You keep short notes on a voice chat between a friend (assistant) and an adult learner of English (user),
@@ -27,8 +30,12 @@ def hint(run: Runner, friend):
     return a["reply_zh"], a["reply_en"]
 
 
-def translate_line(run: Runner, text):
-    return run.ask(Task.TRANSLATE_LINE, TRANSLATE_LINE_PROMPT, text, TRANSLATE_LINE_SCHEMA)["zh"]
+def translate_line(run: Runner, text, name):
+    """`name` is the speaker's."""
+    if not re.search(rf"\b{re.escape(name)}\b", text):
+        return run.ask(Task.TRANSLATE_LINE, TRANSLATE_LINE_PROMPT, text, TRANSLATE_LINE_SCHEMA)["zh"]
+    return run.ask(Task.TRANSLATE_LINE, TRANSLATE_LINE_PROMPT + KEEP_NAME.format(name=name), text,
+                   TRANSLATE_LINE_SCHEMA, valid=lambda a: name in a["zh"])["zh"]
 
 
 def summarize(run: Runner, before, lines):

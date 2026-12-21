@@ -35,6 +35,7 @@ def contains(text, part):
 
 CHINESE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff]")
 LATIN = re.compile(r"[A-Za-z]")
+POSSESSIVE = re.compile(r"'s?$")
 LETTERS_PER_CHARACTER = 3  # a Chinese character says about as much as this many English letters
 TITLE_MOST = 60  # characters
 # Text copied from web pages often breaks paragraphs with single newlines; a block this long is split at them,
@@ -46,6 +47,11 @@ def language(text):
     chinese = len(CHINESE.findall(text))
     return Language.CHINESE if chinese and chinese * LETTERS_PER_CHARACTER >= len(LATIN.findall(text)) \
         else Language.ENGLISH
+
+
+def base_word(text):
+    """A word as it stands in a text, ready to look up: lower case, without the marks around it or a possessive."""
+    return POSSESSIVE.sub("", text.replace("\u2019", "'").strip().strip(".,;:!?\"()[]").lower())
 
 
 def split_article(text):

@@ -9,6 +9,8 @@ MIGRATIONS: tuple[str, ...] = (
 VERSION = "PRAGMA user_version"
 SET_VERSION = "PRAGMA user_version = {}"  # a pragma takes no parameters
 ANY_TABLE = "SELECT 1 FROM sqlite_master WHERE type = 'table'"
+CHECK = "PRAGMA quick_check(1)"
+LEARNED_EVER = "SELECT COUNT(*) FROM progress"
 MAIN_FILE = "SELECT file FROM pragma_database_list WHERE name = 'main'"  # '' in memory
 USER_SCHEMA = """
 CREATE TABLE IF NOT EXISTS setting (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -20,6 +22,7 @@ CREATE TABLE IF NOT EXISTS my_entry (
 CREATE TABLE IF NOT EXISTS progress (
   entry_id TEXT PRIMARY KEY, step TEXT NOT NULL,
   first_seen TEXT NOT NULL, last_seen TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS wanted (entry_id TEXT PRIMARY KEY, at TEXT NOT NULL);  -- picked by the learner to study
 CREATE TABLE IF NOT EXISTS skill (      -- FSRS memory state; can be rebuilt from review
   entry_id TEXT NOT NULL, skill TEXT NOT NULL, card TEXT NOT NULL, due TEXT NOT NULL,
   lapses INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (entry_id, skill));
@@ -126,10 +129,11 @@ VALUES (?, ?, ?, ?, ?, ?)
 """
 UNSEEN = """
 SELECT i.*, :new AS step
-  FROM item i LEFT JOIN progress p ON p.entry_id = i.id
+  FROM item i LEFT JOIN progress p ON p.entry_id = i.id LEFT JOIN main.wanted w ON w.entry_id = i.id
  WHERE p.entry_id IS NULL
-   AND (i.mine OR i.id IN (SELECT entry_id FROM content.deck_entry WHERE deck_id = :deck))
- ORDER BY i.mine DESC, i.kind = 'word', i.rank, i.id
+   AND (i.mine OR w.entry_id IS NOT NULL
+        OR i.id IN (SELECT entry_id FROM content.deck_entry WHERE deck_id = :deck))
+ ORDER BY i.mine DESC, w.at IS NULL, w.at, i.kind = 'word', i.rank, i.id
  LIMIT :n
 """
 DECK_PROGRESS = """
@@ -197,6 +201,15 @@ SELECT i.*, p.step
  ORDER BY p.last_seen DESC
 """
 BRING_BACK = "DELETE FROM progress WHERE entry_id = :id AND step = :known"  # unseen again; reviews and skills kept
+WANT = "INSERT OR IGNORE INTO wanted (entry_id, at) VALUES (?, ?)"
+WANTED = "SELECT 1 FROM wanted WHERE entry_id = ?"
+WORD = """
+SELECT i.*, COALESCE(p.step, :new) AS step
+  FROM content.entry e JOIN item i ON i.id = e.id LEFT JOIN progress p ON p.entry_id = i.id
+ WHERE e.kind = 'word' AND (lower(e.en) = :text OR instr('|' || lower(e.forms) || '|', '|' || :text || '|'))
+ ORDER BY lower(e.en) != :text, e.rank
+ LIMIT 1
+"""
 SET_STEP = """
 INSERT INTO progress (entry_id, step, first_seen, last_seen)
 VALUES (:id, :step, :at, :at)
@@ -312,8 +325,9 @@ MODEL_CALLS = "SELECT task, outcome, ms FROM model_call ORDER BY task, ms"
 DONE_SINCE = """
 SELECT 'translate' AS kind, COUNT(*) AS n FROM review WHERE exercise = 'translate' AND at >= :since
 UNION ALL
-SELECT 'chat', COUNT(*) FROM turn WHERE kind = 'chat' AND at >= :since
+SELECT 'chat', COUNT(*) FROM turn WHERE kind = 'chat' AND misheard = 0 AND at >= :since
 """
+SPOKEN_SINCE = "SELECT heard FROM turn WHERE voice = 1 AND misheard = 0 AND at >= ?"
 ADD_CORRECTION_TAG = "INSERT INTO correction_tag (correction_id, kind) VALUES (?, ?)"
 ERROR_KINDS = """
 SELECT t.kind, COUNT(*) AS n, MAX(c.at) AS last_at

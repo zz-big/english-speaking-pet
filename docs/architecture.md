@@ -53,7 +53,7 @@
 | 模块 | 职责 |
 |---|---|
 | `model.py` | 各层之间传递的不可变值：`Item`、`Memory`、`Settings`、`Deck`、`Phrase`、统计行、文章的 `Article`、`Paragraph` 等。`sqlite3.Row` 和松散的 dict 不会传出存储层 |
-| `ports.py` | 接口和语音格式（`SAMPLE_RATE`）：`Recognizer`、`ChatModel`、`StructuredModel`（合起来是 `Models`）、`Voice`、`Microphone`、`Scheduler`，以及学习者数据 `Records`（其中 `progress` 是三个接口的合集：`Queue` 给日程读要练什么，`Answers` 给练习写作答，`Memories` 给统计页看记忆和“太简单”，`test_layers` 检查各处只用自己那份），分八部分：`library`、`progress`、`settings`、`talk`、`stats`、`articles`、`calls`（模型调用记录）、`profile`（关于学习者的观察和决定、每次聊天的开场话题，都只追加），再加上记录用的 `clock`；模型的回答格式不对时抛出 `MalformedAnswer`，写到长度上限被截断时抛出 `Truncated`（都是 `ModelError` 的一种） |
+| `ports.py` | 接口和语音格式（`SAMPLE_RATE`）：`Recognizer`、`ChatModel`、`StructuredModel`（合起来是 `Models`）、`Voice`、`Microphone`、`Scheduler`，以及学习者数据 `Records`（其中 `progress` 是三个接口的合集：`Queue` 给日程读要练什么，`Answers` 给练习写作答，`Memories` 给统计页看记忆和“太简单”，`test_layers` 检查各处只用自己那份），分九部分：`library`、`progress`、`settings`、`talk`、`stats`、`articles`、`calls`（模型调用记录）、`profile`（关于学习者的观察和决定、每次聊天的开场话题，都只追加）、`backups`（学习记录的备份），再加上记录用的 `clock`；模型的回答格式不对时抛出 `MalformedAnswer`，写到长度上限被截断时抛出 `Truncated`（都是 `ModelError` 的一种） |
 | `rules.py` | 学习规则和共用的枚举（`StrEnum`，存进数据库或跨层传递的取值都在这里）：词条类型（`EntryKind`）、练习步骤（`Step`、`PATHS`；练习插件可以登记 `Step` 之外的新步骤，所以 `Item.step` 仍是字符串）、作答记录里步骤之外的名字（`Activity`）、对话类型（`TurnKind`）、自己的句子来源（`Origin`）、能力（`Skill`）、评分（`Grade`）、判定（`Judged`）、异议（`Objection`）、纠错投票（`Vote`）、设置值（聊天难度 `Level`、语速 `Speed`、纠错时机 `Timing`，`CHAT_LEVELS`）、记忆槽位（`Slot`）、事实状态（`FactStatus`）、记忆决定（`DecisionKind`）、错误类型（`ErrorKind`）、语言（`Language`：文章的语言、识别时听成哪种语言）、文章视图（`ArticleView`）、当天的下一步（`DayStep`） |
 | `clock.py` | 时间：`Clock` 给出现在（带时区的 UTC）和本地时区，学习日（本地凌晨 4 点切分）和它的起止只在这里算；测试注入 `FixedClock`。时间在各层之间是 `datetime`，只在存储层和 UTC ISO 文本互转 |
 | `profile.py` | 关于学习者的事：`merge(观察, 决定)` 得出当前事实和要确认的改动，`current()` 选出今天还用得上的 |
@@ -73,6 +73,7 @@
 | `learning.py` | `Library`、`Progress`、`SettingsStore` | 词条、学习进度和作答记录、设置 |
 | `logs.py` | `TalkLog`、`Statistics`、`CallLog`、`Profile` | 说过的话和纠错、统计、模型调用、关于学习者的观察和决定 |
 | `articles.py` | `Articles` | 文章、段落译文和术语 |
+| `backups.py` | `Backups` | 用 SQLite 自带的备份把整个 `user.db` 复制到备份文件夹（先写 `.part`，完整了才改名），列出能打开的完整备份，恢复时反向复制进正在用的连接，再按版本迁移；失败抛 `BackupError`，现有记录不变 |
 | `fsrs.py` | `Scheduler` | `fsrs` 包；记忆状态以不透明的 `card` 存进 `skill` 表 |
 
 ### 本地模型（`pet/llm/`）
@@ -101,7 +102,7 @@
 | `judge.py` | 把回答和参考答案比对判分（说出来、翻译） |
 | `correct.py` | 聊天的语法检查和解释（附错误类型） |
 | `memory.py` | `extract`：从学习者的话里找出关于自己的事，原话对不上聊天记录的丢掉 |
-| `chat.py` | 聊天对象的人设（含各等级的说话要求、学习者卡、练习重点、目标短语、前情提要），流式的 `open`、`reply`、`easier`，把流式回复切成句子 |
+| `chat.py` | 聊天对象的人设（含它是只小猫、叫什么名字，各等级的说话要求、学习者卡、练习重点、目标短语、前情提要），流式的 `open`、`reply`、`easier`，把流式回复切成句子 |
 | `assist.py` | 聊天里的结构化小任务：`hint`、`translate_line`、`summarize`（前情提要） |
 | `render.py` | `render` 文章一段的翻译：前一段原文和译文作为前一轮对话附上，这一段用到的术语写进系统提示，流式返回；`terms` 从译好的一段里提取术语，只留两边文本里都有的 |
 
@@ -113,7 +114,7 @@
 |---|---|
 | `study.py` | `Studying`：`rounds()` 给出这一批的到期卡片和新卡片两轮，`finish()` 在两轮做完后给出 `Finished`（今天学了几个、能接着学几个、词书是否学完）并排好下一批 |
 | `test.py` | `Testing`：`anything()`、`rounds()` 按顺序给出各学习步骤和到期复习的轮次（到了才计算，前一轮会推进内容）、`one(item)` 单独练一个 |
-| `quiz.py` | `Quizzing`：收起时小猫出的题。`ask()` 先找今天学过、停在「选意思」这一步的，再找到期的识别复习，刚问过的跳过一次；用「选意思」练习出选项，`answer(picked)` 按学习或复习轮次记下并返回正确选项；`greeting()` 按当地时间和今天还剩什么选招呼（`Greeting`） |
+| `quiz.py` | `Quizzing`：收起时小猫出的题。`ask(silent)` 先找今天学过、停在「选意思」这一步的，再找到期的识别复习，刚问过的跳过一次；用「选意思」练习出选项，`answer(picked)` 按学习或复习轮次记下并返回正确选项；`greeting()` 按当地时间和今天还剩什么选招呼（`Greeting`） |
 | `rounds.py` | `Round` / `Cards`：一轮里的排队，界面只通过它的方法接触练习（`test_layers` 检查）：`view()` 给出 `RoundView`（哪种练习、哪种轮次、进度），`next()` 给下一个内容（作答用时从这里算起），`present(item)` 给作答前要显示的东西，`judge()` 先判口述，`grade(item, given, objection)` 把学习者给的答案（和对判分的异议：听错了 / 我这样说也行）变成结果并标记听错，`record(item, outcome)` 记录作答和用时、决定是否重出、推进步骤；`confusions()` 给出混淆词，`heard()` 记录口头回答 |
 | `exercises/` | 每种练习一个模块，`@register` 注册，只有逻辑；每轮用 `bind()` 拿到学习记录和模型。每种练习都有两个方法：`present(item)` 给出作答前要显示的东西，`grade(item, given, objection)` 给出结果（`Score`，或 `UNJUDGED` / `KNOWN` / `REPORTED`，合称 `Settled`）：`flash` 显示释义和例句（`Card`），按学习者的 `Rating` 评分；`choose` 给出选项并记下选错的混淆；`order` / `fill` 给出逐字母的输入状态（`Typing`：界面把按键翻译成 `type(letter)` 或 `hint()`，会话不认按键），`fill` 对常忘的句子先拼句子（`FillIn.rebuild`，拼不出就不再填空：`FillIn.goes_on()`）；`say` 多一个 `judge()` 判分（`Spoken`），再按异议定结果 |
 | `translate.py` | `Translating`：本轮题目，`next()` 按顺序给下一题（用时从这里算起）和 `progress`，`judge(question, said)`、`heard()`、`record(question, verdict, said, objection)`（异议和听错标记在这里处理），统计做了几句、对了几句 |
@@ -126,11 +127,12 @@
 | `desk.py` | `Desk`：练习、翻译和聊天读写的那几部分学习记录（`library`、`progress`、`talk`、`clock`） |
 | `stats.py` | `Stats`：统计页数据 `summary()`、单个内容 `detail()`、遗忘曲线 `curve()`、技术数据 `tech()` |
 | `settings.py` | `Setting`：设置页数据 `view()`、各项选项、保存、语速、按目标列词书；`ModelChoice`：配置里有哪些模型、当前用哪个、缺哪些文件、数据会不会发到别处（`Leaving`）、切换（`Switched`） |
+| `backups.py` | `Keeping`：列出、制作备份，恢复（先备份现在的记录，再留住属于这台电脑的设置 `HERE`） |
 | `today.py` | 主菜单 / 首页数据 `today()`、一步练完后接着做哪一步 `after()`（刚离开的那一步还有事要做时回菜单）、默认是否静音、是否第一次运行 |
 | `background.py` | `Background`：后台模型任务的唯一入口，`submit()` 和 `close()`；`Inline` 是测试用的同步版本 |
 | `factory.py` | `Sessions`：把学习记录拆开，每个会话只拿它用到的接口（`Desk`、`Agenda` 或单个接口），再加上模型；是界面拿到的唯一东西。整份 `Records` 只在这里和各个 `of()` 里拆开（`test_layers` 检查） |
 | `views.py` | 各页面的数据结构：`MenuView`、`Ahead`（一步练完后的下一步）、`SettingsView`、`StatsView`、`SkillView` |
-| `articles.py` | `Reading`：文章列表 `all()`、粘贴前预览 `preview()` 和粘贴 `paste()`、打开 `open()`、`translate()` 逐段翻译还没有译文的段落（以 `Rendered` 事件给出片段、译好、失败；每段译好就写回，失败即停，下次从这里接着翻；每段译好后在后台提取术语，供后面的段落用）、`retranslate()`、`next_view()`、`rename()`、`delete()`、`close()` |
+| `articles.py` | `Reading`：文章列表 `all()`、粘贴前预览 `preview()` 和粘贴 `paste()`、打开 `open()`、`translate()` 逐段翻译还没有译文的段落（以 `Rendered` 事件给出片段、译好、失败；每段译好就写回，失败即停，下次从这里接着翻；每段译好后在后台提取术语，供后面的段落用）、`retranslate()`、`next_view()`、`rename()`、`look_up()` 查词典（`WordView`）和 `add_word()` 加入学习、`delete()`、`close()` |
 
 耗时的结果以生成器交给界面：聊天的一轮是事件流，回复逐句 `yield`，界面边收边显示、边朗读；模型失败也是一个事件，会话自己把这一轮撤出对话。中文翻译、语法检查、前情提要、提取学习者信息和文章术语都交给会话的 `Background`（`sessions/background.py`，一次只跑一件，给前台留出另一个模型槽位），界面在需要时取结果；测试里换成 `Inline`，提交即执行，不用等线程。界面只把按键翻译成动作（比如 `q` → `Objection.MISHEARD`），一轮要调用什么、出错后怎么收拾都由会话决定。
 
@@ -140,13 +142,14 @@
 |---|---|
 | `pet/texts.py` | 两个界面共用的所有文案，用具名 `{字段}` 填充；代码里唯一出现中文的地方 |
 | `pet/cli/` | `console.py`（按平台读原始按键、切换按键模式），`ui.py`（唯一的终端输入输出，包括 ↑↓ 选择的列表 `pick` 和 ←→ 选择的按钮栏 `press`）、`view.py` 和 `screens.py`（排版）、`menu.py`（主菜单和设置）、`exercises.py`（每种练习的显示，按名字登记在 `VIEWS`，轮次标题在 `TITLES`）、`drill.py`、`translate.py`、`chat.py`、`articles.py`、`stats.py`（各功能的驱动：读按键 → 调会话 → 画出来）、`ear.py`（按键结束录音、显示录音问题）、`practice.py` 和 `answer.py`（练习界面共用的按键和朗读） |
-| `pet/desktop/window.py` | 用 pywebview 打开一个没有边框、背景透明、总在最前的窗口（macOS 用自带的 WKWebView，Windows 用 WebView2，都不打包浏览器）：窗口大小由网页按当前显示的内容报上来（`fit`），以右下角（小猫所在）为准伸缩，所以小猫不动；靠近屏幕边时整体挪进来。拖动时记下右下角的位置，关窗后存进设置 `pet_at`。网页只暴露一个 `act(name, value)`；Python 用 `app.receive(消息)` 推回去，网页没加载好时先攒着，重新加载时重放当前页。伸缩、退出是窗口自己的事，不经过驱动。会话在一个驱动线程里跑，窗口的事件循环占着主线程，所以 SIGHUP / SIGTERM / Ctrl+C 经信号管道交给一个线程去关窗口 |
-| `pet/desktop/cat.py` | 小猫的 12×10 像素格子和颜色，菜单栏图标和 App 图标共用（窗口里的猫在 `app.js` 里另有一份） |
-| `pet/desktop/macos.py` | 只在 macOS 用：菜单栏的猫（`MenuBar`，每次点开时按 `Desktop` 给的行现做菜单）、从像素格子画出的菜单栏模板图、App 图标（读 `assets/icon.icns`）、窗口放到所有桌面但不进全屏、是否进 Dock。都在主线程上，用 pywebview 自带的 PyObjC；`Desktop` 收到的菜单动作里，隐藏、去哪一页、出题间隔和 Dock 交给 `Page.aside` 记进设置，暂停只在窗口这边计时 |
-| `pet/desktop/page.py` | `Page`：驱动线程和网页之间的队列。进来的是动作（`Action`），出去的是消息：`frame`（标题、返回、收起、小猫的右键菜单和出题间隔；首次运行时没有返回）、`pet`（今天还剩多少、打开时说什么、是否做完）、`quiz`（收起时小猫旁的题目和答案，见 `views.quiz`）、`open`（展开，首次运行用）、`view`（整页视图）、`event`（流式事件，如录音开关）、`note`（提示）、`busy`。`wait(*动作)` 阻塞到其中之一，可以限时；去别的页（`go`）抛 `Leave`，关窗抛 `Closed`，返回在没人等它时回首页。`aside` 里登记的动作（小猫出题 `quiz`、作答 `quiz_pick`）不论哪页在等都当场处理，处理完接着等，所以收起时答题不会打断停在半路的那一页 |
-| `pet/desktop/views.py` | 把会话给的数据和 `texts` 的文案拼成网页画的视图字典（`kind`、`title`、`progress`、`buttons` 加各页字段；按钮标 `minor` 的放在主按钮下面一行小字里）；网页里没有一个字的文案。通用的 `kind` 有 `pick`（分组的列表，可带上方的概要和下方的说明）、`ask`（输入一行）、`message`；各页专用的有 `home`、`card`、`detail`、`chat`、`paste`、`article`；所有练习和翻译都是一个 `exercise`，由要用的部分拼成（题目、选项、拼句子、填空、麦克风、输入框、反馈、答案） |
+| `pet/desktop/window.py` | 发给网页的消息都由 `_deliver` 线程按顺序送：网页要经过主线程才能回话，主线程自己等会永远等下去。macOS 上窗口失去焦点时网页不一定收到 `blur`，不在前台时打开的更没有焦点可失去，所以由窗口的系统通知和「点了别的 App」的监听发 `front`，告诉它收起或再打开。用 pywebview 打开一个没有边框、背景透明、总在最前的窗口（macOS 用自带的 WKWebView，Windows 用 WebView2，都不打包浏览器）：窗口大小由网页按当前显示的内容报上来（`fit`），以右下角（小猫所在）为准伸缩，所以小猫不动；靠近屏幕边时整体挪进来。拖动时记下右下角的位置，关窗后存进设置 `pet_at`。网页只暴露一个 `act(name, value)`；Python 用 `app.receive(消息)` 推回去，网页没加载好时先攒着，重新加载时重放当前页。伸缩、退出是窗口自己的事，不经过驱动。会话在一个驱动线程里跑，窗口的事件循环占着主线程，所以 SIGHUP / SIGTERM / Ctrl+C 经信号管道交给一个线程去关窗口 |
+| `pet/desktop/macos.py` | 只在 macOS 用：系统要结束 App 时的收尾（`before_terminating`：⌘Q、Dock 的退出、注销会直接结束进程，不再回到 Python，所以在通知里等驱动线程、存位置、停模型服务）、菜单栏的猫（`MenuBar`，每次点开时按 `Tray` 给的行现做菜单）、菜单栏模板图和两个小动作 `WAG`、`CHEER`（读 `assets/menubar*.png`，由 `scripts/icon.py` 从姿势图生成）、App 图标（读 `assets/icon.icns`）、窗口放到所有桌面但不进全屏、是否进 Dock。都在主线程上，用 pywebview 自带的 PyObjC |
+| `pet/desktop/tray.py` | `Tray`，只在 macOS 用：菜单栏菜单有哪几行、点了做什么，隐藏和叫回小猫、暂停、是否进 Dock、隐藏期间到点摇尾巴。方法都在主线程上跑，别的线程经 `on_main` 过来；`Desktop` 把发给网页的消息也给它看一份（`hear`）。隐藏、去哪一页、出题间隔和 Dock 交给 `Page.aside` 记进设置，暂停只在这里计时 |
+| `pet/desktop/login.py` | `Login`：开机时出现。macOS 在 `~/Library/LaunchAgents` 放一个打开已安装 App 的 plist，Windows 把开始菜单的快捷方式复制进「启动」文件夹；系统里有没有这个文件就是唯一的记录，不另存设置。只对安装的 App 可用：从源码由系统启动时没有应用身份，拿不到麦克风权限 |
+| `pet/desktop/page.py` | `Page`：驱动线程和网页之间的队列。进来的是动作（`Action`），出去的是消息：`frame`（标题、返回、收起、小猫的右键菜单、外观和活跃程度、出题间隔；首次运行时没有返回）、`pet`（今天还剩多少、打开时说什么、是否做完）、`quiz`（收起时小猫旁的题目和答案，见 `views.quiz`）、`open`（展开，首次运行用）、`view`（整页视图）、`event`（流式事件，如录音开关）、`note`（提示）、`busy`。`wait(*动作)` 阻塞到其中之一，可以限时；去别的页（`go`）抛 `Leave`，关窗抛 `Closed`，返回在没人等它时回首页。`aside` 里登记的动作（小猫出题 `quiz`、作答 `quiz_pick`）不论哪页在等都当场处理，处理完接着等，所以收起时答题不会打断停在半路的那一页 |
+| `pet/desktop/views.py` | 把会话给的数据和 `texts` 的文案拼成网页画的视图字典（`kind`、`title`、`progress`、`buttons` 加各页字段；按钮标 `minor` 的放在主按钮下面一行小字里）；网页里没有一个字的文案。通用的 `kind` 有 `pick`（分组的列表，可带上方的概要和下方的说明）、`ask`（输入一行）、`message`；各页专用的有 `home`、`settings`（在原处改的开关和并排选项，改动以 `change` 动作送回）、`card`、`detail`、`chat`、`paste`、`article`；所有练习和翻译都是一个 `exercise`，由要用的部分拼成（题目、选项、拼句子、填空、麦克风、输入框、反馈、答案） |
 | `pet/desktop/menu.py`、`onward.py`、`drill.py`、`translate.py`、`chat.py`、`articles.py`、`settings.py`、`stats.py`、`ear.py` | 和 CLI 同名模块对应的驱动：`Sitting` 管首次运行、页面切换和模型失败，留着中途离开、没按结束的那段聊天（`Chat`）好接着聊，首页每 10 分钟重看一次，让宠物的数字跟上，`onward` 是每一步的结尾（3 秒后自动进入今天的下一步，可以回首页或再学几个），`Drill` 跑学习卡片和巩固的各种练习，`Translation` 跑翻译（方向在窗口开着时记住），`Chat` 自己留着对话记录、每轮画一次整页（回复逐句以事件推过去），`Reader` 显示整篇文章、边翻边能切换看法，`settings.py` 管设置和「它记得关于你的事」，`stats.py` 管统计、详情和太简单的词，`Ear` 把麦克风按钮变成 `Ear.listen` 的 `wait` |
-| `pet/desktop/web/` | `index.html`、`app.css`、`app.js`：像素小猫（12×10 的格子，每种心情一帧：眨眼，答对时开心，听你说话时竖耳朵，今天做完就睡觉；收起时提示改由它说出来，每隔 `remind_every` 分钟没动静就提醒一次）+ 旁边的学习条（卡片、练习和一步的结尾，一次一题，鼠标离开时变淡）或小面板（其余各页；顶栏的返回、标题和进度、收起，下面按 `kind` 画各页），按 [product.md](product.md) 第 4 节的布局；文字一律 `textContent`。按钮带 `key` 就有快捷键，空格同回车，Esc 返回上一级（同顶栏的返回，学习条里回首页），在首页时收起 |
+| `pet/desktop/web/` | `cat.js` 是小猫和球的姿势、动作和作息，不知道页面，只通过 `now()` 得知周围的情况（是否收起、录音、出题、今天做完没有、活跃程度），对外只有 `mood`、`perform`、`showAll`；其余在 `index.html`、`app.css`、`app.js`：桌宠（使用 `cat/` 下的透明 PNG 球一直在旁边；收起时随机围着球玩或休息，展开时除录音外保持不动；收起时提示由它说出来，每隔 `remind_every` 分钟没动静就提醒一次）+ 旁边的学习条（卡片、练习和一步的结尾，一次一题，鼠标离开时变淡）或小面板（其余各页；顶栏的返回、标题和进度、收起，下面按 `kind` 画各页），按 [product.md](product.md) 第 4 节的布局；文字一律 `textContent`。按钮带 `key` 就有快捷键，空格同回车，Esc 返回上一级（同顶栏的返回，学习条里回首页），在首页时收起 |
 
 界面从 `app.py` 拿到 `Sessions`、录音和朗读对象，不导入也不调用学习记录和模型（`tests/test_layers.py` 检查）。模型名、外发提示这些文字由界面自己根据会话给的数据写出来，比如内置模型的标签是空串，由界面显示成"内置 …"。App 的驱动和 CLI 一样是阻塞的：等动作、调会话、发视图。麦克风按钮按下发 `talk`，在驱动线程里调 `Ear.listen(wait)`，`wait` 等到 `stop`（按住超过 0.4 秒后松开，或再点一下，或回车）才返回。
 
@@ -186,7 +189,8 @@ deck_entry(deck_id, entry_id)
 `user.db` 用 `PRAGMA user_version` 记版本。改动已有的表，是在 `sql.MIGRATIONS` 末尾加一步，同时改 `USER_SCHEMA`，让它描述最后一步之后的样子；已有的步骤不再改动或调换。打开时：新库直接按 `USER_SCHEMA` 建表、记为最新版本；旧库先整个复制成 `user.db.v<旧版本>.bak`（事务只能撤销失败的步骤，撤销不了写错的步骤；备份永不自动删除，同一版本已有备份就不再覆盖），再从缺的那一步起逐步执行，失败就停在上一步；之后再建新加的表。每一步、建表都和写版本号在同一个事务里，所以不会留下“有表没版本”的库（那样下次会被当成旧库，把迁移再执行一遍）。`content.db` 用 `mode=ro` 挂上，应用的连接写不了它。读出的值还原成 `core/rules.py` 的枚举；软件已经不认识的值（改名或删掉的设置、记忆槽位、错误类型）当作没有：设置用默认值，那条记忆或纠错不读。版本比软件还新的库不打开、不改动（`NewerDatabase`）。
 
 ```sql
-setting(key, value)              -- deck, chat_level, new_per_day, speed, correct, silent, llm_model, asr_model, remind_every, pet_hidden, in_dock, pet_at
+setting(key, value)              -- deck, chat_level, new_per_day, speed, correct, silent, llm_model, asr_model, remind_every, pet_name, pet_hidden, in_dock, pet_at, coat, theme, pet_size, liveliness
+wanted(entry_id, at)   -- 学习者从文章里加入学习的词，新词里最先出
 my_entry(id, kind, en, zh, gap, note, origin, created_at)   -- origin: mine | chat
 progress(entry_id, step, first_seen, last_seen)             -- step: the next exercise, done, or known (too easy)
 skill(entry_id, skill, card, due, lapses)    -- FSRS state; skill: recall_zh | recall_en | say
@@ -230,7 +234,7 @@ memory_decision(id, at, kind, observation_id, slot, value)       -- append only;
 | 一个功能页 | 一个会话，加 CLI 驱动和网页页面各一个 | 其他会话 |
 | 一种模型后端 | `config.toml` 里加一节，或写一个满足 `Models` 的类 | 会话和界面 |
 | 一本词书 | `dictionary/decks/` 里加列表，`decks.json` 里加一行 | 代码 |
-| 一项设置 | `Settings` 和它的存储里加一个键，设置会话和两个界面各加一项 | 其他会话 |
+| 一项设置 | `core/model.Settings` 加一个字段；几选一的再在 `sessions/settings.CHOICES` 登记可选值；用到它的界面加一行，`texts.py` 加名字 | 存储、`SettingsView`、其他会话 |
 | 一种存储 | 写一组满足 `Records` 各部分的类 | 会话和界面 |
 | 一个界面 | 一个只依赖 `sessions` 的新目录，在 `app.py` 里接上 | 会话及以下各层 |
 
@@ -238,7 +242,7 @@ memory_decision(id, at, kind, observation_id, slot, value)       -- append only;
 
 | 检查 | 覆盖 |
 |---|---|
-| `tests/`（单元测试，不需要模型和麦克风） | 核心规则、存储查询、模型的启动和停止、词典校验；`test_sessions.py` 不经界面直接驱动会话 |
+| `tests/`（单元测试，不需要模型和麦克风） | 每层一个文件：`test_core`、`test_storage`、`test_models`、`test_voice`，`test_practice` 经终端学习和聊天，`test_terminal` 是终端的输入输出，`test_dictionary` 是词典校验；`test_sessions` 不经界面直接驱动会话。共用的小词库和模拟学习者在 `support.py` |
 | `tests/test_layers.py` | 第 2 节的导入规则，逐层检查 |
 | `tests/test_layout.py` | 文案、排版、输出各在自己的模块里；`texts.py` 之外的代码、脚本和配置样例不出现中文 |
 | `tests/test_screens.py` | CLI 的每个界面和 `tests/snapshots/` 比对 |
@@ -256,7 +260,7 @@ macOS 和 Windows 都正式支持，功能和数据一致。Linux 只有终端�
 | 录音 | ffmpeg `-f avfoundation -i :default` | ffmpeg `-f dshow -i audio=<设备名>`：dshow 没有"默认设备"，第一次录音时用 ffmpeg 列出的第一个音频输入（新旧两种列表格式都认）；要换就设 `PET_MIC`，设置页里选麦克风尚未实现 | `voice/audio.py`、`config.py` |
 | 朗读 | `say` | PowerShell 调系统自带的 `System.Speech`（SAPI），选第一个英语语音，一行一个进程，停止就结束进程。PowerShell 启动加载约要 1 秒，所以说一行时就先起好下一行的进程等着；语速按 SAPI 的对数刻度换算，0 对应每分钟 165 词 | `voice/audio.py`：`Speaker` 下的 `SayVoice`、`SapiVoice` |
 | 子进程 | `start_new_session`：终端里的 Ctrl+C 不会打断 llama-server、ffmpeg 和朗读 | `CREATE_NEW_PROCESS_GROUP`，作用相同 | `llm/llama.py`、`voice/audio.py` 的 `DETACHED` |
-| 退出 | SIGHUP、SIGTERM 转成正常退出，走 `with models` 的清理 | 没有 SIGHUP，关掉控制台时来不及清理：软件启动时把自己放进一个"最后一个句柄关闭就结束全部进程"的 Job Object，之后启动的子进程都在里面，软件不管怎么退出它们都跟着结束 | `app.py` |
+| 退出 | SIGHUP、SIGTERM 转成正常退出，走 `with models` 的清理。被强制结束时来不及清理，所以 llama-server 的输入接一根只有软件握着的管道，软件一没，管道关闭，它就跟着结束（`llm/llama.py` 的 `WITH_US`） | 没有 SIGHUP，关掉控制台时来不及清理：软件启动时把自己放进一个"最后一个句柄关闭就结束全部进程"的 Job Object，之后启动的子进程都在里面，软件不管怎么退出它们都跟着结束 | `app.py` |
 | 文本编码 | 默认 UTF-8 | 默认是系统代码页（中文系统为 GBK），所以 `talk.cmd` 用 `-X utf8` 启动 Python，安装脚本设 `PYTHONUTF8=1`；在 Windows 上跑测试也要设它 | `talk.cmd`、`scripts/windows/setup.ps1` |
 | 安装和启动 | `setup`、`talk`（sh），brew 装 uv、llama.cpp、ffmpeg | `.\setup.cmd`（调用 `scripts/windows/setup.ps1`，带 BOM，Windows PowerShell 5.1 才读得对中文）、`.\talk.cmd`；缺工具时列出 winget 命令（`astral-sh.uv`、`ggml.llamacpp`、`Gyan.FFmpeg`），没有英文语音时提示去系统设置添加。`.cmd` 和 `.ps1` 在 git 里固定为 CRLF | 仓库根目录 |
 | 模型加速 | llama.cpp 用 Metal | winget 的 llama.cpp 是 Vulkan 版，N 卡、A 卡和核显都能用；只有 CPU 时的速度、以及评测和耗时都要在 Windows 上单独跑，结果分平台记在 [agent.md](agent.md) | — |

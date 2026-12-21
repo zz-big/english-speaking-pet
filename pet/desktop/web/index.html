@@ -7,7 +7,7 @@
   <title></title>
 </head>
 <body class="folded">
-  <div id="bubble">
+  <div id="bubble" class="pywebview-drag-region">
     <header id="top">
       <button id="back" class="icon" hidden></button>
       <div id="where"></div>
@@ -20,12 +20,15 @@
     <div id="notes" role="status" aria-live="polite"></div>
   </div>
   <div id="say" hidden></div>
-  <div id="quiz" hidden></div>
+  <div id="quiz" class="pywebview-drag-region" hidden></div>
   <div id="menu" hidden></div>
   <div id="pet" class="pywebview-drag-region">
-    <svg id="cat" aria-hidden="true"></svg>
+    <img id="cat" src="cat/poses/cat-alert.png" data-pose="alert" alt="" draggable="false">
+    <img id="cat-ball" style="left: -8px" src="cat/props/ball.png" alt="" draggable="false">
     <span id="badge" hidden></span>
+    <button id="away" hidden>×</button>
   </div>
+  <script src="cat.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

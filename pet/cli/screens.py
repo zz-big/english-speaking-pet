@@ -1,13 +1,13 @@
 import re
 
-from ..texts import (Articles, Chat, Common, Detail, Done, Drill, Errors, Exercises, Input, Memory, Menu, Review,
-                    Settings, Stats, Summary, Tech, Translate)
+from ..texts import (Articles, Backups, Chat, Common, Detail, Done, Drill, Errors, Exercises, Input, Memory, Menu,
+                    Review, Settings, Stats, Summary, Tech, Translate, in_chinese)
 from .ui import blue, bold, dim, focus, green, keys, red, typed
 from .view import Screen, column, width
 from ..core.model import Article, Paragraph
 from ..core.rules import ArticleView, DayStep, EntryKind, Grade, Language, Step, Vote
 from ..sessions.articles import chinese, english
-from ..sessions.views import Ahead, MenuView, SettingsView, SkillView, StatsView
+from ..sessions.views import Ahead, MenuView, SettingsView, SkillView, StatsView, WordView
 
 LABELS = 12
 STATS_LABELS = 8
@@ -41,8 +41,8 @@ def list_keys(enter, back=True):
     return {"↑↓": Common.move, "enter": enter} | ({"esc": Common.back} if back else {})
 
 
-def fill_keys(given):
-    return {Exercises.letters: Exercises.type_it_given if given else Exercises.type_it, "enter": Exercises.hint_one}
+def fill_keys():
+    return {Exercises.letters: Exercises.type_it, "enter": Exercises.hint_one}
 
 
 def finish_keys(more, ahead: Ahead):
@@ -85,15 +85,16 @@ def main_menu(v: MenuView, at, voice=True):
             lines.append("     " + dim(Menu.deck_line.format(deck=v.deck, learned=v.learned, total=v.total, left=left)))
     lines.append("")
     if voice:
-        lines.append(column(f"{pointer(at == last)} {last + 1}  {Menu.voice}", dim(Menu.off if v.silent else Menu.on),
-                            LABELS + 5))
+        state = Menu.off if v.silent else Menu.on
+        spoken = f"   {Menu.spoken.format(n=v.spoken)}" if v.spoken else ""
+        lines.append(column(f"{pointer(at == last)} {last + 1}  {Menu.voice}", dim(state + spoken), LABELS + 5))
     quit_at = last + voice
     lines.append(f"{pointer(at == quit_at)} {quit_at + 1}  {Menu.quit}")
     enter = Menu.start if at < last else Menu.quit if at == quit_at else Menu.switch
     return Screen(Menu.title, (*lines, *(() if v.next else ("", dim(Menu.day_done)))), list_keys(enter, back=False))
 
 
-def decks(groups, current, first, at):
+def decks(groups, current, name, first, at):
     rows, n = [], 0
     for shelf, group in groups:
         if len(groups) > 1:
@@ -103,7 +104,7 @@ def decks(groups, current, first, at):
             mark = "  " + Settings.deck_current if d.id == current else ""
             rows.append(column(f"{pointer(n - 1 == at)} {n:>2}  {d.title}", f"{dim(d.note)}{mark}", 20))
         rows.append("")
-    head = (Menu.first_run, "") if first else ()
+    head = (Menu.hello.format(name=name), in_chinese(Menu.first_run, name), "") if first else ()
     return Screen(Menu.welcome if first else Settings.deck, (*head, *rows[:-1]), list_keys(Common.ok, not first))
 
 
@@ -115,24 +116,52 @@ def options(title, labels, current, back, at):
 
 
 def settings_rows(v: SettingsView, hears=True):
-    """(name, label, value) in the order shown; the name says what Enter on the row changes."""
-    rows = [("deck", Settings.deck, f"{v.deck}  {dim(v.deck_note)}"),
-            ("per_day", Settings.per_day, Settings.per_day_value.format(n=v.per_day) + dim(Settings.per_day_note)),
-            ("chat_level", Settings.chat_level, Settings.chat_levels[v.chat_level]),
-            ("speed", Settings.speed, Settings.speeds[v.speed]),
-            ("correct", Settings.correct, Settings.timings[v.timing]),
-            ("voice", Settings.voice, Settings.voice_states[v.silent]),
-            ("memory", Settings.memory, Memory.row.format(n=v.remembered))]
+    """(group, name, label, value) in the order shown; the name says what Enter on the row changes."""
+    rows = [("study", "deck", Settings.deck, f"{v.deck}  {dim(v.deck_note)}"),
+            ("study", "per_day", Settings.per_day,
+             Settings.per_day_value.format(n=v.chosen.new_per_day)),
+            ("sound", "voice", Settings.voice, Settings.voice_states[v.chosen.silent]),
+            ("sound", "speed", Settings.speed, Settings.speeds[v.chosen.speed]),
+            ("chat", "chat_level", Settings.level_row, Settings.chat_levels[v.chosen.chat_level]),
+            ("chat", "correct", Settings.correct_row, Settings.timings[v.chosen.correct]),
+            ("chat", "memory", Settings.memory, Memory.row.format(n=v.remembered)),
+            ("data", "backups", Backups.title, "")]
     if v.models:
-        rows += [("llm", Settings.llm, model_label("llm", v.models[0])),
-                 ("asr", Settings.asr, model_label("asr", v.models[1]))]
-    return rows if hears else [r for r in rows if r[0] not in ("voice", "asr")]
+        rows += [("data", "llm", Settings.llm, model_label("llm", v.models[0])),
+                 ("data", "asr", Settings.asr, model_label("asr", v.models[1]))]
+    return rows if hears else [r for r in rows if r[1] not in ("voice", "asr")]
 
 
 def settings(v: SettingsView, at, hears=True):
-    return Screen(Settings.title, tuple(column(f"{pointer(n == at)} {n + 1}  {label}", value, LABELS + 5)
-                                        for n, (_, label, value) in enumerate(settings_rows(v, hears))),
-                  list_keys(Settings.change))
+    lines, group = [], None
+    for n, (g, _, label, value) in enumerate(settings_rows(v, hears)):
+        if g != group:
+            lines += [*([""] if group else []), dim(Settings.groups[g])]
+            group = g
+        lines.append(column(f"{pointer(n == at)} {n + 1:>2}  {label}", value, LABELS + 7))
+    return Screen(Settings.title, tuple(lines), list_keys(Settings.change))
+
+
+def backups(copies, folder, at):
+    lines = [dim(Backups.how.format(folder=folder)), "", f"{pointer(at == 0)} 1  {Backups.make}"]
+    if copies:
+        lines += ["", dim(Backups.earlier)]
+        lines += [column(f"{pointer(n == at)} {n + 1}  {Backups.row.format(at=b.at)}",
+                         dim(Backups.learned.format(n=b.learned)), LABELS + 14) for n, b in enumerate(copies, 1)]
+    return Screen(Backups.title, tuple(lines), list_keys(Backups.restore if at else Common.ok))
+
+
+def restore_ask(copy):
+    return Backups.ask.format(at=copy.at)
+
+
+def word(found: WordView | None, text):
+    """A word of the article looked up in the dictionary."""
+    if found is None:
+        return ["", Articles.not_found.format(word=text)]
+    head = f"{bold(found.item.en)}  {dim(found.item.ipa)}" if found.item.ipa else bold(found.item.en)
+    note = Articles.studied[found.studied]
+    return ["", head, *(f"{s.pos} {s.zh}".strip() for s in found.senses), *([dim(note)] if note else [])]
 
 
 def model_label(kind, label):
@@ -288,12 +317,12 @@ def you(text):
     return Chat.you.format(text=text)
 
 
-def pet():
-    return green(Chat.pet)
+def pet(name):
+    return green(Chat.pet.format(name=name))
 
 
-def pet_chinese(zh):
-    return " " * width(Chat.pet) + dim(zh)
+def pet_chinese(zh, name):
+    return " " * width(Chat.pet.format(name=name)) + dim(in_chinese(zh, name))
 
 
 def better_now(text):
@@ -337,7 +366,11 @@ def stats(s: StatsView, min_reviews, target, hard_after, at=0):
                 f"{dim(Stats.too_few.format(n=min_reviews))}")
     left = Stats.days_left.format(per_day=s.per_day, days=s.days) if s.days else Stats.deck_finished
     deck = f"{Stats.deck_progress.format(deck=s.deck, learned=s.learned, total=s.total)}   {dim(left)}"
-    lines = [column(Stats.today, plan, STATS_LABELS), column(Stats.deck, deck, STATS_LABELS),
+    studied = sum(memory.values())
+    plain = Stats.plain_none if not studied else \
+        Stats.plain.format(n=studied, strong=memory["strong"], fading=memory["fading"]) if memory["fading"] else \
+        Stats.plain_steady.format(n=studied, strong=memory["strong"])
+    lines = [plain, "", column(Stats.today, plan, STATS_LABELS), column(Stats.deck, deck, STATS_LABELS),
              column(Stats.memory, "   ".join(buckets), STATS_LABELS), column(Stats.week, week, STATS_LABELS)]
     if s.forgotten:
         lines += ["", Stats.forgotten]
@@ -493,7 +526,8 @@ def article_actions(can_translate, translating):
     if translating:
         return {}
     return ({"go_on": Articles.go_on} if can_translate else {}) | {
-        "retranslate": Articles.retranslate, "rename": Articles.rename, "delete": Articles.delete}
+        "look_up": Articles.look_up, "retranslate": Articles.retranslate, "rename": Articles.rename,
+        "delete": Articles.delete}
 
 
 def reading_keys(speaks=True):

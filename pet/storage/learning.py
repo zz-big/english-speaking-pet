@@ -29,6 +29,10 @@ class SqlLibrary:
         return [as_item(r) for r in self.db.all(sql.NEIGHBOURS, kind=item.kind, id=item.id, zh=item.zh, rank=item.rank,
                                               pool=4 * n, n=n)]
 
+    def word(self, text):
+        row = self.db.one(sql.WORD, text=text.lower(), new=NEW)
+        return as_item(row) if row else None
+
     def senses(self, entry_id):
         return [Sense(**r) for r in map(values_of, self.db.all(sql.SENSES, entry_id))]
 
@@ -76,6 +80,14 @@ class SqlProgress:
 
     def bring_back(self, entry_id):
         self.db.run(sql.BRING_BACK, id=entry_id, known=KNOWN)
+
+    def want(self, entry_id):
+        with self.db.transaction():
+            self.db.run(sql.BRING_BACK, id=entry_id, known=KNOWN)
+            self.db.run(sql.WANT, entry_id, self.db.now())
+
+    def wanted(self, entry_id):
+        return self.db.one(sql.WANTED, entry_id) is not None
 
     def memory(self, entry_id, skill):
         row = self.db.one(sql.SKILL, entry_id, skill)

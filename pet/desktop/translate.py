@@ -62,7 +62,10 @@ class Translation:
             return True
         self.page.show(views.translated(q.source, session.progress, to_english, spoken, v, q.reference,
                                         session.can_object(v, said)))
+        if to_english and not silent:  # the other way, it was heard with the question
+            self.read(session.english(q, v))
         while (a := self.page.wait("next", "object", "again")).name == "again":
-            self.read(q.english)
+            self.read(session.english(q, v))
+        self.practice.speaker.stop()
         session.record(q, v, said, Objection(a.value) if a.name == "object" else None)
         return True

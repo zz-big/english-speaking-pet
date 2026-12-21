@@ -106,11 +106,14 @@ class ServerModels:
         return self
 
     def __exit__(self, *exc):
+        self.close()
+        return False
+
+    def close(self):
         with self._guard:
             self._closed = True
         for kind in KINDS:
             self._stop(kind)
-        return False
 
     def transcribe(self, samples, language=Language.ENGLISH):
         asr = self._endpoint("asr")

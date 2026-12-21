@@ -4,11 +4,12 @@ from enum import StrEnum
 
 from ..core import context
 from ..core.model import ARTICLE_VIEWS, Article, Paragraph
-from ..core.ports import Articles, ModelError
-from ..core.rules import Language
-from ..core.text import printable, split_article
+from ..core.ports import Articles, Library, Memories, ModelError
+from ..core.rules import KNOWN, NEW, Language
+from ..core.text import base_word, printable, split_article
 from ..agent import render
 from .background import Background
+from .views import Studied, WordView
 
 
 class RenderKind(StrEnum):
@@ -33,7 +34,9 @@ def chinese(article: Article, p: Paragraph):
 
 
 class Reading:
-    def __init__(self, articles: Articles, models=None, translator="", background: Background | None = None):
+    def __init__(self, articles: Articles, models=None, translator="", background: Background | None = None,
+                 library: Library | None = None, memories: Memories | None = None):
+        self.library, self.memories = library, memories
         self.articles, self.models, self.translator = articles, models, translator
         # Terms are found on the other model slot while the next paragraph renders.
         self.background = background or Background()
@@ -91,6 +94,17 @@ class Reading:
             self.articles.add_terms(article_id, n, render.terms(self.models, lang, source, target))
         except ModelError:
             pass  # the glossary only helps; the paragraph before still goes along
+
+    def look_up(self, text) -> WordView | None:
+        """A word of the article in the project's dictionary, whatever its form; None when it has none."""
+        if not (word := base_word(text)) or not (item := self.library.word(word)):
+            return None
+        studied = Studied.STUDYING if item.step not in (NEW, KNOWN) else \
+            Studied.WAITING if item.step == NEW and self.memories.wanted(item.id) else Studied.ADDABLE
+        return WordView(item, tuple(self.library.senses(item.id)), studied)
+
+    def add_word(self, entry_id):
+        self.memories.want(entry_id)
 
     def terms_found(self):
         """Terms still being found come from the old translation: they land before it is cleared, not after."""

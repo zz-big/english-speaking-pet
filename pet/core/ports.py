@@ -1,12 +1,13 @@
 import datetime as dt
 from dataclasses import dataclass
 from enum import StrEnum
+from pathlib import Path
 from typing import Iterator, Protocol, runtime_checkable
 
 from .clock import Clock
 from .rules import ArticleView, ErrorKind, Grade, Language, Objection, Result, Skill, Slot, TurnKind, Vote
 from .profile import Decision, Fact, Observation
-from .model import (Article, CardState, Confusion, Deck, DeckProgress, Example, ExerciseStat, Forgotten, Graded,
+from .model import (Article, Backup, CardState, Confusion, Deck, DeckProgress, Example, ExerciseStat, Forgotten, Graded,
                     Item, Memory, ModelCall, OwnEntry, Paragraph, Term, Phrase, Sense, Sentence, Settings, Tech)
 
 
@@ -21,6 +22,10 @@ class Truncated(ModelError):
 
 
 class MicrophoneError(RuntimeError): ...
+
+
+class BackupError(RuntimeError):
+    """A copy could not be made or taken up; the records are as they were."""
 
 
 class Problem(StrEnum):
@@ -109,6 +114,9 @@ class Library(Protocol):
 
     def neighbours(self, item: Item, n: int = 40) -> list[Item]: ...
 
+    def word(self, text: str) -> Item | None:
+        """The dictionary's word with this spelling, or with this among its forms."""
+
     def senses(self, entry_id: str) -> list[Sense]: ...
 
     def sentences(self, entry_id: str) -> list[Example]: ...
@@ -174,6 +182,11 @@ class Memories(Protocol):
     def bring_back(self, entry_id: str) -> None:
         """A too easy entry becomes new again."""
 
+    def want(self, entry_id: str) -> None:
+        """Studied before other new entries, whatever the deck; one too easy becomes new again."""
+
+    def wanted(self, entry_id: str) -> bool: ...
+
 
 class Progress(Queue, Answers, Memories, Protocol):
     """The learning records of each entry, as one store keeps them."""
@@ -193,6 +206,9 @@ class TalkLog(Protocol):
 
     def done_since(self, since: dt.datetime) -> dict[str, int]:
         """Sentences translated and chat turns since then."""
+
+    def spoken_since(self, since: dt.datetime) -> list[str]:
+        """What the learner said aloud since then, less what was misheard."""
 
     def log_correction(self, heard: str, corrected: str, vote: Vote, kind: ErrorKind | None = None,
                        keep: OwnEntry | None = None
@@ -271,6 +287,18 @@ class Profile(Protocol):
         do not count."""
 
 
+class Backups(Protocol):
+    folder: Path
+
+    def make(self) -> Backup: ...
+
+    def all(self) -> list[Backup]:
+        """The whole copies in the folder, the latest first."""
+
+    def restore(self, name: str) -> None:
+        """The records become the copy's."""
+
+
 class CallLog(Protocol):
     def log_call(self, call: ModelCall) -> None: ...
 
@@ -285,5 +313,6 @@ class Records:
     articles: Articles
     calls: CallLog
     profile: Profile
+    backups: Backups
     scheduler: Scheduler
     clock: Clock

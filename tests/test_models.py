@@ -2,31 +2,33 @@
 import datetime as dt
 import json
 import os
+import socket
 import tempfile
 import threading
 import time
-import socket
 import types
 import unittest
-from zoneinfo import ZoneInfo
 from pathlib import Path
 from unittest import mock
+from zoneinfo import ZoneInfo
+
 import numpy as np
-from pet.sessions.background import Inline
-from pet.agent import judge as agent_judge
-from pet.agent import memory as agent_memory
+
+from pet.agent import assist, judge as agent_judge, memory as agent_memory
 from pet.agent.runtime import Runner
-from pet.sessions.exercises import say
-from pet.voice.audio import FfmpegMicrophone
+from pet.config import Config, ConfigError, Model
+from pet.core.clock import FixedClock
+from pet.core.ports import MicrophoneError, ModelError, Truncated
+from pet.core.rules import Language
 from pet.llm.llama import LlamaServer, form, pieces_of, post, stream
 from pet.llm.models import Endpoint, ServerModels, cleaned, unlike
-from pet.config import Config, ConfigError, Model
-from pet.storage.store import stamp
+from pet.sessions.background import Inline
 from pet.sessions.checking import Checker, LearnerLine, changed
+from pet.sessions.exercises import say
 from pet.sessions.last_line import LastLine
-from pet.core.ports import MicrophoneError, ModelError, Truncated
-from pet.core.clock import FixedClock
-from pet.core.rules import Language
+from pet.storage.store import stamp
+from pet.texts import in_chinese
+from pet.voice.audio import FfmpegMicrophone
 
 
 def closed_port():
@@ -296,13 +298,32 @@ class Pieces(unittest.TestCase):
             stored = dt.datetime.fromisoformat(stamp(at))  # UTC text in user.db
             self.assertEqual(clock.day(stored).isoformat(), day, (name, local))
 
+    def test_the_cats_name_in_chinese(self):
+        for text, name, zh in (("我叫 Taotao！你好。", "Taotao", "我叫淘淘！你好。"),
+                               ("隐藏 {name}", "Taotao", "隐藏淘淘"),
+                               ("我叫Taotao，", "Taotao", "我叫淘淘，"), ("隐藏 {name}", "Mimi", "隐藏 Mimi"),
+                               ("Taotaos 不是名字", "Taotao", "Taotaos 不是名字"), ("你好。", "Taotao", "你好。")):
+            self.assertEqual(in_chinese(text, name), zh)
+
+    def test_the_friends_name_is_kept_in_the_chinese(self):
+        asked, answers = [], [{"zh": "我是涛涛。"}, {"zh": "我是 Taotao。"}, {"zh": "你好。"}]
+
+        def ask(system, *_):
+            asked.append(system)
+            return answers.pop(0)
+        run = Runner(types.SimpleNamespace(ask=ask))
+        self.assertEqual(assist.translate_line(run, "I am Taotao.", "Taotao"), "我是 Taotao。")
+        self.assertIn("Taotao", asked[0])
+        self.assertEqual(assist.translate_line(run, "Hello.", "Taotao"), "你好。")
+        self.assertNotIn("Taotao", asked[2])
+
     def test_the_last_line_in_chinese_is_shown_once(self):
         asked = []
 
         def ask(system, text, schema, max_tokens=200, temperature=0.0):
             asked.append(text)
             return {"zh": f"<{text}>"}
-        line = LastLine(Runner(types.SimpleNamespace(ask=ask)), Inline())
+        line = LastLine(Runner(types.SimpleNamespace(ask=ask)), Inline(), lambda: "Taotao")
         line.replied("Hi!", at_once=False)  # made while the learner thinks
         self.assertEqual((line.answered(), line.now("Hi!")), ("<Hi!>", None))
         line.replied("How?", at_once=True)

@@ -71,12 +71,14 @@ class ChatView:
     used: int  # targets said so far
     said: int  # turns the learner has taken
     last: str  # the friend's last line
+    name: str  # the friend's
 
 
 class Chatting:
     def __init__(self, models, desk: Desk, agenda: Agenda, settings: SettingsStore, learner: Profile,
                  background: Background):
         self.models, self.desk, self.learner, self.background = models, desk, learner, background
+        self.settings = settings
         chosen = settings.load()
         self.level = chosen.chat_level
         self.targets: list[Phrase] = agenda.chat_targets()
@@ -84,12 +86,12 @@ class Chatting:
         facts, _ = profile.merge(learner.observations(), learner.decisions())
         in_use = profile.current(facts, desk.clock)
         self.topic = coach.topic(in_use, learner.topics(coach.TOPIC_GAP))
-        self.system = talk.persona(self.level, [t.en for t in self.targets], context.card(in_use), self.practise)
+        self.card = context.card(in_use)
         self.talk = Conversation()
         self.before: list[Conversation] = []  # the talk before each of the learner's turns, for taking one back
         self.folding = None  # notes being written in the background
         self.said: list[LearnerLine] = []
-        self.chinese = LastLine(models, background)
+        self.chinese = LastLine(models, background, self.name)
         self.checker = Checker(models, desk.talk, background, chosen.correct)
         self.remembering = Remembering(models, learner, desk.clock, background)
 
@@ -99,7 +101,10 @@ class Chatting:
 
     def view(self) -> ChatView:
         return ChatView(tuple(t.en for t in self.targets), self.practise, self.topic, len(self.talk.used),
-                        len(self.said), self.talk.last if self.talk.lines else "")
+                        len(self.said), self.talk.last if self.talk.lines else "", self.name())
+
+    def name(self):
+        return self.settings.load().pet_name  # it may be given another while a chat is left open
 
     def open(self):
         self.models.ensure()  # here, not in the events: a model that cannot start is told before the chat shows
@@ -141,7 +146,8 @@ class Chatting:
             yield Better(better)
 
     def persona(self):
-        return talk.with_notes(self.system, self.talk.notes)
+        system = talk.persona(self.name(), self.level, [t.en for t in self.targets], self.card, self.practise)
+        return talk.with_notes(system, self.talk.notes)
 
     def reply(self, spoken, translate=False):
         yield Reply()

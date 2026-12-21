@@ -95,16 +95,16 @@ class Layers(unittest.TestCase):
     def test_the_chat_screen_asks_the_chat_only_through_its_methods(self):
         """Its state comes as a ChatView, the same for every interface."""
         from pet.sessions.chat import Chatting
-        tree = ast.parse((PET / "cli/chat.py").read_text())
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Attribute) and (getattr(node.value, "id", "") == "s" or (
-                    isinstance(node.value, ast.Attribute) and node.value.attr == "session")):
-                self.assertTrue(callable(getattr(Chatting, node.attr, None)), f"cli/chat.py:{node.lineno} {node.attr}")
+        for name in ("cli/chat.py", "desktop/chat.py"):
+            for node in ast.walk(ast.parse((PET / name).read_text())):
+                if isinstance(node, ast.Attribute) and (getattr(node.value, "id", "") == "s" or (
+                        isinstance(node.value, ast.Attribute) and node.value.attr == "session")):
+                    self.assertTrue(callable(getattr(Chatting, node.attr, None)), f"{name}:{node.lineno} {node.attr}")
 
     def test_the_drill_screens_ask_a_round_only_through_its_methods(self):
         """What to show comes from Round.present and Round.view; an exercise is never reached past its round."""
         from pet.sessions.rounds import Round
-        for name in ("cli/exercises.py", "cli/drill.py", "cli/practice.py"):
+        for name in ("cli/exercises.py", "cli/drill.py", "cli/practice.py", "desktop/drill.py"):
             tree = ast.parse((PET / name).read_text())
             for node in ast.walk(tree):
                 if isinstance(node, ast.ImportFrom):
@@ -132,6 +132,17 @@ class Layers(unittest.TestCase):
                     if receiver in allowed:
                         self.assertIn(f.attr, allowed[receiver], f"{path.relative_to(PET)}:{node.lineno}")
 
+    def test_the_environment_and_the_time_have_one_home_each(self):
+        homes = {"environ": "config.py", "getenv": "config.py", "now": "core/clock.py", "today": "core/clock.py"}
+        for f in PET.rglob("*.py"):
+            for node in ast.walk(ast.parse(f.read_text())):
+                if not isinstance(node, ast.Attribute) or node.attr not in homes:
+                    continue
+                owner = node.value.attr if isinstance(node.value, ast.Attribute) else getattr(node.value, "id", "")
+                if owner in ("os", "dt", "datetime", "date"):
+                    self.assertEqual(str(f.relative_to(PET).as_posix()), homes[node.attr],
+                                     f"{f.relative_to(PET)}:{node.lineno} uses {owner}.{node.attr}")
+
     def test_wording_needs_nothing(self):
         self.check([PET / "texts.py"], set())
 
@@ -142,10 +153,6 @@ class Layers(unittest.TestCase):
             for node in ast.walk(ast.parse(f.read_text())):
                 if isinstance(node, ast.Attribute) and node.attr in ("db", "execute", "executescript"):
                     self.fail(f"{f.relative_to(PET)}:{node.lineno} uses .{node.attr}")
-
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class Scripts(unittest.TestCase):
@@ -161,3 +168,6 @@ class Scripts(unittest.TestCase):
                     for alias in node.names:
                         self.assertTrue(hasattr(module, alias.name) or importlib.util.find_spec(
                             f"{node.module}.{alias.name}"), f"{path.relative_to(root)}: {node.module}.{alias.name}")
+
+if __name__ == "__main__":
+    unittest.main()

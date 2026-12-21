@@ -17,7 +17,7 @@ from pet.agent.correct import check, explain  # noqa: E402
 from pet.agent.judge import judge  # noqa: E402
 from pet.agent.runtime import Runner  # noqa: E402
 from pet.config import Config  # noqa: E402
-from pet.core.model import Term  # noqa: E402
+from pet.core.model import Settings, Term  # noqa: E402
 from pet.core.profile import Fact, same_thing  # noqa: E402
 from pet.core.ports import ModelError  # noqa: E402
 from pet.core.rules import SINGLE_SLOTS, Task  # noqa: E402
@@ -25,6 +25,7 @@ from pet.llm.models import ServerModels  # noqa: E402
 
 CASES = Path(__file__).parent / "evals"
 CHINESE = re.compile(r"[\u4e00-\u9fff]")
+NAME = Settings().pet_name
 EMOJI = re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]")
 
 
@@ -54,8 +55,9 @@ def explained(run, case):
 
 
 def line_in_chinese(run, case):
-    zh = assist.translate_line(run, case["en"])
-    ok = bool(CHINESE.search(zh)) and not re.search(r"[A-Za-z]{3,}", zh) and all(m in zh for m in case["must"])
+    zh = assist.translate_line(run, case["en"], NAME)
+    rest = zh.replace(NAME, "") if NAME in case["en"] else zh
+    ok = bool(CHINESE.search(zh)) and not re.search(r"[A-Za-z]{3,}", rest) and all(m in zh for m in case["must"])
     return ok, f"{case['en']!r} -> {zh}"
 
 
@@ -84,15 +86,17 @@ def replied(run, case):
     for i, line in enumerate(case["said"]):
         messages.append({"role": "assistant" if i % 2 == 0 else "user", "content": line})
     known = [Fact(slot, value, "", "", 1, date) for slot, value, date in case.get("known", [])]
-    system = talk.persona(case["level"], [], known)
+    system = talk.persona(NAME, case["level"], [], known)
     text = " ".join(talk.reply(run, system, messages))
     problems = spoken(text, 40) + [f for f in case.get("forbid", []) if re.search(f, text.lower())]
+    if not re.search(case.get("expect", ""), text.lower()):
+        problems.append("not the answer")
     return not problems, f"{case['said'][-1]!r} -> {text} {problems or ''}"
 
 
 def practised(run, case):
     messages = [{"role": "assistant" if i % 2 == 0 else "user", "content": line} for i, line in enumerate(case["said"])]
-    system = talk.persona(case["level"], [], (), case["practise"])
+    system = talk.persona(NAME, case["level"], [], (), case["practise"])
     texts = [" ".join(talk.reply(run, system, messages)) for _ in range(2)]  # the focus holds for a whole chat
     problems = [p for t in texts for p in spoken(t, 40)]
     if not any(re.search(case["expect"], t.lower()) for t in texts):
@@ -107,7 +111,7 @@ CARD = [Fact("job", "nurse", "", "", 3), Fact("city", "Hangzhou", "", "", 2), Fa
 def opened(run, case):
     topic = Fact(case["topic"][0], case["topic"][1], "", "", 1, case["topic"][2]) if "topic" in case else None
     card = [topic, *(f for f in CARD if f.slot != topic.slot)] if topic else []  # as a chat gets it: the whole card
-    system = talk.persona(case["level"], ["afford", "recommend", "deadline"] if topic else [], card)
+    system = talk.persona(NAME, case["level"], ["afford", "recommend", "deadline"] if topic else [], card)
     text = " ".join(talk.open(run, system, topic, "2026-12-19"))
     problems = spoken(text, 30) + ([] if "?" in text else ["no question"])
     if topic:
@@ -117,7 +121,7 @@ def opened(run, case):
 
 
 def made_easier(run, case):
-    system = talk.persona("beginner", [])
+    system = talk.persona(NAME, "beginner", [])
     text = " ".join(talk.easier(run, system, case["line"]))
     longest = max((word_count(s) for s in sentences_of(text)), default=0)
     problems = spoken(text, 30) + ([f"a sentence of {longest} words"] if longest > 8 else [])

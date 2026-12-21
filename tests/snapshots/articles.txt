@@ -18,7 +18,7 @@
 
   文章
 
-  还没有文章。粘贴一篇中文或英文文章，会逐段翻译成另一种语言，对照着读。
+  粘贴一篇中文或英文文章，逐段翻译，对照着读。
 
   › 1  粘贴新文章
 
@@ -27,7 +27,7 @@
 
   粘贴新文章
 
-  把文章粘贴到这里，中文或英文都行。
+  中文或英文都行。
 
   Why We Sleep
   Researchers have found that people who sleep less than six …
@@ -120,7 +120,7 @@
   A storm of studies followed.
 
   [↓] 下一页  [↑] 上一页  [a] 换看法  [Tab] 朗读本页  [Esc] 返回
-  接着翻  重译  改标题  删除
+  接着翻  查词  重译  改标题  删除
 <a>
 
   Why We Sleep  ━  1/1
@@ -138,7 +138,7 @@
   The last paragraph waits.
 
   [↓] 下一页  [↑] 上一页  [a] 换看法  [Tab] 朗读本页  [Esc] 返回
-  接着翻  重译  改标题  删除
+  接着翻  查词  重译  改标题  删除
 <a>
 
   Why We Sleep  ━  1/1
@@ -149,12 +149,12 @@
 
   译文：The effects build up ove
 
-  这一段没有翻译成功，按「接着翻」重试。
+  这一段没有翻译成功。
 
-  （还没翻译，按「接着翻」继续）
+  （还没翻译）
 
   [↓] 下一页  [↑] 上一页  [a] 换看法  [Tab] 朗读本页  [Esc] 返回
-  接着翻  重译  改标题  删除
+  接着翻  查词  重译  改标题  删除
 <a>
 
   Why We Sleep  ━━  1/2
@@ -172,20 +172,20 @@
   A storm of studies followed.
 
   [↓] 下一页  [↑] 上一页  [a] 换看法  [Tab] 朗读本页  [Esc] 返回
-  接着翻  重译  改标题  删除
+  接着翻  查词  重译  改标题  删除
 <down>
 
   Why We Sleep  ━━  2/2
 
   英→中 · 机器翻译 · 对照
 
-  这一段没有翻译成功，按「接着翻」重试。
+  这一段没有翻译成功。
 
   The last paragraph waits.
-  （还没翻译，按「接着翻」继续）
+  （还没翻译）
 
   [↓] 下一页  [↑] 上一页  [a] 换看法  [Tab] 朗读本页  [Esc] 返回
-  接着翻  重译  改标题  删除
+  接着翻  查词  重译  改标题  删除
 <up>
 
   Why We Sleep  ━━  1/2
@@ -203,7 +203,7 @@
   A storm of studies followed.
 
   [↓] 下一页  [↑] 上一页  [a] 换看法  [Tab] 朗读本页  [Esc] 返回
-  接着翻  重译  改标题  删除
+  接着翻  查词  重译  改标题  删除
 <right>
 
   Why We Sleep  ━━  1/2
@@ -221,7 +221,7 @@
   A storm of studies followed.
 
   [↓] 下一页  [↑] 上一页  [a] 换看法  [Tab] 朗读本页  [Esc] 返回
-  接着翻  重译  改标题  删除
+  接着翻  查词  重译  改标题  删除
 <right>
 
   Why We Sleep  ━━  1/2
@@ -239,7 +239,7 @@
   A storm of studies followed.
 
   [↓] 下一页  [↑] 上一页  [a] 换看法  [Tab] 朗读本页  [Esc] 返回
-  接着翻  重译  改标题  删除
+  接着翻  查词  重译  改标题  删除
 <right>
 
   Why We Sleep  ━━  1/2
@@ -257,7 +257,7 @@
   A storm of studies followed.
 
   [↓] 下一页  [↑] 上一页  [a] 换看法  [Tab] 朗读本页  [Esc] 返回
-  接着翻  重译  改标题  删除
+  接着翻  查词  重译  改标题  删除
 <right>
 
   Why We Sleep  ━━  1/2
@@ -275,7 +275,7 @@
   A storm of studies followed.
 
   [↓] 下一页  [↑] 上一页  [a] 换看法  [Tab] 朗读本页  [Esc] 返回
-  接着翻  重译  改标题  删除
+  接着翻  查词  重译  改标题  删除
 <right>
 
   Why We Sleep  ━━  1/2
@@ -293,7 +293,7 @@
   A storm of studies followed.
 
   [↓] 下一页  [↑] 上一页  [a] 换看法  [Tab] 朗读本页  [Esc] 返回
-  接着翻  重译  改标题  删除
+  接着翻  查词  重译  改标题  删除
 <enter>
 
   Why We Sleep  ━━  1/2
@@ -343,7 +343,165 @@
   A storm of studies followed.
 
   [↓] 下一页  [↑] 上一页  [a] 换看法  [Tab] 朗读本页  [Esc] 返回
-  接着翻  重译  改标题  删除
+  接着翻  查词  重译  改标题  删除
+<right>
+
+  Why We Sleep  ━━  1/2
+
+  英→中 · 机器翻译 · 对照
+
+  Researchers have found that people who sleep less than
+  six hours a night perform worse on memory tests.
+    译文：Researchers have found t
+
+  The effects build up over weeks, and people rarely notice
+  them.
+    译文：The effects build up ove
+
+  A storm of studies followed.
+
+  [↓] 下一页  [↑] 上一页  [a] 换看法  [Tab] 朗读本页  [Esc] 返回
+  接着翻  查词  重译  改标题  删除
+<right>
+
+  Why We Sleep  ━━  1/2
+
+  英→中 · 机器翻译 · 对照
+
+  Researchers have found that people who sleep less than
+  six hours a night perform worse on memory tests.
+    译文：Researchers have found t
+
+  The effects build up over weeks, and people rarely notice
+  them.
+    译文：The effects build up ove
+
+  A storm of studies followed.
+
+  [↓] 下一页  [↑] 上一页  [a] 换看法  [Tab] 朗读本页  [Esc] 返回
+  接着翻  查词  重译  改标题  删除
+<right>
+
+  Why We Sleep  ━━  1/2
+
+  英→中 · 机器翻译 · 对照
+
+  Researchers have found that people who sleep less than
+  six hours a night perform worse on memory tests.
+    译文：Researchers have found t
+
+  The effects build up over weeks, and people rarely notice
+  them.
+    译文：The effects build up ove
+
+  A storm of studies followed.
+
+  [↓] 下一页  [↑] 上一页  [a] 换看法  [Tab] 朗读本页  [Esc] 返回
+  接着翻  查词  重译  改标题  删除
+<right>
+
+  Why We Sleep  ━━  1/2
+
+  英→中 · 机器翻译 · 对照
+
+  Researchers have found that people who sleep less than
+  six hours a night perform worse on memory tests.
+    译文：Researchers have found t
+
+  The effects build up over weeks, and people rarely notice
+  them.
+    译文：The effects build up ove
+
+  A storm of studies followed.
+
+  [↓] 下一页  [↑] 上一页  [a] 换看法  [Tab] 朗读本页  [Esc] 返回
+  接着翻  查词  重译  改标题  删除
+<right>
+
+  Why We Sleep  ━━  1/2
+
+  英→中 · 机器翻译 · 对照
+
+  Researchers have found that people who sleep less than
+  six hours a night perform worse on memory tests.
+    译文：Researchers have found t
+
+  The effects build up over weeks, and people rarely notice
+  them.
+    译文：The effects build up ove
+
+  A storm of studies followed.
+
+  [↓] 下一页  [↑] 上一页  [a] 换看法  [Tab] 朗读本页  [Esc] 返回
+  接着翻  查词  重译  改标题  删除
+<right>
+
+  Why We Sleep  ━━  1/2
+
+  英→中 · 机器翻译 · 对照
+
+  Researchers have found that people who sleep less than
+  six hours a night perform worse on memory tests.
+    译文：Researchers have found t
+
+  The effects build up over weeks, and people rarely notice
+  them.
+    译文：The effects build up ove
+
+  A storm of studies followed.
+
+  [↓] 下一页  [↑] 上一页  [a] 换看法  [Tab] 朗读本页  [Esc] 返回
+  接着翻  查词  重译  改标题  删除
+<enter>
+  查文章里的哪个词：
+<a1word0>
+
+  a1word0  /a1word0/
+  v. A1词0
+  n. A1名0
+
+  加入学习  [Esc] 返回 <enter>
+
+  Why We Sleep  ━━  1/2
+
+  英→中 · 机器翻译 · 对照
+
+  Researchers have found that people who sleep less than
+  six hours a night perform worse on memory tests.
+    译文：Researchers have found t
+
+  The effects build up over weeks, and people rarely notice
+  them.
+    译文：The effects build up ove
+
+  A storm of studies followed.
+
+  [↓] 下一页  [↑] 上一页  [a] 换看法  [Tab] 朗读本页  [Esc] 返回
+  接着翻  查词  重译  改标题  删除
+<enter>
+  查文章里的哪个词：
+<storm>
+
+  词典里没有「storm」。
+
+  [Esc] 返回 <enter>
+
+  Why We Sleep  ━━  1/2
+
+  英→中 · 机器翻译 · 对照
+
+  Researchers have found that people who sleep less than
+  six hours a night perform worse on memory tests.
+    译文：Researchers have found t
+
+  The effects build up over weeks, and people rarely notice
+  them.
+    译文：The effects build up ove
+
+  A storm of studies followed.
+
+  [↓] 下一页  [↑] 上一页  [a] 换看法  [Tab] 朗读本页  [Esc] 返回
+  接着翻  查词  重译  改标题  删除
 <esc>
 
   文章
@@ -401,7 +559,7 @@
   A storm of studies followed.
 
   [↓] 下一页  [↑] 上一页  [a] 换看法  [Tab] 朗读本页  [Esc] 返回
-  接着翻  重译  改标题  删除
+  接着翻  查词  重译  改标题  删除
 <esc>
 
   文章
@@ -459,7 +617,7 @@
   A storm of studies followed.
 
   [↓] 下一页  [↑] 上一页  [a] 换看法  [Tab] 朗读本页  [Esc] 返回
-  接着翻  重译  改标题  删除
+  接着翻  查词  重译  改标题  删除
 <left>
 
   Why We Sleep  ━━  1/2
@@ -477,7 +635,7 @@
   A storm of studies followed.
 
   [↓] 下一页  [↑] 上一页  [a] 换看法  [Tab] 朗读本页  [Esc] 返回
-  接着翻  重译  改标题  删除
+  接着翻  查词  重译  改标题  删除
 <left>
 
   Why We Sleep  ━━  1/2
@@ -495,9 +653,9 @@
   A storm of studies followed.
 
   [↓] 下一页  [↑] 上一页  [a] 换看法  [Tab] 朗读本页  [Esc] 返回
-  接着翻  重译  改标题  删除
+  接着翻  查词  重译  改标题  删除
 <enter>
-  新标题（回车不改）：
+  新标题：
 <Sleep>
 
   Sleep  ━━  1/2
@@ -515,7 +673,7 @@
   A storm of studies followed.
 
   [↓] 下一页  [↑] 上一页  [a] 换看法  [Tab] 朗读本页  [Esc] 返回
-  接着翻  重译  改标题  删除
+  接着翻  查词  重译  改标题  删除
 <right>
 
   Sleep  ━━  1/2
@@ -533,7 +691,7 @@
   A storm of studies followed.
 
   [↓] 下一页  [↑] 上一页  [a] 换看法  [Tab] 朗读本页  [Esc] 返回
-  接着翻  重译  改标题  删除
+  接着翻  查词  重译  改标题  删除
 <enter>
   删除《Sleep》？原文和译文都会删掉。  [Esc] 取消  删除 <enter>
 
@@ -552,7 +710,7 @@
   A storm of studies followed.
 
   [↓] 下一页  [↑] 上一页  [a] 换看法  [Tab] 朗读本页  [Esc] 返回
-  接着翻  重译  改标题  删除
+  接着翻  查词  重译  改标题  删除
 <right>
 
   Sleep  ━━  1/2
@@ -570,20 +728,20 @@
   A storm of studies followed.
 
   [↓] 下一页  [↑] 上一页  [a] 换看法  [Tab] 朗读本页  [Esc] 返回
-  接着翻  重译  改标题  删除
+  接着翻  查词  重译  改标题  删除
 <enter>
 
   Sleep  ━━  2/2
 
   英→中 · 机器翻译 · 对照
 
-  这一段没有翻译成功，按「接着翻」重试。
+  这一段没有翻译成功。
 
   The last paragraph waits.
-  （还没翻译，按「接着翻」继续）
+  （还没翻译）
 
   [↓] 下一页  [↑] 上一页  [a] 换看法  [Tab] 朗读本页  [Esc] 返回
-  接着翻  重译  改标题  删除
+  接着翻  查词  重译  改标题  删除
 <a>
 
   Sleep  ━  1/1
@@ -601,7 +759,7 @@
   The last paragraph waits.
 
   [↓] 下一页  [↑] 上一页  [a] 换看法  [Tab] 朗读本页  [Esc] 返回
-  接着翻  重译  改标题  删除
+  接着翻  查词  重译  改标题  删除
 <left>
 
   Sleep  ━  1/1
@@ -619,7 +777,7 @@
   The last paragraph waits.
 
   [↓] 下一页  [↑] 上一页  [a] 换看法  [Tab] 朗读本页  [Esc] 返回
-  接着翻  重译  改标题  删除
+  接着翻  查词  重译  改标题  删除
 <enter>
   删除《Sleep》？原文和译文都会删掉。  [Esc] 取消  删除 <right>
   删除《Sleep》？原文和译文都会删掉。  [Esc] 取消  删除 <enter>
@@ -627,7 +785,7 @@
 
   文章
 
-  还没有文章。粘贴一篇中文或英文文章，会逐段翻译成另一种语言，对照着读。
+  粘贴一篇中文或英文文章，逐段翻译，对照着读。
 
   › 1  粘贴新文章
 
@@ -636,7 +794,7 @@
 
   粘贴新文章
 
-  把文章粘贴到这里，中文或英文都行。
+  中文或英文都行。
 
 
   [Esc] 取消
@@ -644,7 +802,7 @@
 
   文章
 
-  还没有文章。粘贴一篇中文或英文文章，会逐段翻译成另一种语言，对照着读。
+  粘贴一篇中文或英文文章，逐段翻译，对照着读。
 
   › 1  粘贴新文章
 
@@ -653,7 +811,7 @@
 
   粘贴新文章
 
-  把文章粘贴到这里，中文或英文都行。
+  中文或英文都行。
 
   如何准备雅思口语
   先练最常见的话题。
@@ -712,7 +870,7 @@
     录下来，再听一遍。
 
   [↓] 下一页  [↑] 上一页  [a] 换看法  [Tab] 朗读本页  [Esc] 返回
-  重译  改标题  删除
+  查词  重译  改标题  删除
 <esc>
 
   文章

@@ -23,6 +23,33 @@ class Timing(StrEnum):
     OFF = "off"
 
 
+class Coat(StrEnum):
+    """The desktop pet's colour."""
+    BLACK = "black"
+    WHITE = "white"
+    AUTO = "auto"  # white while the system is dark
+
+
+class Theme(StrEnum):
+    """The desktop pages' colours."""
+    AUTO = "auto"  # as the system
+    LIGHT = "light"
+    DARK = "dark"
+
+
+class PetSize(StrEnum):
+    SMALL = "small"
+    MEDIUM = "medium"
+    LARGE = "large"
+
+
+class Liveliness(StrEnum):
+    """How often the desktop pet plays."""
+    CALM = "calm"
+    NORMAL = "normal"
+    LIVELY = "lively"
+
+
 class DecisionKind(StrEnum):
     """The learner's word on what the app remembers, as stored in memory_decision.kind."""
     YES = "yes"  # the change asked about stands

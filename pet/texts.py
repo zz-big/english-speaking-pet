@@ -1,3 +1,16 @@
+import re
+
+NAMES = {"Taotao": "淘淘"}  # the cat's name, where it has a Chinese one
+
+
+def in_chinese(text, name):
+    """Chinese text that says the cat's name, or leaves {name} for it."""
+    text = text.replace("{name}", name)
+    if not (zh := NAMES.get(name)):
+        return text
+    return re.sub(rf" ?(?<![A-Za-z]){name}(?![A-Za-z]) ?", zh, text)
+
+
 class Common:
     back = "返回"
     to_menu = "回到菜单"
@@ -20,14 +33,15 @@ class Input:
     switch_ime = "请切换到英文输入法再按键"
     listening = "正在听，说完按回车"
     not_heard = "没听清，再说一次？"
-    noisy = "（周围有点吵，可能听错。靠近麦克风或戴耳机会好一些）"
+    noisy = "（周围有点吵，可能听错）"
     no_microphone = "录音没有启动。请检查：系统设置 → 隐私与安全性 → 麦克风。"
 
 
 class Menu:
     title = "Taotao"
     welcome = "欢迎"
-    first_run = "先选一本词书，以后可以在设置里换。"
+    hello = "Hi, I'm {name}."
+    first_run = "我是 {name}，陪你练英语。先选一本词书。"
     study = "学习"
     test = "巩固"
     translate = "翻译"
@@ -39,6 +53,7 @@ class Menu:
     settings = "设置"
     stats = "统计"
     voice = "本次出声"
+    spoken = "今天开口 {n} 句"
     start = "开始"
     switch = "切换"
     on, off = "开", "关"
@@ -48,7 +63,7 @@ class Menu:
     review = "复习 {n}"
     tests = "待巩固 {n}"
     to_say = "待说 {n}"
-    all_done = "今天的已学完，可以继续学"
+    all_done = "今天的已学完"
     translated = "今天练了 {n} 句"
     chatted = "今天聊了 {n} 句"
     day_done = "今天的计划都完成了"
@@ -62,12 +77,11 @@ class App:
     """Wording only the desktop app uses; the rest is shared with the terminal."""
     home = "今日"
     date = "{month}月{day}日"
-    streak = "连续 {n} 天"
-    today = "继续今天"
+    go_on = "继续{step}"
+    left = {"study": "还剩 {n} 个", "test": "还剩 {n} 个", "translate": "还剩 {n} 句", "chat": "还剩 {n} 句"}
     deck_left = "已学 {learned} / {total} · {left}"
-    voice = {False: "出声练习", True: "不出声"}
-    voice_switch = "切换"
     play = "再听"
+    read = "朗读"
     to_today = "回今日"
     talk = "按住说话"
     listening = "正在听"
@@ -77,8 +91,9 @@ class App:
     current = "当前"
     fold = "收起"
     nudge = "来练 {n} 个？"
-    nudge_step = "该{step}了，点我"
-    greetings = {"morning": ("Morning! Quick one?", "早！来一题？"), "quick": ("Quick one?", "来一题？"),
+    nudge_step = "该{step}了"
+    greetings = {"morning": ("Morning! {name} here. Quick one?", "早！我是 {name}，来一题？"),
+                 "quick": ("Quick one?", "来一题？"),
                  "evening": ("One before you go?", "走之前来一题？"),
                  "go_on": ("Got two minutes?", "有两分钟吗？接着学吧"),
                  "chat": ("How's your day going?", "今天过得怎么样？聊两句？"),
@@ -94,34 +109,38 @@ class Tray:
     """The cat in the menu bar."""
     left = "今天还剩 {n} 个"
     done = "今天都做完了"
-    show = "显示小猫"
-    hide = "隐藏小猫"
+    show = "显示 {name}"
+    hide = "隐藏 {name}"
     today = "继续今天"
     pause = "暂停 1 小时"
-    paused = "暂停中，点这里恢复"
-    dock = "在 Dock 显示"
+    paused = "结束暂停"
     minutes = "每 {n} 分钟"
 
 
 class Settings:
     title = "设置"
+    groups = {"study": "学习", "sound": "声音", "chat": "聊天", "look": "外观", "pet": "小猫",
+              "data": "数据和模型"}
     deck = "词书"
     deck_current = "← 当前"
     per_day = "每日新词"
     per_day_value = "{n} 个"
-    per_day_note = "（学完可以继续学）"
     speed = "语速"
     correct = "聊天纠错"
+    level_row = "难度"
+    correct_row = "纠错"
+    own = "自定"
+    own_value = "自定 {n}"
     change = "修改"
     per_day_pick = "每日新词"
     per_day_option = "{n} 个"
     per_day_own = "自定义"
-    per_day_ask = "每天几个新词（1-{most}，回车取消）："
+    per_day_ask = "每天几个新词（1-{most}）："
     per_day_range = "每天几个新词（1-{most}）"
-    speeds = {"slow": "慢", "normal": "正常", "fast": "快", "auto": "随聊天难度"}
+    speeds = {"slow": "慢", "normal": "正常", "fast": "快", "auto": "自动"}
     chat_level = "聊天难度"
     chat_levels = {"beginner": "简单", "intermediate": "适中", "advanced": "自然"}
-    timings = {"end": "聊完再说", "now": "当场说", "off": "不纠错"}
+    timings = {"end": "聊完", "now": "当场", "off": "关"}
     llm = "对话模型"
     asr = "语音识别"
     builtin_llm = "内置 Qwen3.5 4B"
@@ -129,21 +148,48 @@ class Settings:
     voice = "出声练习"
     memory = "它记得的事"
     voice_ask = "平时练习时方便出声吗"
-    voices = {False: "方便，练习时开口说", True: "不方便，默认不出声"}
+    voices = {False: "方便", True: "不方便"}
     voice_states = {False: "开", True: "关"}
     remind = "小猫考你"
-    reminds = {30: "偶尔（约半小时一题）", 10: "常常（约 10 分钟一题）", 0: "关"}
-    remind_own = "自定义"
-    remind_minutes = "每 {n} 分钟"
+    reminds = {30: "偶尔", 10: "常常", 0: "关"}
     remind_range = "隔几分钟考一题（1-{most}）"
+    coat = "小猫"
+    coats = {"black": "黑猫", "white": "白猫", "auto": "自动"}
+    theme = "卡片"
+    themes = {"auto": "跟随系统", "light": "浅色", "dark": "深色"}
+    pet_size = "大小"
+    pet_sizes = {"small": "小", "medium": "中", "large": "大"}
+    pet_name = "名字"
+    pet_name_rule = "英文名字，最多 {most} 个字母"
+    liveliness = "活跃程度"
+    lively = {"calm": "安静", "normal": "正常", "lively": "活泼"}
+    shown = "显示小猫"
+    login = "开机时出现"
+    login_not_ready = "安装后可用"
+    login_failed = "没有改成：{error}"
+    dock = "在 Dock 显示"
+
+
+class Backups:
+    title = "备份学习记录"
+    make = "现在备份"
+    how = "换电脑时，把 {folder} 整个拷过去就能恢复。"
+    earlier = "恢复到"
+    row = "{at:%Y-%m-%d %H:%M}"
+    learned = "学过 {n} 个"
+    made = "已备份。"
+    ask = "恢复到 {at:%Y-%m-%d %H:%M} 的记录？现在的会先备份。"
+    restore = "恢复"
+    restored = "已恢复。"
+    failed = "没有成功，现在的记录没有变：{error}"
 
 
 class Articles:
     title = "文章"
-    none = "还没有文章。粘贴一篇中文或英文文章，会逐段翻译成另一种语言，对照着读。"
+    none = "粘贴一篇中文或英文文章，逐段翻译，对照着读。"
     open = "打开"
     paste = "粘贴新文章"
-    paste_how = "把文章粘贴到这里，中文或英文都行。"
+    paste_how = "中文或英文都行。"
     pasted = "《{title}》 · {lang} · {n} 段 · {size}"
     langs = {"en": "英文", "zh": "中文"}
     sizes = {"en": "{n} 词", "zh": "{n} 字"}
@@ -155,8 +201,8 @@ class Articles:
     directions = {"en": "英→中", "zh": "中→英"}
     views = {"both": "对照", "en": "英文", "zh": "中文"}
     translating = "正在翻译 …"
-    untranslated = "（还没翻译，按「接着翻」继续）"
-    failed = "这一段没有翻译成功，按「接着翻」重试。"
+    untranslated = "（还没翻译）"
+    failed = "这一段没有翻译成功。"
     next_page = "下一页"
     prev_page = "上一页"
     view = "换看法"
@@ -165,9 +211,15 @@ class Articles:
     retranslate = "重译"
     rename = "改标题"
     delete = "删除"
-    rename_ask = "新标题（回车不改）："
+    rename_ask = "新标题："
     delete_ask = "删除《{title}》？原文和译文都会删掉。"
     deleted = "已删除。"
+    look_up = "查词"
+    look_up_ask = "查文章里的哪个词："
+    not_found = "词典里没有「{word}」。"
+    add_word = "加入学习"
+    studied = {"addable": "", "waiting": "已加入", "studying": "已经在学"}
+    close = "关闭"
 
 
 class Drill:
@@ -188,13 +240,13 @@ class Translate:
     speak_en = "说英文"
     speak_zh = "说中文"
     type = "打字"
-    typing = "你的翻译（回车提交）："
+    typing = "你的翻译："
     right = "对了"
     meaning_right = "意思对"
     better = "更好：{text}"
     wrong = "意思不对"
     reference = "参考：{text}"
-    unjudged = "模型没有响应。如果你翻得对，选「这样也对」。"
+    unjudged = "模型没有响应，没有判分。"
     nothing = "还没有可以翻译的句子。先学几个吧。"
     result = "翻译了 {done} 句，意思对 {right} 句。"
 
@@ -226,13 +278,12 @@ class Exercises:
     fill_review = "复习：写出英文"
     letters = "字母"
     type_it = "直接打"
-    type_it_given = "直接打（首字母已给出）"
     hint_one = "提示"
     say = "复习：说出来"
     say_learn = "说出来"
     speak = "说英文"
     show_answer = "看答案"
-    unjudged = "模型没有响应。如果你说对了，选「这样也对」。"
+    unjudged = "模型没有响应，没有判分。"
     right = "对了"
     also_right = "也可以。参考说法：{answer}"
     not_heard = "没听到：{words}"
@@ -254,7 +305,7 @@ class Chat:
     end = "结束"
     typing = "打字：  "
     you = "你：    {text}"
-    pet = "Taotao："
+    pet = "{name}："
     stop = "要结束聊天吗？"
     stop_yes = "结束"
     stop_no = "继续聊"
@@ -277,7 +328,7 @@ class Memory:
     fact = "{slot}：{value}{date}"
     on = "（{date}）"
     since = "第一次提到 {since}，共 {times} 次"
-    none = "还没有。聊天时说到自己的工作、住在哪、家人、爱好、目标和近期的事，它会记下来。"
+    none = "还没有。聊天时说到自己的事，它会记下来。"
     how = "只记你自己说过的话，录音不保存。"
     waiting = "等你确认"
     mistakes = "最近 30 天常犯的错：{list}"
@@ -298,10 +349,9 @@ class Memory:
 class Summary:
     title = "总结"
     count = "你说了 {n} 次。"
-    no_errors = "没发现明显的语法错误（识别有时会悄悄改对）。"
+    no_errors = "没发现明显的语法错误。"
     heard = "我听到：{text}"
     typed = "你写的：{text}"
-    no_errors_typed = "没发现明显的语法错误。"
     better = "建议：  {text}"
     reason = "原因：  {text}"
     zh = "中文：  {text}"
@@ -311,12 +361,15 @@ class Summary:
     fine = "不用改"
     added = "已加入复习。"
     exists = "这句已经在复习里了。"
-    more = "另外还有 {n} 处，今天先记住这几条。"
+    more = "另外还有 {n} 处。"
     targets = "目标短语用上了 {used}/{total} 个。"
 
 
 class Stats:
     title = "学习统计"
+    plain = "学过的 {n} 个里，{strong} 个记牢了，{fading} 个快忘了。"
+    plain_steady = "学过的 {n} 个里，{strong} 个记牢了，没有快忘的。"
+    plain_none = "还没开始学。学几个再来看。"
     today = "今天"
     plan = "复习 {due}   新学 {new}   约 {minutes} 分钟"
     all_done = "今天的都做完了"
@@ -343,8 +396,7 @@ class Stats:
     too_easy = "太简单的词 {n} 个"
     open = "打开"
     too_easy_title = "太简单的词"
-    too_easy_how = "这些词不再出现。回车找回一个，它会重新当作新词来学。"
-    too_easy_back = "这些词不再出现。选一个找回，它会重新当作新词来学。"
+    too_easy_how = "找回的词会重新当新词学。"
     bring_back = "找回"
 
 

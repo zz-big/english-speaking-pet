@@ -1,6 +1,9 @@
 import datetime as dt
 from dataclasses import dataclass
+from enum import StrEnum
 
+from ..core.coach import CHAT_LINES, TRANSLATIONS
+from ..core.model import Item, Sense, Settings
 from ..core.rules import DayStep
 
 
@@ -20,7 +23,14 @@ class MenuView:
     next: DayStep | None = None
     translated: int = 0
     chatted: int = 0
+    spoken: int = 0  # sentences said in English today
     day: dt.date | None = None  # the learning day
+
+    def left(self, step: DayStep) -> int:
+        """How much of a step of the day is left."""
+        return {DayStep.STUDY: self.new + self.due, DayStep.TEST: self.tests + self.to_say,
+                DayStep.TRANSLATE: max(0, TRANSLATIONS - self.translated),
+                DayStep.CHAT: max(0, CHAT_LINES - self.chatted)}[step]
 
 
 @dataclass(frozen=True)
@@ -30,18 +40,28 @@ class Ahead:
     day: MenuView
 
 
+class Studied(StrEnum):
+    """What adding a word to study would do."""
+    ADDABLE = "addable"  # not studied, or found too easy
+    WAITING = "waiting"  # added, comes with the next new words
+    STUDYING = "studying"
+
+
+@dataclass(frozen=True)
+class WordView:
+    """A word of an article in the dictionary."""
+    item: Item
+    senses: tuple[Sense, ...]
+    studied: Studied
+
+
 @dataclass(frozen=True)
 class SettingsView:
+    chosen: Settings
     deck: str
     deck_note: str
-    per_day: int
-    chat_level: str
-    speed: str
-    timing: str
-    silent: bool
     remembered: int = 0
     models: tuple[str, str] | None = None  # "": built in
-    remind_every: int = 30
 
 
 @dataclass(frozen=True)

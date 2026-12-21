@@ -61,6 +61,10 @@ class Translating:
             return Verdict(verdict)
         return Verdict(Judged.RIGHT, better, frozenset(changed_words(said, better)) if self.to_english else frozenset())
 
+    def english(self, q: Question, v: Verdict):
+        """The English to hear after the answer: the sentence shown to learn from."""
+        return v.better if self.to_english and v.better else q.english
+
     def heard(self, text, asr_ms):
         self.turn = self.desk.talk.log_turn(TurnKind.TRANSLATE, text, True, asr_ms)
         return self.turn

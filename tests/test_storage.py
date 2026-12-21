@@ -1,19 +1,21 @@
 """The records and the library in SQLite."""
 import contextlib
-import re
 import datetime as dt
+import re
 import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
+
 from fsrs import Card
-from pet.sessions.stats import Stats
-from pet.storage.store import NewerDatabase, migrate, stamp
-from pet.storage import sql
+
 from pet.core import rules
 from pet.core.agenda import Agenda
 from pet.core.model import OwnEntry
 from pet.core.rules import DONE, Objection, Speed, Timing
+from pet.sessions.stats import Stats
+from pet.storage import sql
+from pet.storage.store import NewerDatabase, migrate, stamp
 from support import Sessions, StoreCase
 
 
@@ -88,6 +90,8 @@ class Migrations(unittest.TestCase):
 
 
 class Storage(StoreCase):
+    """What is written and read back."""
+
     def test_a_deck_offers_all_its_words_the_most_common_first(self):
         self.records.settings.save(new_per_day=20)
         words = [r.en for r in Agenda.of(self.records).today().new if r.kind == "word"]

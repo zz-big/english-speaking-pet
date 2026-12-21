@@ -13,16 +13,16 @@ class Quizzing:
     """One question at a time by the folded pet: a word of the day still to test, else one due for review. Each answer
     is logged as the same exercise in a test or review would be."""
 
-    def __init__(self, desk: Desk, agenda: Agenda, silent):
+    def __init__(self, desk: Desk, agenda: Agenda):
         self.desk, self.agenda = desk, agenda
-        self.testing = Testing(desk, agenda, None, silent)
         self.round = self.item = self.last = None
         self.options: list[Item] = []
 
-    def ask(self) -> tuple[Item, list[Item]] | None:
+    def ask(self, silent) -> tuple[Item, list[Item]] | None:
         choose, last, self.last = EXERCISES[Step.CHOOSE], self.last, None  # not the one just asked, once
         if untested := [i for i in self.agenda.untested() if i.step == Step.CHOOSE and i.id != last]:
-            self.round = Round(self.desk, choose, untested[:1], RoundKind.LEARN, self.testing.step_after)
+            step_after = Testing(self.desk, self.agenda, None, silent).step_after
+            self.round = Round(self.desk, choose, untested[:1], RoundKind.LEARN, step_after)
         elif due := [i for i in self.agenda.today().recall_zh if i.id != last]:
             self.round = Round(self.desk, choose, due[:1], RoundKind.REVIEW)
         else:

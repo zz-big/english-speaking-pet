@@ -42,9 +42,10 @@ class Reader:
         self.page, self.reading, self.speaker = page, reading, speaker
         self.article, self.paragraphs = reading.open(article_id)
         self.failed, self.translating = set(), False
+        self.word = None  # the last one looked up, as shown
 
     def draw(self):
-        self.page.show(views.article(self.article, self.paragraphs, self.failed, self.translating))
+        self.page.show(views.article(self.article, self.paragraphs, self.failed, self.translating, self.word))
 
     def run(self):
         """Until the learner goes back to the list, or deletes the article."""
@@ -53,7 +54,8 @@ class Reader:
                 return
             while True:
                 self.draw()
-                if not self.act(self.page.wait("view", "read", "go_on", "retranslate", "rename", "delete", "back")):
+                if not self.act(self.page.wait("view", "read", "word", "want", "look_up", "go_on", "retranslate",
+                                               "rename", "delete", "back")):
                     return
         finally:
             self.speaker.stop()
@@ -73,7 +75,7 @@ class Reader:
                     self.article = replace(self.article, translated=sum(p.target is not None for p in self.paragraphs))
                     self.draw()
                 # Actions are taken between pieces too, so going back need not wait for a long paragraph to end.
-                if a := self.page.poll("view", "read", "back"):
+                if a := self.page.poll("view", "read", "word", "want", "look_up", "back"):
                     if not self.act(a):
                         return False
                     self.draw()
@@ -81,6 +83,9 @@ class Reader:
             rendered.close()  # a paragraph left half done stops its model call now
             self.translating = False
         return True
+
+    def look_up(self, text):
+        self.word = views.word(self.reading.look_up(text), text) if text else None
 
     def act(self, a):
         """False once the learner leaves the article."""
@@ -92,6 +97,15 @@ class Reader:
             self.speaker.stop()
             if text := english(self.article, self.paragraphs[a.value]):
                 self.speaker.say(text)
+        elif a.name == "word":
+            self.look_up(a.value)
+        elif a.name == "want":
+            self.reading.add_word(a.value)
+            self.look_up(self.word["en"])
+        elif a.name == "look_up":
+            self.page.show(views.ask(T.look_up, T.look_up_ask))
+            if (a := self.page.wait("answer", "back")).name == "answer":
+                self.look_up((a.value or "").strip())
         elif a.name == "go_on":
             return self.translate(self.reading.translate(self.article.id))
         elif a.name == "retranslate":

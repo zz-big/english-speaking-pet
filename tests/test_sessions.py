@@ -1,6 +1,8 @@
 """The sessions on their own, with no interface: what each feature's flow does, as any interface would drive it."""
+import contextlib
 import functools
 import datetime as dt
+import sqlite3
 import tempfile
 import types
 import unittest
@@ -13,7 +15,7 @@ from pet.storage.store import Database
 from pet.core import context, profile
 from pet.core.agenda import Agenda
 from pet.core.model import Item, Memory, Term
-from pet.core.ports import MalformedAnswer, ModelError, Truncated
+from pet.core.ports import BackupError, MalformedAnswer, ModelError, Truncated
 from pet.core.clock import FixedClock
 from pet.core.rules import DONE, HARD_AFTER, DayStep, Greeting, Judged, Objection, Slot, Step
 
@@ -29,6 +31,7 @@ from pet.sessions.stats import Stats
 from pet.sessions.desk import Desk
 from pet.sessions.rounds import Cards, Round, RoundKind
 from pet.sessions.translate import Verdict
+from pet.sessions.views import Studied
 from support import Book
 
 Sessions = functools.partial(factory.Sessions, background=Inline)  # model work in the background runs at once
@@ -318,7 +321,11 @@ class Planning(SessionCase):
             self.records.talk.log_correction("I go yesterday.", "I went yesterday.", "useful", "tense")
         s = self.chat()
         self.assertEqual(s.practise, "tense")
-        self.assertIn("past tense", s.system)
+        self.assertIn("past tense", s.persona())
+        self.assertIn("You are Taotao,", s.persona())
+        self.records.settings.save(pet_name="Mimi")  # given another name while the chat is open
+        self.assertIn("You are Mimi,", s.persona())
+        self.assertEqual(s.view().name, "Mimi")
 
     def test_chats_open_with_what_the_learner_told_and_take_turns(self):
         at = self.clock.now()
@@ -351,6 +358,10 @@ class Planning(SessionCase):
         for i in range(10):
             self.records.progress.log(f"w:aterm{i % 6}", "translate")
         self.assertEqual(today(("study",), True).next, "chat")
+        for _ in range(4):
+            self.records.talk.log_turn("chat", "Hi.", False)
+        self.records.talk.mark_misheard(self.records.talk.log_turn("chat", "High.", True))  # not a line of theirs
+        self.assertEqual(today(("study",), True).left(DayStep.CHAT), 1)
         self.records.talk.log_turn("chat", "Hi.", False)
         self.assertIsNone(today(("study",), True).next)
 
@@ -368,7 +379,8 @@ class Planning(SessionCase):
             self.assertEqual((a.step, a.day_done), expected, (left, per_day))
         for i in range(10):
             self.records.progress.log(f"w:aterm{i % 6}", "translate")
-        self.records.talk.log_turn("chat", "Hi.", False)
+        for _ in range(5):
+            self.records.talk.log_turn("chat", "Hi.", False)
         a = after(DayStep.CHAT, ("study",), True)
         self.assertEqual((a.step, a.day_done), (None, True))
 
@@ -486,6 +498,14 @@ class Objections(SessionCase):
             logged = self.q("SELECT mistakes, outcome FROM review ORDER BY id DESC LIMIT 1")[0]
             self.assertEqual((right, *logged), expected, (verdict, said, objection))
 
+    def test_the_english_heard_after_a_translation_is_the_one_shown(self):
+        better = Verdict(Judged.RIGHT, "A better one.")
+        for to_english, verdict, expected in ((True, better, "A better one."), (True, Verdict(Judged.WRONG), None),
+                                              (False, better, None)):  # None: the sentence itself
+            t = Sessions(self.records, models()).translating(to_english)
+            q = t.questions[0]
+            self.assertEqual(t.english(q, verdict), expected or q.english, (to_english, verdict))
+
 
 class Practice(SessionCase):
     """Rounds, exercises and the order of a test, driven as an interface would."""
@@ -570,9 +590,9 @@ class Quizzes(SessionCase):
         self.records.progress.set_step("w:aterm1", DONE)
         self.records.progress.log("w:aterm1", Step.FLASH, skill="recall_zh")
         self.db.conn.execute("UPDATE skill SET due = '2000-01-01T00:00:00+00:00'")
-        quiz = Sessions(self.records, models()).quizzing(silent=True)
+        quiz = Sessions(self.records, models()).quizzing()
         asked = []
-        while (q := quiz.ask()) is not None:
+        while (q := quiz.ask(silent=True)) is not None:
             item, options = q
             right = next(n for n, o in enumerate(options) if o.id == item.id)
             self.assertEqual(quiz.answer(right), right)
@@ -586,21 +606,109 @@ class Quizzes(SessionCase):
 
     def test_a_wrong_pick_is_remembered_and_not_asked_again_straight_away(self):
         self.records.progress.set_step("s:this is sentence0", Step.CHOOSE)
-        quiz = Sessions(self.records, models()).quizzing(silent=True)
-        item, options = quiz.ask()
+        quiz = Sessions(self.records, models()).quizzing()
+        item, options = quiz.ask(silent=True)
         wrong = next(n for n, o in enumerate(options) if o.id != item.id)
         quiz.answer(wrong)
         self.assertEqual([c.item.id for c in self.records.progress.confusions(item.id)], [options[wrong].id])
-        self.assertIsNone(quiz.ask())  # due again, but just asked
-        self.assertEqual(quiz.ask()[0].id, item.id)
+        self.assertIsNone(quiz.ask(silent=True))  # due again, but just asked
+        self.assertEqual(quiz.ask(silent=True)[0].id, item.id)
 
     def test_greetings(self):
-        quiz = Sessions(self.records, models()).quizzing(silent=True)
+        quiz = Sessions(self.records, models()).quizzing()
         self.assertEqual(quiz.greeting(True, None), Greeting.EVENING)  # 18:00 in Shanghai
         self.clock.advance(hours=-10)
         self.assertEqual(quiz.greeting(True, None), Greeting.MORNING)
         self.assertEqual([quiz.greeting(False, s) for s in (DayStep.CHAT, DayStep.TEST, None)],
                          [Greeting.CHAT, Greeting.GO_ON, Greeting.MORE])
+
+
+class Backups(SessionCase):
+    def test_going_back_to_a_copy_and_back_again(self):
+        keeping = Sessions(self.records).keeping()
+        self.records.settings.save(new_per_day=11, pet_at="1,2")
+        self.records.progress.set_step("w:aterm0", "done")
+        first = keeping.make()
+        self.assertEqual((first.at, first.learned), (self.clock.now(), 1))
+        self.records.settings.save(new_per_day=12, pet_at="3,4")
+        self.records.progress.set_step("w:aterm1", "done")
+        keeping.restore(first.name)
+        s = self.records.settings.load()
+        self.assertEqual((s.new_per_day, s.pet_at), (11, "3,4"))  # where the pet sits is this computer's
+        self.assertEqual(self.q("SELECT COUNT(*) FROM progress"), [(1,)])
+        undo = keeping.all()[0]
+        self.assertEqual(undo.learned, 2)
+        keeping.restore(undo.name)
+        self.assertEqual(self.records.settings.load().new_per_day, 12)
+        self.assertEqual(self.q("SELECT COUNT(*) FROM progress"), [(2,)])
+
+    def test_a_copy_from_an_older_version_is_brought_up_to_date(self):
+        keeping = Sessions(self.records).keeping()
+        made = keeping.make()
+        with contextlib.closing(sqlite3.connect(keeping.folder / made.name)) as old:
+            old.executescript("""
+                CREATE TABLE old AS SELECT id, at, entry_id, exercise, skill, grade, mistakes, hints, ms, answer,
+                                           elapsed_days, outcome FROM review;
+                DROP TABLE review; ALTER TABLE old RENAME TO review; DROP TABLE wanted; PRAGMA user_version = 0""")
+        keeping.restore(made.name)
+        self.records.progress.log("w:aterm0", "say", objection="fine")
+        self.records.progress.want("w:aterm1")
+
+    def test_only_whole_copies_are_listed(self):
+        keeping = Sessions(self.records).keeping()
+        made = keeping.make()
+        whole = (keeping.folder / made.name).read_bytes()
+        (keeping.folder / "taotao-2026-01-01-000000.db").write_bytes(whole[:5000])
+        (keeping.folder / "notes.db").write_text("not a database")
+        with contextlib.closing(sqlite3.connect(keeping.folder / "newer.db")) as newer:
+            newer.executescript("CREATE TABLE progress (entry_id); PRAGMA user_version = 99;")
+        self.assertEqual([b.name for b in keeping.all()], [made.name])
+        with self.assertRaises(BackupError):
+            keeping.restore("notes.db")
+        self.assertEqual(self.records.settings.load().deck, "daily")
+
+    def test_a_folder_that_cannot_be_written(self):
+        keeping = Sessions(self.records).keeping()
+        keeping.folder.write_text("a file where the folder should be")
+        with self.assertRaises(BackupError):
+            keeping.make()
+
+
+class SpokenToday(SessionCase):
+    def test_counts_english_said_today(self):
+        agenda, talk = Agenda.of(self.records), self.records.talk
+        talk.log_turn("chat", "Yesterday.", True)
+        self.clock.advance(days=1)
+        for kind, heard, voice in (("chat", "Hi there.", True), ("drill", "I agree.", True), ("chat", "typed", False),
+                                   ("translate", "我同意。", True)):
+            talk.log_turn(kind, heard, voice)
+        talk.mark_misheard(talk.log_turn("chat", "Hi their.", True))
+        self.assertEqual(agenda.spoken_today(), 2)
+
+
+class Words(SessionCase):
+    def test_a_word_of_an_article_comes_first_among_new_ones(self):
+        reading = Sessions(self.records, models()).reading()
+        self.addCleanup(reading.close)
+        self.assertEqual(self.records.library.unseen("none", 5), [])
+        found = reading.look_up("Aterm3\u2019s,")
+        self.assertEqual((found.item.id, found.studied), ("w:aterm3", Studied.ADDABLE))
+        reading.add_word("w:aterm3")
+        self.assertEqual(reading.look_up("aterm3").studied, Studied.WAITING)
+        self.assertEqual([i.id for i in self.records.library.unseen("none", 5)], ["w:aterm3"])
+        self.assertEqual(self.records.library.unseen("daily", 5)[0].id, "w:aterm3")
+        self.records.progress.set_step("w:aterm3", "choose")
+        self.assertEqual(reading.look_up("aterm3").studied, Studied.STUDYING)
+        self.assertIsNone(reading.look_up("nowhere"))
+        self.assertIsNone(reading.look_up(" "))
+
+    def test_adding_a_word_found_too_easy_brings_it_back(self):
+        reading = Sessions(self.records, models()).reading()
+        self.addCleanup(reading.close)
+        self.records.progress.set_step("w:aterm2", "known")
+        self.assertEqual(reading.look_up("aterm2").studied, Studied.ADDABLE)
+        reading.add_word("w:aterm2")
+        self.assertEqual(self.records.library.unseen("daily", 1)[0].id, "w:aterm2")
 
 
 class Articles(SessionCase):

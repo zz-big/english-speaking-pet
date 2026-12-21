@@ -7,6 +7,7 @@ from ..core.clock import Clock
 from ..core.ports import Records
 from . import sql
 from .articles import SqlArticles
+from .backups import SqlBackups
 from .fsrs import FsrsScheduler
 from .learning import SqlLibrary, SqlProgress, SqlSettings
 from .logs import SqlCallLog, SqlProfile, SqlStatistics, SqlTalkLog
@@ -21,7 +22,7 @@ class NewerDatabase(RuntimeError):
 
 
 class Database:
-    def __init__(self, path, content, clock: Clock | None = None):
+    def __init__(self, path, content, clock: Clock | None = None, backups=None):
         self.clock = clock or Clock()
         if not Path(content).exists():
             raise LibraryMissing(content)
@@ -29,9 +30,13 @@ class Database:
         self.conn = sqlite3.connect(Path(path), isolation_level=None, check_same_thread=False, uri=True)
         self.lock = threading.RLock()
         self.conn.row_factory = sqlite3.Row
-        migrate(self.conn, sql.MIGRATIONS, sql.USER_SCHEMA)
+        self.backups = backups or Path(path).parent / "backups"
+        self.prepare()
         self.conn.execute("ATTACH DATABASE ? AS content", (Path(content).resolve().as_uri() + "?mode=ro",))
         self.conn.execute(sql.ITEMS_VIEW)
+
+    def prepare(self):
+        migrate(self.conn, sql.MIGRATIONS, sql.USER_SCHEMA)
 
     def all(self, query, *args, **named):
         with self.lock:
@@ -63,7 +68,8 @@ class Database:
         scheduler = scheduler or FsrsScheduler()
         return Records(library=SqlLibrary(self), progress=SqlProgress(self, scheduler), settings=SqlSettings(self),
                        talk=SqlTalkLog(self), stats=SqlStatistics(self), articles=SqlArticles(self),
-                       calls=SqlCallLog(self), profile=SqlProfile(self), scheduler=scheduler, clock=self.clock)
+                       calls=SqlCallLog(self), profile=SqlProfile(self),
+                       backups=SqlBackups(self, self.backups), scheduler=scheduler, clock=self.clock)
 
 
 def migrate(conn, steps, schema):
@@ -101,5 +107,5 @@ def _at_once(conn, script, version):
         raise
 
 
-def open_records(path, content):
-    return Database(path, content).records()
+def open_records(path, content, backups=None):
+    return Database(path, content, backups=backups).records()

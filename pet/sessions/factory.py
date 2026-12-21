@@ -4,6 +4,7 @@ from ..core.ports import Records
 from . import today
 from .articles import Reading
 from .background import Background
+from .backups import Keeping
 from .chat import Chatting
 from .desk import Desk
 from .memory import Memories
@@ -34,8 +35,8 @@ class Sessions:
     def testing(self, silent):
         return Testing(self._desk, self._agenda, self._models, silent)
 
-    def quizzing(self, silent):
-        return Quizzing(self._desk, self._agenda, silent)
+    def quizzing(self):
+        return Quizzing(self._desk, self._agenda)
 
     def translating(self, to_english):
         return Translating(self._models, self._desk, self._agenda, to_english)
@@ -45,7 +46,11 @@ class Sessions:
                         self._background())
 
     def reading(self):
-        return Reading(self._records.articles, self._models, self._model(), self._background())
+        return Reading(self._records.articles, self._models, self._model(), self._background(),
+                       self._records.library, self._records.progress)
+
+    def keeping(self):
+        return Keeping(self._records.backups, self._records.settings)
 
     def memories(self):
         return Memories(self._records.profile, self._agenda)

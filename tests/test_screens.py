@@ -211,7 +211,7 @@ class Screens(unittest.TestCase):
                 run()
             except (EOFError, StopIteration):
                 print("[keys ran out]")
-        text = out.getvalue()
+        text = out.getvalue().replace(str(self.dir), "<dir>")
         path = SNAPSHOTS / f"{name}.txt"
         if os.environ.get("UPDATE_SNAPSHOTS") or not path.exists():
             path.write_text(text)
@@ -227,7 +227,9 @@ class Screens(unittest.TestCase):
                      "up", "up", "up", "up", "enter",  # settings, the list going round from the top
                      "1", "2",  # every setting: the second deck by its number
                      "down", "enter", "down", "enter",  # the daily number, from 30 down to an own one
-                     "3", "1", "4", "esc", "4", "1", "5", "2", "6", "2", "esc",
+                     "5", "1", "4", "esc", "4", "1", "6", "2",
+                     "8", "1", "enter", "2", "enter", "2", "right", "enter", "enter",  # a copy, gone back to
+                     "3", "2", "esc",
                      "5", "esc",  # articles: none yet
                      "7", "1", "esc", "x", "esc",  # statistics, detail
                      "8", "8", "esc", "enter"],  # voice off and on again, then quit
@@ -271,9 +273,9 @@ api = "transcriptions"
         used = []
         chosen = ModelChoice(config, records.settings, types.SimpleNamespace(use=lambda **kw: used.append(sorted(kw))))
         keys = Keys(["6",
-                     "8", "2", "enter",  # the 9B file is not there: nothing changes
-                     "8", "3", "enter",  # a cloud service: where the text goes is said
-                     "9", "1",  # back to built-in speech recognition
+                     "9", "2", "enter",  # the 9B file is not there: nothing changes
+                     "9", "3", "enter",  # a cloud service: where the text goes is said
+                     "down", "enter", "1",  # back to built-in speech recognition
                      "esc", "esc", "enter"])
         self.check("models", lambda: menu.run(Sessions(records, None, chosen), None, SayVoice(mute=True)), keys)
         self.assertEqual(used, [["llm"], ["asr"]])
@@ -454,6 +456,7 @@ api = "transcriptions"
                      "a", "a", "a",  # English only, Chinese only, back to both
                      "down", "up",  # the next page and back
                      "right", "right", "right", "right", "right", "enter",  # Go on: the storm fails again
+                     *["right"] * 6, "enter", "enter", "enter", "enter",  # a word added to study; one not there
                      "esc", "1", "esc",  # from the list, still partly translated; opening it carries on
                      "1", "left", "left", "enter",  # round from Next page to Rename
                      "right", "enter", "enter",  # Delete: Cancel is lit, so Enter keeps it
@@ -462,7 +465,7 @@ api = "transcriptions"
                      "enter",  # nothing pasted, the Esc way
                      "enter", "esc",  # the row to paste, the only one left: the Chinese one, English first
                      "esc", "esc", "enter"],
-                    lines=["Sleep"], texts=[english, None, chinese])
+                    lines=["a1word0", "storm", "Sleep"], texts=[english, None, chinese])
         self.check("articles", lambda: menu.run(Sessions(records, models), None, SayVoice(mute=True)), keys)
 
     def test_review_card(self):

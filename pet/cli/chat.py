@@ -80,7 +80,7 @@ class Chat:
             self.put_chinese(zh)
 
     def put_chinese(self, zh):
-        ui.fill(self.slot, screens.pet_chinese(zh))
+        ui.fill(self.slot, screens.pet_chinese(zh, self.session.name()))
         self.slot = None
 
     def turn(self, text, heard: Heard | None = None):
@@ -98,7 +98,7 @@ class Chat:
                     ui.show(screens.target_used(target))
                 case Reply():
                     self.speaker.stop()
-                    ui.transcript(screens.pet(), end="")
+                    ui.transcript(screens.pet(self.session.name()), end="")
                 case Sentence(text):
                     ui.transcript(text, end=" ")
                     self.speaker.say(text)
@@ -143,7 +143,7 @@ class Chat:
         ui.transcript("\n".join(screens.summary_heading(r.said)))
         written = not self.ear
         if not r.found:
-            ui.show(Summary.no_errors_typed if written else Summary.no_errors)
+            ui.show(Summary.no_errors)
             return
         for c in r.corrections:
             if c.reason is None:

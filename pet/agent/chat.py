@@ -5,7 +5,7 @@ from ..core.ports import Truncated
 from ..core.rules import ErrorKind, Level, Slot, Task
 from .runtime import Runner
 
-PERSONA = """You are a warm, curious friend chatting by voice with an adult Chinese learner of English.
+PERSONA = """You are {name}, a little cat and a warm, curious friend, chatting by voice with an adult Chinese learner of English.
 React in one short sentence, then ask at most one simple question. Prefer what, why, how, who or where over yes/no questions.
 {level}
 Never correct or comment on the learner's English; react to what they mean.
@@ -44,8 +44,8 @@ Keep the same meaning and the same question. Use at most 6 very common words per
 SORRY = "Sorry, could you say that again?"
 
 
-def persona(level, phrases, known=(), practise=None):
-    system = PERSONA.format(level=LEVELS[level])
+def persona(name, level, phrases, known=(), practise=None):
+    system = PERSONA.format(name=name, level=LEVELS[level])
     if known:
         system += KNOWN.format("\n- ".join(map(known_line, known)))
     if practise:

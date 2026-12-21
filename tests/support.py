@@ -1,29 +1,30 @@
 """What several test files share: a small library, records on it, and a learner who answers the drill."""
-import functools
 import datetime as dt
+import functools
+import re
 import sqlite3
 import tempfile
 import types
 import unittest
-from zoneinfo import ZoneInfo
 from pathlib import Path
 from unittest import mock
-from pet.cli import drill, ui
+from zoneinfo import ZoneInfo
+
+from pet.cli import drill, exercises, ui
+from pet.core.agenda import Agenda
+from pet.core.clock import FixedClock
+from pet.core.ports import Heard
 from pet.sessions import factory
 from pet.sessions.background import Inline
 from pet.sessions.views import Ahead
-from pet.cli import exercises
-from pet.voice.audio import SayVoice
-from pet.storage.store import Database
 from pet.storage.sql import CONTENT_SCHEMA
-from pet.core.ports import Heard, ModelError
-from pet.core.agenda import Agenda
-from pet.core.clock import FixedClock
+from pet.storage.store import Database
 from pet.texts import Done, Exercises
-
-Sessions = functools.partial(factory.Sessions, background=Inline)  # model work in the background runs at once
+from pet.texts import Drill as DrillText
+from pet.voice.audio import SayVoice
 
 ui.TTY = False  # the tests read plain text, also when run from a terminal; a test that needs one patches it
+Sessions = functools.partial(factory.Sessions, background=Inline)  # model work in the background runs at once
 
 
 def spoken(text):
@@ -101,11 +102,6 @@ class StoreCase(unittest.TestCase):
     def q(self, sql, *args):
         return [tuple(r) for r in self.db.conn.execute(sql, args)]
 
-    def failing_models(self):
-        def fail(*a, **k):
-            raise ModelError("down")
-        return types.SimpleNamespace(ask=fail, chat=fail, ensure=lambda: None)
-
 
 class Player:
     """Answers the drill correctly by reading the screen, except where told otherwise."""
@@ -129,7 +125,9 @@ class Player:
             self.queued = [w[0].lower() for w in self.book.zh_en[prompt].split()]
         else:
             gap = self.book.prompt_gap[prompt]
-            given = Exercises.type_it_given in keys  # the first letter of each word is already there
+            # A word learned before gets nothing given; otherwise each word's first letter, unless that is all of it.
+            learned = any(title in self.screen for title in (Exercises.fill_review, DrillText.one))
+            given = not learned and any(len(w) > 1 for w in re.findall(r"\w+", gap))
             self.fills.append((prompt, given))
             self.queued = ["esc"] if self.quit_at_fill else \
                 [c for i, c in enumerate(gap) if c.isalnum() and not (given and (i == 0 or not gap[i - 1].isalnum()))]

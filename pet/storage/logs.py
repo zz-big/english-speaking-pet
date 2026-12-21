@@ -26,6 +26,9 @@ class SqlTalkLog:
     def done_since(self, since):
         return {r["kind"]: r["n"] for r in self.db.all(sql.DONE_SINCE, since=stamp(since))}
 
+    def spoken_since(self, since):
+        return [r["heard"] for r in self.db.all(sql.SPOKEN_SINCE, stamp(since))]
+
     def log_correction(self, heard, corrected, vote, kind=None, keep=None):
         with self.db.transaction():
             at = self.db.now()

@@ -7,11 +7,14 @@ UPDATE_SNAPSHOTS=1 uv run python -m unittest discover tests -k test_desktop
 import contextlib
 import datetime as dt
 import functools
+import importlib
 import itertools
 import json
 import os
 import random
+import sys
 import tempfile
+import threading
 import types
 import unittest
 from pathlib import Path
@@ -21,9 +24,10 @@ from zoneinfo import ZoneInfo
 from pet.core import profile
 from pet.core.clock import FixedClock
 from pet.core.ports import Heard, ModelError
-from pet.desktop import drill, menu
+from pet.desktop import drill, login, menu, window
 from pet.desktop.ear import Ear
 from pet.desktop.page import Closed, Page
+from pet.desktop.settings import App
 from pet.sessions import factory
 from pet.sessions.background import Inline
 from pet.sessions.exercises import choose
@@ -90,7 +94,7 @@ class Learner:
         if self.answers:
             return self.answers.pop(0)
         if view and view["kind"] == "card":
-            return ("turn", None) if view["back"] is None else ("rate", "knew")
+            return ("rate", "knew") if view["turned"] else ("turn", None)
         return None
 
 
@@ -157,7 +161,7 @@ class Desktop(unittest.TestCase):
         self.conn = db.conn  # for setting up a scene
         return db.records()
 
-    def play(self, name, records, moves, models=None, heard=(), learner=None):
+    def play(self, name, records, moves, models=None, heard=(), learner=None, app=None):
         page = Played(moves, learner)
         said = iter(heard)
 
@@ -171,14 +175,16 @@ class Desktop(unittest.TestCase):
             for patch in learner.patches() if learner else ():
                 patches.enter_context(patch)
             try:
-                menu.Sitting(page, Sessions(records, models), Ear(ear, page), SayVoice(mute=True)).run()
+                menu.Sitting(page, Sessions(records, models), Ear(ear, page), SayVoice(mute=True),
+                             app=app).run()
             except AssertionError as e:  # the script and the pages went different ways: show where
                 raise AssertionError("\n".join([str(e), *(line[:160] for line in page.lines[-12:])])) from None
-        text = "\n".join(page.lines) + "\n"
-        path = SNAPSHOTS / f"desktop-{name}.txt"
-        if os.environ.get("UPDATE_SNAPSHOTS") or not path.exists():
-            path.write_text(text)
-        self.assertEqual(text, path.read_text(), f"{path.name} changed; see the docstring to update it")
+        text = ("\n".join(page.lines) + "\n").replace(str(self.dir), "<dir>")
+        if name:
+            path = SNAPSHOTS / f"desktop-{name}.txt"
+            if os.environ.get("UPDATE_SNAPSHOTS") or not path.exists():
+                path.write_text(text)
+            self.assertEqual(text, path.read_text(), f"{path.name} changed; see the docstring to update it")
         for line in page.lines:  # every message can go to the page as JSON
             if not line.startswith(">"):
                 json.loads(line)
@@ -210,20 +216,33 @@ class Desktop(unittest.TestCase):
                                  profile.Observation(0, said + dt.timedelta(days=5), "job", "nurse", "now")])
         records.talk.log_correction("I goes home.", "I go home.", "useful", "agreement")
         moves = [("go", "settings"),
-                 nth(0), nth(1),  # the second deck
-                 nth(1), ("pick", "own"), ("answer", "abc"), ("answer", "25"),  # a daily number of its own
-                 nth(2), ("pick", "advanced"), nth(3), ("back", None),  # a harder chat; the speed left as it is
-                 nth(5), ("pick", True),  # practise without speaking
-                 nth(6), ("pick", "waiting"), ("answer", True),  # memory: a new job, once the learner says so
+                 ("pick", "deck"), nth(1),  # the second deck
+                 ("change", ["per_day", "own"]), ("answer", "abc"), ("answer", "25"),  # a daily number of its own
+                 ("change", ["chat_level", "advanced"]), ("change", ["speed", "slow"]), ("change", ["correct", "now"]),
+                 ("pick", "backups"), nth(0), nth(1), ("back", None), nth(1), ("restore", None),  # a copy, gone back to
+                 ("change", ["voice", False]),  # practise without speaking
+                 ("change", ["login", True]), ("change", ["in_dock", True]),
+                 ("change", ["coat", "white"]), ("change", ["theme", "dark"]), ("change", ["pet_size", "large"]),
+                 ("pick", "pet_name"), ("answer", "汤圆"), ("answer", " Mimi "),  # a name it can say in English
+                 ("change", ["liveliness", "calm"]), ("change", ["shown", False]),
+                 ("pick", "memory"), ("pick", "waiting"), ("answer", True),  # a new job, once the learner says so
                  nth(0), ("back", None), nth(0), ("forget", None), ("back", None),  # forgetting, given a second look
-                 nth(7), ("pick", 10),  # the pet asks often: its frame says so at once
-                 nth(7), ("pick", "own"), ("answer", "0"), ("answer", "45"),  # every 45 minutes
+                 ("change", ["remind", 10]), ("change", ["remind", "own"]), ("answer", "0"), ("answer", "45"),
                  ("go", "stats"), ("pick", "w:a1word0"), ("back", None),
                  ("pick", "too_easy"), ("pick", "w:a1word5")]  # brought back: nothing is left there
-        self.play("settings", records, moves)
+        home, docked, hidden = self.dir / "home", [], []
+        start = home / "Applications/Taotao.app/Contents/MacOS/pet"
+        start.parent.mkdir(parents=True)
+        start.write_text(f'exec "{login.ROOT}/.venv/bin/python"')
+        entry = login.Login(home, windows=False)
+        self.play("settings", records, moves, app=App(entry, docked.append, lambda: hidden.append(True)))
+        self.assertTrue(entry.on)
+        self.assertEqual((docked, hidden), ([True], [True]))
         s = records.settings.load()
-        self.assertEqual((s.deck, s.new_per_day, s.chat_level, s.silent, s.remind_every),
-                         ("all", 25, "advanced", True, 45))
+        self.assertEqual((s.deck, s.new_per_day, s.chat_level, s.speed, s.correct, s.silent, s.remind_every,
+                          s.in_dock), ("all", 25, "advanced", "slow", "now", True, 45, True))
+        self.assertEqual(s.pet_name, "Mimi")
+        self.assertEqual((s.coat, s.theme, s.pet_size, s.liveliness), ("white", "dark", "large", "calm"))
         self.assertEqual(records.progress.known(), [])
 
     def test_testing(self):
@@ -283,6 +302,16 @@ class Desktop(unittest.TestCase):
             self.play("translating", records, moves, chat_models(),
                       heard=["We goes there today.", "A cat.", "我们今天需要它。"])
 
+    def test_the_english_is_read_after_translating_into_it(self):
+        for silent, expected in ((False, ["We go there today.", "We go there today."]), (True, ["We go there today."])):
+            records = self.records()
+            records.settings.save(deck="daily", silent=silent)
+            moves = [("go", "translate"), ("answer", "We goes there today."), ("again", None), ("next", None),
+                     ("go", "home")]
+            with self.subTest(silent=silent), mock.patch.object(SayVoice, "say") as say:
+                self.play(None, records, moves, chat_models())
+                self.assertEqual([c.args[0] for c in say.call_args_list], expected)
+
     def test_chat(self):
         """Talking and typing, a hint, the Chinese, undoing a misheard line, leaving and coming back to the same
         talk, then voting on what was found; with target phrases, one of them used."""
@@ -318,7 +347,9 @@ class Desktop(unittest.TestCase):
         moves = [("go", "articles"), ("pick", "paste"),
                  ("preview", "Why"), ("preview", english), ("answer", english),  # translated up to the storm
                  ("view", None), ("view", None), ("view", None),  # English only, Chinese only, back to both
-                 ("read", 0), ("go_on", None),  # the storm fails again
+                 ("read", 0), ("word", "a1word0"), ("want", "w:a1word0"), ("word", None),  # one to study
+                 ("look_up", None), ("answer", "storm"),  # not in the dictionary
+                 ("go_on", None),  # the storm fails again
                  ("rename", None), ("answer", "Sleep"),
                  ("back", None), nth(0), ("back", None),  # from the list, still partly translated: it carries on
                  nth(0), ("delete", None), ("back", None), ("delete", None), ("delete", None),  # asked twice
@@ -326,3 +357,116 @@ class Desktop(unittest.TestCase):
                  ("go", "home")]
         self.play("articles", records, moves, models)
         self.assertEqual(records.articles.all(), [])
+
+
+class Resting(unittest.TestCase):
+    def test_an_answer_being_read_stays(self):
+        page = Page(lambda message: None)
+        practice = drill.Practice(page, None, None, True)
+        for actions, left in ((["hold", "next", "pick"], 1), (["next", "pick"], 1)):
+            for name in actions:
+                page.put(name)
+            practice.rest(5)
+            self.assertEqual(page._inputs.qsize(), left)
+            page.poll()
+
+
+class Window(unittest.TestCase):
+    """The window's own logic, without a window."""
+
+    def setUp(self):
+        with mock.patch.object(window.Desktop, "_take_signals"):
+            self.desktop = window.Desktop()
+
+    def test_sending_never_waits_for_the_page(self):
+        """Sent from the main thread, which the page needs to answer, it would wait for ever."""
+        asked, answer = threading.Event(), threading.Event()
+        self.addCleanup(answer.set)
+        self.desktop.window = types.SimpleNamespace(evaluate_js=lambda js: (asked.set(), answer.wait(5)))
+        threading.Thread(target=self.desktop._deliver, daemon=True).start()
+        self.desktop._loaded()
+        self.desktop._send({"quiet": True})
+        self.assertTrue(asked.wait(5))
+        self.desktop._send({"open": True})  # the page still has not answered
+        self.assertFalse(answer.is_set())
+
+    def test_first_seen_near_the_bottom_right_clear_of_the_dock(self):
+        screens = [types.SimpleNamespace(x=0, y=0, width=1512, height=982)]
+        with mock.patch.object(window.webview, "screens", screens), \
+                mock.patch.object(window.sys, "platform", "darwin"), \
+                mock.patch.dict("sys.modules", {"pet.desktop.macos": mock.Mock(dock_room=lambda: (0, 120))}), \
+                mock.patch("pet.desktop.macos", mock.Mock(dock_room=lambda: (0, 120)), create=True):
+            self.assertEqual(window.Desktop._on_screen(None), (1488, 838))
+            self.assertEqual(window.Desktop._on_screen((700, 500)), (700, 500))
+            self.assertEqual(window.Desktop._on_screen((3000, 500)), (1488, 838))  # its screen is gone
+
+
+class MenuBar(unittest.TestCase):
+    """The menu bar's cat, without a menu bar."""
+
+    def setUp(self):
+        self.macos = mock.Mock()
+        self.macos.AppHelper.callAfter = lambda f, *args: f(*args)
+        # Imported afresh over it, so that it runs on any system.
+        with mock.patch.dict("sys.modules", {"pet.desktop.macos": self.macos}), \
+                mock.patch("pet.desktop.macos", self.macos, create=True):
+            sys.modules.pop("pet.desktop.tray", None)
+            tray = importlib.import_module("pet.desktop.tray")
+        self.sent = []
+        self.tray = tray.Tray(Page(self.sent.append), self.sent.append, hidden=False, in_dock=False)
+        self.tray.window, self.tray.bar = mock.Mock(), mock.Mock()
+
+    def test_paused_the_cat_keeps_quiet_until_the_time_is_up(self):
+        self.tray.pause(True)
+        self.addCleanup(self.tray._unpause.cancel)
+        self.assertEqual(self.sent, [{"quiet": True}])
+        self.tray._unpause.function(*self.tray._unpause.args)
+        self.assertEqual((self.sent[-1], self.tray.paused), ({"quiet": False}, False))
+
+    def test_the_menu_goes_nowhere_before_a_deck_is_chosen(self):
+        def enabled():
+            return {row[1]: row[3] for row in self.tray._rows() if row and len(row) == 5}
+        self.assertEqual({k: on for k, on in enabled().items() if k.startswith("go:")},
+                         dict.fromkeys(("go:today", "go:articles", "go:stats", "go:settings"), False))
+        self.tray.page.framed = {"back": "x", "name": "Mimi", "remind": {"minutes": 30}}
+        self.assertTrue(all(on for k, on in enabled().items() if k))
+        self.tray.hide(True)
+        self.tray._pick("go:stats")
+        self.assertFalse(self.tray.hidden)
+        self.assertEqual(self.tray.page.wait("pet_hidden").value, True)
+
+    def test_put_away_it_can_always_be_called_back(self):
+        for seen in (True, False):
+            self.tray.bar.seen.return_value = seen
+            self.tray.hide(True)
+            self.macos.show_in_dock.assert_called_with(not seen)  # the Dock when the menu bar does not show it
+            self.tray._come_out_if_lost()
+            self.assertEqual(self.tray.hidden, seen)
+            self.tray.hide(False)
+            self.macos.show_in_dock.assert_called_with(False)
+
+    def test_the_menu_bar_cat_is_glad_once_the_day_is_done(self):
+        for state in ({"left": 0, "done": True}, {"left": 2, "done": False}, {"left": 0, "done": False}):
+            self.tray._mark(state)
+        self.tray.bar.play.assert_not_called()  # done already when the app opened
+        for _ in range(2):
+            self.tray._mark({"left": 0, "done": True})
+        self.tray.bar.play.assert_called_once()
+
+    def test_the_menu_bar_cat_beckons_only_while_the_other_is_away(self):
+        self.tray.page.framed = {"remind": {"minutes": 30}}
+        self.tray._time_beckoning()
+        self.assertIsNone(self.tray._beckon)
+        self.tray.hidden = True
+        self.tray._time_beckoning()
+        self.addCleanup(lambda: self.tray._beckon and self.tray._beckon.cancel())
+        self.assertEqual(self.tray._beckon.interval, 1800)
+        self.tray.page.pet_state = {"left": 0, "done": True}
+        self.tray._wag()
+        self.tray.bar.play.assert_not_called()
+        self.tray.page.pet_state = {"left": 3, "done": False}
+        self.tray._wag()
+        self.tray.bar.play.assert_called_once()
+        self.tray.page.framed = {"remind": {"minutes": 0}}
+        self.tray._time_beckoning()
+        self.assertIsNone(self.tray._beckon)

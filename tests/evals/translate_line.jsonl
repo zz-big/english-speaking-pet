@@ -4,3 +4,5 @@
 {"en": "I'm sorry to hear that.", "must": []}
 {"en": "Do you prefer tea or coffee?", "must": ["茶", "咖啡"]}
 {"en": "Why did you choose that job?", "must": ["工作"]}
+{"en": "My name is Taotao! How are you doing today?", "must": ["Taotao"]}
+{"en": "Yes, Taotao is a cat. Do you like cats?", "must": ["Taotao", "猫"]}

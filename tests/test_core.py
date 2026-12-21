@@ -1,10 +1,11 @@
 """Text and the rules of memory."""
 import datetime as dt
 import unittest
+
 from pet.agent.chat import sentences
 from pet.core import memory as core_memory
-from pet.core.model import Item, Memory, Settings
 from pet.core.clock import FixedClock
+from pet.core.model import Item, Memory, Settings
 from pet.core.text import contains, printable, same
 
 

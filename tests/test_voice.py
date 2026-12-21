@@ -1,16 +1,18 @@
 """The microphone, recognition and speech, without any of them."""
+import shutil
 import threading
 import time
-import shutil
 import types
 import unittest
 from unittest import mock
+
 import numpy as np
-from pet.voice import ear as voice_ear
-from pet.voice.audio import FfmpegMicrophone, SapiVoice, SayVoice, dshow_microphones, quality, sapi_rate
+
 from pet.cli import console
 from pet.core.ports import MicrophoneError, ModelError, Problem
 from pet.core.rules import Language
+from pet.voice import ear as voice_ear
+from pet.voice.audio import FfmpegMicrophone, SapiVoice, SayVoice, dshow_microphones, quality, sapi_rate
 
 
 class Quality(unittest.TestCase):

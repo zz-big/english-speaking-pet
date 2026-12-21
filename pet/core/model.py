@@ -2,7 +2,8 @@ import datetime as dt
 from dataclasses import dataclass, field
 from enum import StrEnum
 
-from .rules import HARD_AFTER, NEW, ArticleView, EntryKind, Grade, Language, Level, Origin, Skill, Speed, Timing
+from .rules import (HARD_AFTER, NEW, ArticleView, Coat, EntryKind, Grade, Language, Level, Liveliness, Origin, PetSize,
+                    Skill, Speed, Theme, Timing)
 
 
 @dataclass(frozen=True)
@@ -130,8 +131,13 @@ class Settings:
     llm_model: str = ""
     asr_model: str = ""
     remind_every: int = 30  # minutes between the desktop pet's reminders; 0: never
+    pet_name: str = "Taotao"  # the cat's; the app keeps its own
     pet_hidden: bool = False  # the desktop pet put away in the menu bar
     in_dock: bool = False  # the desktop app shown in the Dock too
+    coat: Coat = Coat.AUTO
+    theme: Theme = Theme.AUTO
+    pet_size: PetSize = PetSize.MEDIUM
+    liveliness: Liveliness = Liveliness.NORMAL
     pet_at: str = ""  # the desktop pet's bottom right corner on the screen, "x,y"; "": near the screen's
 
 
@@ -160,6 +166,14 @@ class Paragraph:
     source: str
     target: str | None = None
     model: str = ""
+
+
+@dataclass(frozen=True)
+class Backup:
+    """A copy of the learning records in the backups' folder."""
+    name: str
+    at: dt.datetime
+    learned: int
 
 
 @dataclass(frozen=True)

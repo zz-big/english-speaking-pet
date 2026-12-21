@@ -3,12 +3,13 @@ from functools import partial
 from . import articles, screens, stats, ui
 from .chat import Chat, confirm
 from .drill import Drill
-from ..core.ports import ModelError
+from ..core.ports import BackupError, ModelError
 from ..core.rules import DayStep, Language
+from ..sessions.backups import Keeping
 from ..sessions.factory import Sessions
 from ..sessions.memory import Memories
 from ..sessions.settings import LEVELS, MOST_PER_DAY, PER_DAY, SPEEDS, TIMINGS, VOICES, Setting
-from ..texts import Common, Memory, Menu, Settings, Translate
+from ..texts import Backups, Common, Memory, Menu, Settings, Translate
 from .translate import Translation
 
 
@@ -33,7 +34,7 @@ def pick_deck(setting: Setting, first=False):
     ids = [d.id for _, group in groups for d in group]
     at = ids.index(current) if current in ids else 0
     while True:
-        k, at = ui.pick(partial(screens.decks, groups, current, first), len(ids), at)
+        k, at = ui.pick(partial(screens.decks, groups, current, setting.load().pet_name, first), len(ids), at)
         if k == "enter":
             setting.pick_deck(ids[at])
             return
@@ -76,11 +77,11 @@ def pick_model(setting: Setting, kind):
         ui.press({"enter": Common.go_on}, gap=True)
 
 
-def settings(setting: Setting, speaker, memories: Memories, hears=True):
-    at = 0
+def settings(sessions: Sessions, speaker):
+    setting, hears, at = sessions.setting(), sessions.hears, 0
     while True:
         view, s = setting.view(), setting.load()
-        names = [name for name, _, _ in screens.settings_rows(view, hears)]
+        names = [name for _, name, _, _ in screens.settings_rows(view, hears)]
         k, at = ui.pick(partial(screens.settings, view, hears=hears), len(names), at)
         if k == "esc":
             return
@@ -103,10 +104,43 @@ def settings(setting: Setting, speaker, memories: Memories, hears=True):
         elif pick == "voice":
             pick_voice(setting)
         elif pick == "memory":
-            memory(memories)
+            memory(sessions.memories())
+        elif pick == "backups":
+            if backups(sessions.keeping()) and sessions.first_run():  # its deck is no longer in the library
+                pick_deck(setting, first=True)
         else:
             pick_model(setting, pick)
         apply_speed(setting, speaker)
+
+
+def backups(keeping: Keeping):
+    """True once the records are a copy's."""
+    at = 0
+    while True:
+        copies = keeping.all()
+        k, at = ui.pick(partial(screens.backups, copies, keeping.folder), len(copies) + 1, at)
+        if k == "esc":
+            return False
+        if k != "enter":
+            continue
+        try:
+            if at == 0:
+                keeping.make()
+                done = Backups.made
+            elif ui.press({"esc": Common.cancel, "restore": Backups.restore},
+                          screens.restore_ask(copies[at - 1]) + "  ") == "restore":
+                keeping.restore(copies[at - 1].name)
+                done = Backups.restored
+            else:
+                continue
+        except BackupError as e:
+            ui.bad(Backups.failed.format(error=e))
+            done = None
+        if done:
+            ui.good(done)
+        ui.press({"enter": Common.go_on}, gap=True)
+        if done and at:
+            return True
 
 
 def memory(memories: Memories):
@@ -180,7 +214,7 @@ class Sitting:
         articles.run(self.sessions, self.speaker)
 
     def settings(self):
-        settings(self.sessions.setting(), self.speaker, self.sessions.memories(), self.sessions.hears)
+        settings(self.sessions, self.speaker)
         self.silent = self.sessions.silent()
 
     def stats(self):

@@ -43,6 +43,7 @@ class Config:
     root: Path
     user_db: Path
     content_db: Path
+    backups: Path
     logs: Path
     asr_choices: tuple
     llm_choices: tuple
@@ -74,6 +75,8 @@ class Config:
             # PET_DB lets tests run the real program without touching real progress.
             user_db=Path(os.environ.get("PET_DB", data / "user.db")),
             content_db=data / "content.db",
+            # Where the learner finds them; not Documents, which many computers copy to a cloud.
+            backups=Path(os.environ["PET_DB"]).parent / "backups" if "PET_DB" in os.environ else Path.home() / "Taotao",
             logs=root / "logs",
             asr_choices=_choices(table.get("asr"), builtin_asr, root, speech=True),
             llm_choices=_choices(table.get("llm"), builtin_llm, root, speech=False),

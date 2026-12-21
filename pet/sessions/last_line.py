@@ -7,14 +7,15 @@ class LastLine:
     """The Chinese of the friend's last line. From intermediate level on, it is made while the learner thinks and
     shown once they have answered: first try to understand, then see whether you did."""
 
-    def __init__(self, models, background: Background):
-        self.models, self.background = models, background
+    def __init__(self, models, background: Background, name):
+        self.models, self.background, self.name = models, background, name  # name(): the friend's, now
         self.pending = None
         self.shown = False
 
     def replied(self, text, at_once):
         self.shown = False
-        self.pending = None if at_once else self.background.submit(assist.translate_line, self.models, text)
+        self.pending = None if at_once else self.background.submit(assist.translate_line, self.models, text,
+                                                                      self.name())
 
     def now(self, text):
         """Asked for: made now if it is not ready; None once shown."""
@@ -25,7 +26,7 @@ class LastLine:
             zh = pending.result() if pending else None
         except ModelError:
             zh = None
-        zh = zh or assist.translate_line(self.models, text)
+        zh = zh or assist.translate_line(self.models, text, self.name())
         self.shown = True
         return zh
 

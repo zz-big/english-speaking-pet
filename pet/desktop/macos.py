@@ -3,44 +3,35 @@ from pathlib import Path
 import AppKit
 import Foundation
 import objc
+from PyObjCTools import AppHelper
 
-from .cat import CAT
-
-MARK_CELL = 1.5  # points: 18 by 15, the menu bar's size
-ICON = Path(__file__).resolve().parents[2] / "assets" / "icon.icns"  # drawn by scripts/icon.py
+ASSETS = Path(__file__).resolve().parents[2] / "assets"  # drawn by scripts/icon.py
+ICON = ASSETS / "icon.icns"
+MARK_SIZE = (28, 17)  # points
+REST = "menubar"
+# What the cat in the menu bar does: its picture, how many points off the ground, and for how many seconds.
+WAG = [("menubar-left", 0, .16), (REST, 0, .1), ("menubar-right", 0, .16), (REST, 0, .1)] * 3
+CHEER = [("menubar-pleased", 0, .2), ("menubar-pleased", 3, .14), ("menubar-pleased", 0, .2),
+         ("menubar-pleased", 3, .14), ("menubar-pleased", 0, 1.2)]
 DOCK, ACCESSORY = 0, 1  # NSApplicationActivationPolicy
 ALL_SPACES = 1 << 0  # NSWindowCollectionBehaviorCanJoinAllSpaces; not FullScreenAuxiliary: kept off full screens
 
 
-def _cells(paint, cell, left, top):
-    for y, row in enumerate(CAT):
-        for x, c in enumerate(row):
-            if c in paint:
-                paint[c].set()
-                AppKit.NSRectFill(((left + x * cell, top + y * cell), (cell, cell)))
-
-
-def _drawn(size, draw):
-    """An image drawn again for each screen's resolution, in square pixels."""
-    def handler(rect):
-        AppKit.NSGraphicsContext.currentContext().setShouldAntialias_(False)
-        draw()
-        return True
-    return AppKit.NSImage.imageWithSize_flipped_drawingHandler_(size, True, handler)
-
-
-def mark(waiting):
+def mark(waiting, picture=REST, lift=0):
     """The menu bar's cat, black for the system to tint; a dot beside it while the day has something left."""
-    black = AppKit.NSColor.blackColor()
-    width, height = 12 * MARK_CELL, 10 * MARK_CELL
+    width, height = MARK_SIZE
+    cat = AppKit.NSImage.alloc().initWithContentsOfFile_(str(ASSETS / f"{picture}.png"))
 
-    def draw():
-        _cells({c: black for c in "XDCW"}, MARK_CELL, 0, 0)
+    def draw(rect):
+        if cat:
+            cat.drawInRect_(((0, lift), MARK_SIZE))
         if waiting:
-            black.set()
-            AppKit.NSBezierPath.bezierPathWithOvalInRect_(((width + 1.5, 0), (4, 4))).fill()
+            AppKit.NSColor.blackColor().set()
+            AppKit.NSBezierPath.bezierPathWithOvalInRect_(((width + 1.5, height - 6), (4, 4))).fill()
+        return True
 
-    image = _drawn((width + (6 if waiting else 0), height), draw)
+    size = (width + (6 if waiting else 0), height)
+    image = AppKit.NSImage.imageWithSize_flipped_drawingHandler_(size, False, draw)
     image.setTemplate_(True)
     return image
 
@@ -54,8 +45,73 @@ def settle(window, in_dock):
     show_in_dock(in_dock)
 
 
+def dock_room():
+    """How much of the main screen the Dock takes at its right and at its bottom: 0 where it is not, or hides."""
+    screen = AppKit.NSScreen.screens()[0]
+    whole, free = screen.frame(), screen.visibleFrame()
+    return (int(whole.origin.x + whole.size.width - free.origin.x - free.size.width),
+            int(free.origin.y - whole.origin.y))
+
+
+def watch_front(window, tell):
+    """Tells True when the window takes the keys, and False when it loses them or another app is clicked: opened
+    behind another app the window has no keys to lose."""
+    centre = AppKit.NSNotificationCenter.defaultCenter()
+    for name, front in ((AppKit.NSWindowDidBecomeKeyNotification, True),
+                        (AppKit.NSWindowDidResignKeyNotification, False)):
+        centre.addObserverForName_object_queue_usingBlock_(name, window, None, lambda _, front=front: tell(front))
+    clicks = AppKit.NSEventMaskLeftMouseDown | AppKit.NSEventMaskRightMouseDown
+    AppKit.NSEvent.addGlobalMonitorForEventsMatchingMask_handler_(clicks, lambda _: tell(False))
+
+
+class _Hover(Foundation.NSObject):
+    def initWithTell_(self, tell):
+        self = objc.super(_Hover, self).init()
+        if self is not None:
+            self.tell = tell
+        return self
+
+    def mouseEntered_(self, event):
+        self.tell(True)
+
+    def mouseExited_(self, event):
+        self.tell(False)
+
+
+def watch_mouse(window, tell):
+    """Tells True when the mouse comes over the window and False when it leaves; the page only knows while the window
+    has the keys. Lasts as long as what it returns is kept."""
+    view = window.contentView().superview()  # the toolkit puts in another content view once the page has loaded
+    options = AppKit.NSTrackingMouseEnteredAndExited | AppKit.NSTrackingActiveAlways | AppKit.NSTrackingInVisibleRect
+    hover = _Hover.alloc().initWithTell_(tell)
+    view.addTrackingArea_(AppKit.NSTrackingArea.alloc().initWithRect_options_owner_userInfo_(
+        view.bounds(), options, hover, None))
+    return hover
+
+
+def when_opened_again(call):
+    """A click on its picture in the Dock, or opening the app while it runs."""
+    def applicationShouldHandleReopen_hasVisibleWindows_(self, app, visible):
+        call()
+        return True
+
+    objc.classAddMethods(type(AppKit.NSApplication.sharedApplication().delegate()), [
+        objc.selector(applicationShouldHandleReopen_hasVisibleWindows_,
+                      selector=b"applicationShouldHandleReopen:hasVisibleWindows:", signature=b"Z@:@Z")])
+    # The application looks up what its delegate can do when it is set.
+    app = AppKit.NSApplication.sharedApplication()
+    app.setDelegate_(app.delegate())
+
+
 def show_in_dock(on):
     AppKit.NSApplication.sharedApplication().setActivationPolicy_(DOCK if on else ACCESSORY)
+
+
+def before_terminating(finish):
+    """Cmd+Q, the Dock's Quit and logging out end the process at once: nothing after the toolkit's loop runs, and the
+    model servers would outlive the app. Called on the main thread."""
+    AppKit.NSNotificationCenter.defaultCenter().addObserverForName_object_queue_usingBlock_(
+        AppKit.NSApplicationWillTerminateNotification, None, None, lambda _: finish())
 
 
 class _Target(Foundation.NSObject, protocols=[objc.protocolNamed("NSMenuDelegate")]):
@@ -85,10 +141,36 @@ class MenuBar:
         menu.setAutoenablesItems_(False)
         menu.setDelegate_(self.target)
         self.item.setMenu_(menu)
+        self.left, self.moves = False, []
         self.waiting(False)
 
+    def seen(self):
+        """False when a full menu bar leaves it out or puts it behind the camera."""
+        return bool(self.item.button().window().occlusionState() & AppKit.NSWindowOcclusionStateVisible)
+
     def waiting(self, on):
-        self.item.button().setImage_(mark(on))
+        self.left = on
+        if not self.moves:
+            self.item.button().setImage_(mark(on))
+
+    def play(self, moves):
+        """One of WAG and CHEER, then still again. It moves only when there is something to say."""
+        if self.moves or AppKit.NSWorkspace.sharedWorkspace().accessibilityDisplayShouldReduceMotion():
+            return
+        self.moves = list(moves)
+        self._step()
+
+    def _step(self):
+        if not self.moves:
+            self.waiting(self.left)
+            return
+        picture, lift, seconds = self.moves[0]
+        self.item.button().setImage_(mark(self.left, picture, lift))
+        AppHelper.callLater(seconds, self._next)
+
+    def _next(self):
+        self.moves.pop(0)
+        self._step()
 
     def picked(self, key):
         self.pick(key)

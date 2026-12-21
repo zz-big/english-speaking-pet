@@ -4,6 +4,7 @@ from functools import partial
 from . import screens, ui
 from ..sessions.articles import Reading, RenderKind, english
 from ..sessions.factory import Sessions
+from ..sessions.views import Studied
 from ..texts import Articles as T
 from ..texts import Common
 
@@ -94,6 +95,13 @@ class Page:
             self.translating = False
         return True
 
+    def look_up(self, text):
+        found = self.reading.look_up(text)
+        ui.show(*screens.word(found, text))
+        addable = found and found.studied == Studied.ADDABLE
+        if ui.press(({"want": T.add_word} if addable else {}) | {"esc": Common.back}, gap=True) == "want":
+            self.reading.add_word(found.item.id)
+
     def handle(self, k):
         if k in ("left", "right"):
             self.lit = self.order[(self.order.index(self.lit) + (1 if k == "right" else -1)) % len(self.order)]
@@ -122,6 +130,9 @@ class Page:
         elif k == "retranslate":
             self.paragraphs = [replace(p, target=None) for p in self.paragraphs]
             return self.translate(self.reading.retranslate(self.article.id))
+        elif k == "look_up":
+            if text := ui.line(T.look_up_ask):
+                self.look_up(text)
         elif k == "rename":
             if title := ui.line(T.rename_ask):
                 self.reading.rename(self.article.id, title)

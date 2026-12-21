@@ -10,6 +10,7 @@ const app = (() => {
   let petState = null;
   let lastActive = Date.now(); // the learner's last touch, for reminders
   let keyHandler = null;   // a view's own keys, tried before its buttons
+  let here = {};           // what a view does itself when one of its buttons is pressed, by action
   let eventHandler = null; // a view's own events
   let listening = false;
   let away = false; // folded by the window losing focus, to open again when it comes back
@@ -75,12 +76,30 @@ const app = (() => {
     if ("quiet" in message) {
       quiet = message.quiet;
       if (quiet) dropQuiz();
+      mood();
     }
+    if ("over" in message) document.body.classList.toggle("over", message.over);
+    if ("front" in message) (message.front ? comeBack : leave)();
     if ("busy" in message) document.body.classList.toggle("busy", message.busy);
+  }
+
+  const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
+  systemDark.addEventListener("change", dress);
+
+  // The pages and the cat in the colours chosen; "auto" goes by the system, for the cat whatever the pages are.
+  function dress() {
+    const { coat, theme, size } = framed.look;
+    const auto = (choice, whenDark) => (choice === "auto" ? systemDark.matches : choice === whenDark);
+    const root = document.documentElement;
+    root.classList.toggle("dark", auto(theme, "dark"));
+    root.classList.toggle("white-cat", auto(coat, "white"));
+    root.dataset.size = size;
+    fit();
   }
 
   function drawFrame(frame) {
     framed = frame;
+    dress();
     document.title = frame.title;
     const back = document.getElementById("back");
     back.replaceChildren(icon("back"), el("kbd", { text: keyName("esc") }));
@@ -90,13 +109,17 @@ const app = (() => {
     fold.replaceChildren(icon("fold"));
     fold.title = frame.fold;
     fold.onclick = foldUp;
-    document.getElementById("menu").replaceChildren(...frame.menu.map((b) => el("button", { text: b.label,
+    document.getElementById("menu").replaceChildren(...frame.menu.map((b) => el("button", {
       onclick: () => {
         hideMenu();
         if (b.action === "go") open();
         else hideMenu();
         send(b.action, b.value ?? null);
-      } })));
+      } }, b.label, b.key ? el("kbd", { text: keyName(b.key) }) : null)));
+    const hide = frame.menu.find((b) => b.action === "hide");
+    const away = document.getElementById("away");
+    away.hidden = !hide;
+    away.title = hide ? hide.label : "";
     if (shown) showBack(shown);
   }
 
@@ -117,20 +140,66 @@ const app = (() => {
 
   function draw(view) {
     const main = document.getElementById("main");
-    const stay = shown && view.place && view.place === shown.place ? main.scrollTop : 0; // the same thing again
+    const again = shown && view.place && view.place === shown.place; // the same page, something changed on it
+    const typing = shown && (view.order || view.gap) && view.prompt === shown.prompt; // the same question, a letter on
+    const stay = again || typing ? main.scrollTop : 0;
+    const reached = again && ringMoved ? ringAt : -1;
     shown = view;
     keyHandler = eventHandler = null;
+    here = {};
     listening = false;
     document.body.classList.remove("busy");
+    mood();
     const body = VIEWS[view.kind](view);
     document.getElementById("where").replaceChildren(...head(view));
     showBack(view);
     document.getElementById("view").replaceChildren(body, buttons(view.buttons));
-    main.scrollTop = stay;
+    if (view.kind === "article" && view.word) document.querySelector("#view .buttons").prepend(wordCard(view.word));
     shape(view);
     makeRing();
+    if (reached >= 0) moveRing(0, (b, n) => n === reached);
+    main.scrollTop = stay;
+    held = false;
+    reveal();
     refocus();
   }
+
+  // In the strip what does not fit scrolls behind the buttons: the line being typed is brought into sight, and a
+  // fade over the buttons says there is more below.
+  let held = false;
+  const main = document.getElementById("main");
+  function reveal() {
+    const foot = document.querySelector("body.strip .buttons");
+    if (!foot) return;
+    if (document.querySelector("#view .typed-line")) {
+      const under = document.querySelector("#view .body").lastElementChild.getBoundingClientRect().bottom
+        - foot.getBoundingClientRect().top;
+      if (under > 0) main.scrollTop += under;
+    }
+    fade();
+  }
+
+  function fade() {
+    const foot = document.querySelector("body.strip .buttons");
+    if (foot) foot.classList.toggle("more", main.scrollHeight - main.clientHeight - main.scrollTop > 2);
+  }
+
+  // The learner reads on: an answer that would go by itself stays until Enter.
+  function hold() {
+    if (held || !shown || shown.kind !== "exercise" || !shown.buttons.some((b) => b.action === "next")) return;
+    held = true;
+    send("hold");
+  }
+
+  function readOn(down) {
+    if (!document.body.classList.contains("strip") || main.scrollHeight - main.clientHeight <= 2) return false;
+    main.scrollBy({ top: down ? 60 : -60 });
+    hold();
+    return true;
+  }
+
+  main.addEventListener("scroll", fade);
+  main.addEventListener("wheel", () => main.scrollHeight - main.clientHeight > 2 && hold(), { passive: true });
 
   // The view's field takes the keys back whenever it could have lost them: drawn while folded, after a button was
   // pressed, when the bubble opens or the window comes back to the front.
@@ -153,7 +222,6 @@ const app = (() => {
   }
 
   function note({ text, tone }) {
-    if (tone === "good") cheer();
     if (folded) {
       say(text, tone === "bad" ? 7000 : 3500);
       return;
@@ -188,12 +256,17 @@ const app = (() => {
 
   function action(b) {
     return el("button", { class: `act${b.primary ? " primary" : ""}`, onclick: () => press(b) },
-      b.label, b.key ? el("kbd", { text: keyName(b.key) }) : null);
+      b.label, b.key ? el("kbd", { class: b.key === "tab" ? "tab" : "", text: keyName(b.key) }) : null);
   }
 
   function minor(b) {
     return el("button", { class: "minor", onclick: () => press(b) },
-      b.label, b.key ? el("kbd", { text: keyName(b.key) }) : null);
+      b.label, b.key ? el("kbd", { class: b.key === "tab" ? "tab" : "", text: keyName(b.key) }) : null);
+  }
+
+  function toggle(s, onclick) {
+    return el("button", { class: `toggle${s.on ? " on" : ""}`, role: "switch", "aria-checked": String(s.on),
+      "aria-label": s.label, onclick }, el("i"));
   }
 
   // The main buttons in a row, the small ones in a line under them.
@@ -203,6 +276,16 @@ const app = (() => {
     return el("div", { class: "buttons" },
       main.length ? el("div", { class: "main" }, main.map(action)) : null,
       small.length ? el("div", { class: "small" }, small.map(minor)) : null);
+  }
+
+  // The word looked up in an article, on top of its buttons, so it stays in sight and covers none of them.
+  function wordCard(w) {
+    return el("div", { class: "found" },
+      el("div", { class: "found-head" }, el("span", { class: "en", text: w.en }),
+        w.ipa ? el("span", { class: "ipa", text: w.ipa }) : null,
+        el("button", { class: "icon close", title: w.close.label, text: "\u00d7", onclick: () => press(w.close) })),
+      w.lines.map((line) => el("p", { text: line })),
+      w.note ? el("p", { class: "soft", text: w.note }) : null, w.button ? action(w.button) : null);
   }
 
   // Every button of a view in a ring the arrow keys move a highlight around, starting on the main one, so a learner
@@ -231,7 +314,7 @@ const app = (() => {
     if (to) {
       ringAt = Math.max(0, ring.findIndex(to));
     } else if (ringAt < 0) {
-      const main = ring.findIndex((b) => b.matches(".primary, .today"));
+      const main = ring.findIndex((b) => b.matches(".primary, .go-on"));
       ringAt = main < 0 ? (step > 0 ? 0 : n - 1) : (main + step + n) % n;
     } else {
       ringAt = (ringAt + step + n) % n;
@@ -244,19 +327,22 @@ const app = (() => {
 
   // A button marked "field" sends what was typed in the view's field.
   function press(b) {
+    if (here[b.action]) {
+      here[b.action]();
+      setTimeout(refocus);
+      return;
+    }
     const field = document.querySelector("#view input, #view textarea");
     send(b.action, b.field && field ? field.value : b.value ?? null);
     setTimeout(refocus);
   }
 
   function keyName(key) {
-    const mod = /Mac/.test(navigator.platform) ? "\u2318" : "Ctrl ";
-    return { enter: "\u21b5", esc: "Esc", tab: "Tab", up: "\u2191", down: "\u2193", "mod+enter": `${mod}\u21b5` }[key]
-      ?? key.toUpperCase();
+    if (key.startsWith("mod+")) return (/Mac/.test(navigator.platform) ? "\u2318" : "Ctrl ") + keyName(key.slice(4));
+    return { enter: "\u21b5", esc: "Esc", tab: "Tab", up: "\u2191", down: "\u2193" }[key] ?? key.toUpperCase();
   }
 
-  // The microphone: hold it to talk, or press it once to start and again to stop.
-  // Hold it, or press it once (or Enter) to start and again to stop.
+  // The microphone: hold it, or press it once (or Enter) to start and again to stop.
   function mic({ label, on }) {
     let pressedAt = 0;
     let stopOnRelease = false;
@@ -282,8 +368,9 @@ const app = (() => {
   }
 
   // Where the learner answers in their own words: by voice first, the way a messaging app does it, with a switch to a
-  // field. Talking, Enter starts and stops and E switches, as in the terminal; typing, the field keeps the keys: Enter sends, Up on an
-  // empty field switches back. Tab hears it again; Down goes to the buttons. The choice is kept for next time.
+  // field. Talking, Enter starts and stops and E switches, as in the terminal; typing, the field keeps the keys:
+  // Enter sends, Up on an empty field switches back. Tab hears it again; Down goes to the buttons. The choice is kept
+  // for next time.
   function talkRow(v) {
     const field = el("input", { type: "text", placeholder: v.field, spellcheck: "false", autofocus: !v.mic });
     const row = el("div", { class: "talk" });
@@ -355,60 +442,29 @@ const app = (() => {
   const STRIP = (view) => view.kind === "card" || view.kind === "exercise"
     || (view.kind === "message" && Boolean(view.soon || view.progress));
   let pressedAt = null; // where a press began, so a drag is not taken for a click
-  let cheering = null;
+  const { mood, perform, showAll } = makeCat(() => ({
+    folded, listening, quizzing: Boolean(quizzing), done: Boolean(petState && petState.done),
+    free: folded && !quiet && !quizzing && !listening
+      && document.getElementById("say").hidden && document.getElementById("menu").hidden,
+    liveliness: framed ? framed.look.liveliness : "normal",
+  }));
 
-  // The cat in pixels, 12 by 10, a frame for each mood; the colours are its own, the same in light and dark.
-  const CAT = {
-    body: [".X........X.", ".XX......XX.", ".XCX....XCX.", ".XXXXXXXXXX.", ".XEXXXXXXEX.", ".XXXXNNXXXX.",
-      ".XCXWWWWXCX.", "..XWWWWWWX..", "..XXXXXXXX..", "..DD.DD.DD.."],
-    eyes: {
-      open: [[4, ".XEXXXXXXEX."]],
-      shut: [[4, ".XDDXXXXDDX."]],
-      happy: [[3, ".XXEXXXXEXX."], [4, ".XEXEXXEXEX."]],
-      sleepy: [[4, ".XDDXXXXDDX."], [0, ".X........XZ"], [1, ".XX......XXZ"]],
-      listening: [[0, "XX........XX"], [1, ".XX......XX."]],
-    },
-    paint: { X: "#D97757", D: "#A8502F", C: "#F5C4B3", W: "#F5E6D3", E: "#2C1A12", N: "#2C1A12", Z: "#8a8580" },
-  };
-
-  function drawCat(face) {
-    const rows = CAT.body.slice();
-    for (const [n, row] of CAT.eyes[face]) rows[n] = row;
-    const svg = document.getElementById("cat");
-    const k = 3;
-    svg.setAttribute("viewBox", `0 0 ${12 * k} ${rows.length * k}`);
-    svg.setAttribute("width", 12 * k);
-    svg.setAttribute("height", rows.length * k);
-    svg.setAttribute("shape-rendering", "crispEdges");
-    const ns = "http://www.w3.org/2000/svg";
-    svg.replaceChildren(...rows.flatMap((row, y) => [...row].map((c, x) => {
-      if (!CAT.paint[c]) return null;
-      const r = document.createElementNS(ns, "rect");
-      for (const [name, value] of Object.entries({ x: x * k, y: y * k, width: k, height: k, fill: CAT.paint[c] })) {
-        r.setAttribute(name, value);
-      }
-      return r;
-    }).filter(Boolean)));
-  }
-
-  function mood() {
-    const face = listening ? "listening" : cheering !== null ? "happy" : petState && petState.done ? "sleepy" : "open";
-    drawCat(face);
-  }
-
-  // A blink now and then, only while the cat is on its own.
-  setInterval(() => {
-    if (!folded || listening || cheering !== null || (petState && petState.done)) return;
-    drawCat("shut");
-    setTimeout(mood, 160);
-  }, 4200);
+  // The quick way to put it away: neither a drag of the cat nor a click on it.
+  const putAway = document.getElementById("away");
+  putAway.addEventListener("mousedown", (e) => e.stopPropagation());
+  putAway.addEventListener("click", (e) => {
+    e.stopPropagation();
+    send("hide");
+  });
 
   // The window is as large as what shows, grown from its bottom right corner where the cat sits.
+  const ROOM = [104, 56]; // with the 4 px added below, FOLDED in window.py
   let fitted = null;
   function fit() {
     requestAnimationFrame(() => {
-      let w = 0;
-      let h = 0;
+      const scale = pet.getBoundingClientRect().width / pet.offsetWidth || 1; // as large as was chosen
+      let w = ROOM[0] * scale; // for the ball to roll and the cat to hop, however little else shows
+      let h = ROOM[1] * scale;
       for (const id of ["pet", "bubble", "say", "quiz", "menu"]) {
         const node = document.getElementById(id);
         if (node.hidden || getComputedStyle(node).display === "none") continue;
@@ -426,7 +482,8 @@ const app = (() => {
 
   function shape(view) {
     document.body.classList.toggle("strip", STRIP(view));
-    document.body.classList.toggle("short", view.kind === "message" && !STRIP(view));
+    document.body.classList.toggle("tall", Boolean(view.tall));
+    document.body.classList.toggle("short", ["message", "ask"].includes(view.kind) && !STRIP(view));
     fit();
   }
 
@@ -437,7 +494,9 @@ const app = (() => {
     if (!folded) return;
     folded = false;
     document.body.classList.remove("folded");
+    mood();
     fit();
+    reveal();
     refocus();
   }
 
@@ -449,6 +508,8 @@ const app = (() => {
     if (home) press(home);
     folded = true;
     document.body.classList.add("folded");
+    showAll();
+    mood();
     fit();
   }
 
@@ -462,20 +523,12 @@ const app = (() => {
     if (greet && folded) setTimeout(() => folded && say(state.say, 6000), 1500);
   }
 
-  function cheer() {
-    clearTimeout(cheering);
-    cheering = setTimeout(() => {
-      cheering = null;
-      mood();
-    }, 1400);
-    mood();
-  }
-
   let saying = null;
   function say(text, ms) {
     const bubble = document.getElementById("say");
     bubble.textContent = text;
     bubble.hidden = false;
+    mood();
     clearTimeout(saying);
     saying = setTimeout(hideSay, ms);
     fit();
@@ -501,6 +554,22 @@ const app = (() => {
     foldUp();
   });
 
+  // The strip, the panel and a question drag the window too, by any part that is not to press, type in, select or
+  // scroll with; the toolkit listens on the body.
+  const HELD = "button, input, textarea, label, .option, .said p, .paragraph p";
+  for (const card of [document.getElementById("bubble"), document.getElementById("quiz")]) {
+    let from = null;
+    card.addEventListener("mousedown", (e) => {
+      const bar = e.target === main && e.offsetX >= main.clientWidth;
+      from = e.button || bar || e.target.closest(HELD) ? null : [e.screenX, e.screenY];
+      if (!from) e.stopPropagation();
+    });
+    card.addEventListener("click", (e) => { // the end of a drag is no click, which would turn the card
+      if (from && Math.hypot(e.screenX - from[0], e.screenY - from[1]) > 4) e.stopPropagation();
+      from = null;
+    }, true);
+  }
+
   pet.addEventListener("mousedown", (e) => {
     pressedAt = [e.screenX, e.screenY];
   });
@@ -516,6 +585,7 @@ const app = (() => {
     e.preventDefault();
     hideSay();
     document.getElementById("menu").hidden = false;
+    mood();
     fit();
   });
   document.addEventListener("click", (e) => {
@@ -541,6 +611,7 @@ const app = (() => {
     hideSay();
     hideMenu();
     quizzing = q;
+    mood();
     const answered = q.picked !== undefined;
     const choices = q.word && el("div", { class: "choices" }, q.options.map((text, n) => el("button", {
       class: "choice" + (answered && n === q.right ? " right" : answered && n === q.picked ? " wrong" : ""),
@@ -556,8 +627,7 @@ const app = (() => {
     document.getElementById("quiz").hidden = false;
     if (answered) {
       ignored = 0;
-      drawCat(q.picked === q.right ? "happy" : "shut");
-      setTimeout(mood, 1500);
+      perform(q.picked === q.right ? "correct" : "retry");
     }
     clearTimeout(quizTimer);
     quizTimer = setTimeout(() => dropQuiz(!answered), answered ? 12000 : 30000);
@@ -582,6 +652,7 @@ const app = (() => {
     quizzing = null;
     clearTimeout(quizTimer);
     document.getElementById("quiz").hidden = true;
+    mood();
     fit();
   }
 
@@ -592,8 +663,6 @@ const app = (() => {
     else return false;
     return true;
   }
-
-  drawCat("open");
 
   // Keys: a view's own first, then its buttons; Esc goes up a level, the strip's to the home page, and from there folds.
 
@@ -614,8 +683,7 @@ const app = (() => {
   document.addEventListener("keydown", (e) => {
     if (!["Shift", "Meta", "Control", "Alt"].includes(e.key)) document.body.classList.add("keys");
     if ((e.metaKey || e.ctrlKey) && ["q", "h"].includes(e.key.toLowerCase())) {
-      const action = e.key.toLowerCase() === "q" ? "quit" : "hide";
-      const b = framed && framed.menu.find((m) => m.action === action);
+      const b = framed && framed.menu.find((m) => m.key === `mod+${e.key.toLowerCase()}`);
       if (b) send(b.action);
       e.preventDefault();
       return;
@@ -661,6 +729,8 @@ const app = (() => {
     } else if (key === "esc") {
       goBack();
       e.preventDefault();
+    } else if ((key === "up" || key === "down") && readOn(key === "down")) {
+      e.preventDefault();
     } else if ((key === "up" || key === "down") && moveRing(key === "down" ? 1 : -1)) {
       e.preventDefault();
     } else if (key === "tab") {
@@ -701,28 +771,78 @@ const app = (() => {
     };
   }
 
+  // English text whose words can each be clicked to look them up; dragging over it still selects it.
+  function words(text) {
+    return text.split(/([A-Za-z]+(?:['\u2019-][A-Za-z]+)*)/).map((part, n) => (n % 2
+      ? el("span", { class: "look", text: part, onclick: () => {
+        if (getSelection().isCollapsed) send("word", part);
+      } }) : part));
+  }
+
   // The views, one function each
 
   const VIEWS = {
     home(v) {
       const today = v.today
-        ? el("button", { class: "today", onclick: () => press(v.today) },
-          el("span", { class: "go", text: v.today.label }), el("span", { class: "next", text: v.next }))
-        : el("div", { class: "today done", text: v.next });
+        ? el("button", { class: "go-on", onclick: () => press(v.today) },
+          el("span", { class: "go", text: v.today.label }), el("span", { class: "left", text: v.today.left }),
+          el("kbd", { text: keyName(v.today.key) }))
+        : el("div", { class: "day-done", text: v.done });
       keyHandler = (key) => {
         if (key !== "enter" || !v.today) return false;
         press(v.today);
         return true;
       };
+      const steps = v.steps.map((s) => el("button", { class: `step${s.now ? " now" : ""}${s.left ? "" : " done"}`,
+        onclick: () => press(s) },
+      el("span", { class: "ring-count", text: s.left ? (s.left > 99 ? "99+" : String(s.left)) : "\u2713" }),
+      el("span", { text: s.label })));
       return el("div", { class: "body home" }, today,
+        el("div", { class: "steps" }, steps),
+        el("div", { class: "deck" },
+          el("div", { class: "deck-name" }, el("span", { text: v.deck.title }),
+            el("span", { class: "soft", text: v.deck.line })),
+          el("div", { class: "bar" }, el("i", { style: `width: ${share(v.deck.learned, v.deck.total)}%` }))),
+        el("div", { class: "row" }, el("span", { class: "label", text: v.voice.label }),
+          toggle(v.voice, () => send("voice"))),
         el("div", { class: "pages" }, v.pages.map((p) => el("button", { class: "page", text: p.label,
-          onclick: () => press(p) }))),
-        el("div", { class: "facts-small" },
-          el("div", { class: "deck" }, el("span", { text: v.deck.title }),
-            el("div", { class: "bar" }, el("i", { style: `width: ${share(v.deck.learned, v.deck.total)}%` }))),
-          el("div", { class: "soft", text: v.deck.line }),
-          el("div", { class: "soft", text: v.memory })),
-        el("div", { class: "voice soft" }, el("span", { text: v.voice.label }), minor(v.voice.button)));
+          onclick: () => press(p) }))));
+    },
+
+    settings(v) {
+      const rows = [];
+      const row = (r) => {
+        let node;
+        if (r.options) {
+          node = el("div", { class: "row" }, el("span", { class: "label", text: r.label }),
+            el("span", { class: "segments" }, r.options.map((o) => el("button", {
+              class: o.value === r.value ? "on" : "", text: o.label, "aria-pressed": String(o.value === r.value),
+              onclick: () => send("change", [r.name, o.value]) }))));
+        } else if ("on" in r) {
+          node = el("div", { class: "row" }, el("span", { class: "label", text: r.label }),
+            r.off ? el("span", { class: "text", text: r.off })
+              : toggle(r, () => send("change", [r.name, !r.on])));
+        } else {
+          node = el("button", { class: "row link", onclick: () => send("pick", r.name) },
+            el("span", { class: "label", text: r.label }), el("span", { class: "text", text: r.text }),
+            el("span", { class: "more", text: "\u203a" }));
+        }
+        rows.push(node);
+        return node;
+      };
+      const groups = v.groups.map((g) => el("div", { class: "group" }, el("h3", { text: g.heading }),
+        el("div", { class: "options" }, g.rows.map(row))));
+      // Up and Down go from row to row, landing on what is chosen there; Left and Right within one.
+      keyHandler = (key) => {
+        if (key !== "up" && key !== "down") return false;
+        const usable = rows.filter((r) => r.matches("button") || r.querySelector("button"));
+        const at = ringMoved ? usable.findIndex((r) => r === ring[ringAt] || r.contains(ring[ringAt])) : -1;
+        const to = usable[at < 0 ? (key === "down" ? 0 : usable.length - 1)
+          : (at + (key === "down" ? 1 : usable.length - 1)) % usable.length];
+        const target = to.matches("button") ? to : to.querySelector("button.on") || to.querySelector("button");
+        return moveRing(0, (b) => b === target);
+      };
+      return el("div", { class: "body settings" }, groups);
     },
 
     pick(v) {
@@ -744,7 +864,7 @@ const app = (() => {
       keyHandler = lit(items, (at) => send("pick", values[at]), Math.max(0, values.indexOf(v.current)));
       const facts = v.facts.length ? el("div", { class: "panel facts" },
         v.facts.map((f) => [el("span", { class: "label", text: f.label }), el("span", { text: f.text })])) : null;
-      return el("div", { class: "body" }, facts,
+      return el("div", { class: "body" }, v.lead ? el("p", { class: "lead", text: v.lead }) : null, facts,
         v.note ? el("p", { class: "soft lines", text: v.note }) : null, groups,
         v.foot ? el("p", { class: "faint", text: v.foot }) : null);
     },
@@ -761,21 +881,20 @@ const app = (() => {
     },
 
     card(v) {
-      const front = [el("div", { class: "en" }, v.front.en, " ",
+      const front = [el("div", { class: `en${v.front.en.length > 18 ? " long" : ""}` }, v.front.en, " ",
         el("button", { class: "play", onclick: () => send("again") }, icon("speaker"))),
       v.front.ipa ? el("div", { class: "ipa", text: v.front.ipa }) : null];
-      let back = [];
-      if (v.back) {
-        const ex = v.back.example;
-        back = [el("hr"), el("div", { class: "meanings" }, v.back.meanings.map((m) => el("p", { text: m }))),
-          ex ? el("div", { class: "example" },
-            el("div", {}, ex.before, el("span", { class: "mark", text: ex.gap }), ex.after),
-            el("div", { class: "zh", text: ex.zh })) : null,
-          v.back.note ? el("div", { class: "note", text: v.back.note }) : null];
-      }
-      const card = el("div", { class: `panel card${v.back ? "" : " turnable"}` }, front, back);
+      // Laid out unseen until the card is turned, so nothing moves when it is.
+      const ex = v.back.example;
+      const back = el("div", { class: `back${v.turned ? "" : " unseen"}` }, el("hr"),
+        el("div", { class: "meanings" }, v.back.meanings.map((m) => el("p", { text: m }))),
+        ex ? el("div", { class: "example" },
+          el("div", {}, ex.before, el("span", { class: "mark", text: ex.gap }), ex.after),
+          el("div", { class: "zh", text: ex.zh })) : null,
+        v.back.note ? el("div", { class: "note", text: v.back.note }) : null);
+      const card = el("div", { class: `panel card${v.turned ? "" : " turnable"}` }, front, back);
       // A click turns the card, a moment late: a double click folds the strip away instead.
-      if (!v.back) {
+      if (!v.turned) {
         card.addEventListener("click", (e) => {
           if (e.target.closest("button") || e.detail > 1) return;
           clearTimeout(turning);
@@ -801,8 +920,8 @@ const app = (() => {
 
     exercise(v) {
       const parts = [el("div", { class: "prompt" }, v.prompt,
+        v.sub ? el("span", { class: "ipa", text: v.sub }) : null,
         v.play ? el("button", { class: "play", onclick: () => send("again") }, icon("speaker")) : null)];
-      if (v.sub) parts.push(el("div", { class: "ipa", text: v.sub }));
       if (v.choices) {
         const open = v.choices.every((c) => !c.mark);
         const items = v.choices.map((c, n) => el(open ? "button" : "div",
@@ -822,24 +941,23 @@ const app = (() => {
           };
         }
       }
+      const cursor = (t) => (t.done ? el("span", { class: "good", text: " \u2713" })
+        : el("span", { class: t.missed ? "cursor bad" : "cursor", text: t.missed ? "\u2717" : "_" }));
+      const how = (t) => (t.how ? el("p", { class: "faint", text: t.how }) : null);
       if (v.order) {
         const o = v.order;
         const initial = (word) => (word.match(/[a-z0-9]/i) || [""])[0].toLowerCase();
-        parts.push(el("div", { class: "pool" }, o.pool.map((w) => (w.used
-          ? el("span", { class: "chip used", text: w.text })
-          : el("button", { class: "chip", onclick: () => send("letter", initial(w.text)) },
-            el("b", { text: w.text[0] }), w.text.slice(1))))),
-        el("div", { class: "typed-line" }, el("span", { class: "good", text: o.built }), " ",
-          el("span", { class: o.missed ? "cursor bad" : "cursor", text: o.missed ? "\u2717" : "_" })),
-        el("p", { class: "faint", text: o.how }));
+        parts.push(el("div", { class: "pool" }, o.pool.map((w) => el(w.used ? "span" : "button", {
+          class: `chip${w.used ? " used" : ""}`, onclick: w.used ? null : () => send("letter", initial(w.text)) },
+        el("b", { text: w.text[0] }), w.text.slice(1)))),
+        el("div", { class: "typed-line" }, el("span", { class: "good", text: o.built }), " ", cursor(o)), how(o));
       }
       if (v.gap) {
         const g = v.gap;
         parts.push(el("div", { class: "typed-line" }, g.before, el("span", { class: "good", text: g.typed }),
-          el("span", { class: g.missed ? "cursor bad" : "cursor", text: g.missed ? "\u2717" : "_" }), g.rest, g.after),
-        el("p", { class: "faint", text: g.how }));
+          g.done ? null : cursor(g), g.rest, g.after, g.done ? cursor(g) : null), how(g));
       }
-      if (v.order || v.gap) {
+      if ((v.order || v.gap) && !(v.order || v.gap).done) {
         keyHandler = (key) => {
           if (/^[a-z0-9']$/.test(key)) {
             send("letter", key);
@@ -865,9 +983,9 @@ const app = (() => {
       }
       if (v.answer) {
         parts.push(el("div", { class: "panel answer" }, el("div", { class: "en", text: v.answer.en }),
-          el("div", { text: v.answer.zh }), v.answer.lines.map((line) => el("div", { class: "soft", text: line }))));
+          v.answer.zh ? el("div", { text: v.answer.zh }) : null, v.answer.lines.map((line) => el("div", { class: "soft", text: line }))));
       }
-      return el("div", { class: "body exercise" }, parts);
+      return el("div", { class: "body exercise" }, parts.filter(Boolean));
     },
 
     chat(v) {
@@ -921,22 +1039,27 @@ const app = (() => {
       const paragraphs = v.paragraphs.map((p) => el("div", { class: "paragraph" },
         p.english ? el("button", { class: "play", onclick: () => send("read", p.n) }, icon("speaker")) : null,
         el("div", {}, p.parts.map((part, n) => el("p", {
-          class: `${part.missing ? "faint" : ""}${n ? " second" : ""}`, text: part.text })))));
+          class: `${part.missing ? "faint" : ""}${n ? " second" : ""}` },
+        part.words ? words(part.text) : part.text)))));
       // Like the terminal's pages: Up and Down turn a screenful, Space reads on, Tab reads the paragraph on top.
-      keyHandler = (key) => {
-        const main = document.getElementById("main");
-        if (key === "up" || key === "down" || key === "enter") {
-          main.scrollBy({ top: (key === "up" ? -0.85 : 0.85) * main.clientHeight });
-          return true;
-        }
-        if (key === "tab") {
+      const main = document.getElementById("main");
+      const turn = (way) => { // a screenful is what shows above the buttons
+        const foot = document.querySelector("#view .buttons").offsetHeight;
+        main.scrollBy({ top: way * 0.85 * (main.clientHeight - foot) });
+      };
+      here = {
+        page_down: () => turn(1),
+        read_top: () => {
           const top = main.getBoundingClientRect().top;
           const shown = [...main.querySelectorAll(".paragraph")].find((n) => n.getBoundingClientRect().bottom > top + 8);
           const speaker = shown && shown.querySelector("button.play");
           if (speaker) speaker.click();
-          return Boolean(speaker);
-        }
-        return false;
+        },
+      };
+      keyHandler = (key) => {
+        if (key !== "up" && key !== "enter") return false; // the rest are its buttons'
+        turn(key === "up" ? -1 : 1);
+        return true;
       };
       return el("div", { class: "body reading" }, el("p", { class: "faint", text: v.under }), paragraphs);
     },
@@ -952,19 +1075,24 @@ const app = (() => {
 
   // Out of the way while the learner works elsewhere: folded when the window loses focus, opened again where it was
   // when it comes back, unless the cat is asking something then. Not while the microphone is on.
-  window.addEventListener("blur", () => {
+  // On macOS the page is not always told, so the window says so itself (`front`).
+  function leave() {
     if (folded || listening) return;
     foldUp();
     away = true;
-  });
-  window.addEventListener("focus", () => {
+  }
+
+  function comeBack() {
     if (away && !quizzing) {
       away = false;
       backAt = Date.now();
       open();
     }
     refocus();
-  });
+  }
+
+  window.addEventListener("blur", leave);
+  window.addEventListener("focus", comeBack);
   document.getElementById("view").addEventListener("click", (e) => {
     if (e.target.closest("button")) setTimeout(refocus);
   });

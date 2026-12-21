@@ -1,20 +1,33 @@
+import re
 from dataclasses import dataclass
 
 from ..core import profile
 from ..core.ports import Library, Profile, SettingsStore
-from ..core.rules import CHAT_LEVELS, Speed, Timing
+from ..core.rules import CHAT_LEVELS, Coat, Liveliness, PetSize, Speed, Theme, Timing
 from .views import SettingsView
 
 SPEEDS = tuple(Speed)
 TIMINGS = tuple(Timing)
+COATS = tuple(Coat)
+THEMES = tuple(Theme)
+PET_SIZES = tuple(PetSize)
+LIVELINESS = tuple(Liveliness)
 PER_DAY = ("10", "20", "30")
 MOST_PER_DAY = 200
 RATES = {Speed.SLOW: 130, Speed.NORMAL: 165, Speed.FAST: 195}  # words a minute
 LEVELS = tuple(CHAT_LEVELS)
+# Settings with a few values to choose from, saved as chosen
+CHOICES = {"chat_level": LEVELS, "speed": SPEEDS, "correct": TIMINGS, "coat": COATS, "theme": THEMES,
+           "pet_size": PET_SIZES, "liveliness": LIVELINESS}
 VOICES = (False, True)
 REMINDERS = (30, 10, 0)  # minutes between the pet's questions; 0: never
 MOST_MINUTES = 240
+LONGEST_NAME = 12
 KINDS = ("llm", "asr")
+
+
+def _number(answer, most):
+    return int(answer) if answer.isdigit() and 1 <= int(answer) <= most else None
 
 
 @dataclass(frozen=True)
@@ -82,8 +95,7 @@ class Setting:
         deck = self.deck(s.deck)
         models = (self.chosen.label("llm"), self.chosen.label("asr")) if self.chosen else None
         remembered = len(profile.merge(self.learner.observations(), self.learner.decisions())[0])
-        return SettingsView(deck.title, deck.note, s.new_per_day, s.chat_level, s.speed, s.correct, s.silent,
-                            remembered, models, s.remind_every)
+        return SettingsView(s, deck.title, deck.note, remembered, models)
 
     def deck(self, deck_id):
         return next(d for d in self.library.decks() if d.id == deck_id)
@@ -100,14 +112,15 @@ class Setting:
         self.save(deck=deck_id)
 
     def per_day(self, answer):
-        if answer.isdigit() and 1 <= int(answer) <= MOST_PER_DAY:
-            return int(answer)
-        return None
+        return _number(answer, MOST_PER_DAY)
 
     def remind_every(self, answer):
-        if answer.isdigit() and 1 <= int(answer) <= MOST_MINUTES:
-            return int(answer)
-        return None
+        return _number(answer, MOST_MINUTES)
+
+    def pet_name(self, answer):
+        """English letters: the cat says its name in an English chat."""
+        name = " ".join(answer.split())
+        return name if len(name) <= LONGEST_NAME and re.fullmatch(r"[A-Za-z]+([ '-][A-Za-z]+)*", name) else None
 
     def speech_rate(self):
         s = self.load()

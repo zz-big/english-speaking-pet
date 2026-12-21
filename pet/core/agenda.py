@@ -4,7 +4,8 @@ from . import coach
 from .clock import Clock
 from .model import Settings, Today
 from .ports import Library, Profile, Queue, Records, SettingsStore, TalkLog
-from .rules import CHAT_LEVELS, Activity, Skill, TurnKind
+from .rules import CHAT_LEVELS, Activity, Language, Skill, TurnKind
+from .text import language
 
 MISTAKE_DAYS = 30
 
@@ -50,6 +51,11 @@ class Agenda:
     def done_today(self):
         done = self.talk.done_since(self.clock.bounds()[0])
         return done.get(Activity.TRANSLATE, 0), done.get(TurnKind.CHAT, 0)
+
+    def spoken_today(self) -> int:
+        """Sentences said in English; those said in Chinese, when translating into it, are not speaking practice."""
+        return sum(language(said) == Language.ENGLISH
+                   for said in self.talk.spoken_since(self.clock.bounds()[0]))
 
     def translations(self, n):
         level = CHAT_LEVELS[self.settings.load().chat_level]

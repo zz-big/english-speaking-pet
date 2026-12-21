@@ -31,6 +31,7 @@ from pet.sessions.exercises.flash import Flash
 from pet.sessions.exercises.say import Spoken, Say
 from pet.sessions.rounds import RoundKind
 from pet.sessions.translate import Translating, Verdict
+from pet.sessions.views import Studied
 
 PET = Path(__file__).resolve().parent.parent / "pet"
 
@@ -156,16 +157,23 @@ class Settled(unittest.TestCase):
     def test_setting_values(self):
         self.assertEqual(Settings(), Settings(deck="", chat_level=rules.Level.INTERMEDIATE, speed=rules.Speed.AUTO,
                                               correct=rules.Timing.END, new_per_day=30, silent=True, llm_model="",
-                                              asr_model="", remind_every=30, pet_at=""))
+                                              asr_model="", remind_every=30, pet_name="Taotao", coat=rules.Coat.AUTO,
+                                              theme=rules.Theme.AUTO, pet_size=rules.PetSize.MEDIUM,
+                                              liveliness=rules.Liveliness.NORMAL, pet_at=""))
         self.assertEqual(tuple(rules.Level), ("beginner", "intermediate", "advanced"))
         self.assertEqual(settings.SPEEDS, ("slow", "normal", "fast", "auto"))
         self.assertEqual(settings.TIMINGS, ("end", "now", "off"))
+        self.assertEqual(settings.COATS, ("black", "white", "auto"))
+        self.assertEqual(settings.THEMES, ("auto", "light", "dark"))
+        self.assertEqual(settings.PET_SIZES, ("small", "medium", "large"))
+        self.assertEqual(settings.LIVELINESS, ("calm", "normal", "lively"))
         self.assertEqual(tuple(rules.DecisionKind), ("yes", "no", "forget"))
         self.assertEqual(tuple(rules.Language), ("en", "zh"))
         self.assertEqual(tuple(rules.ArticleView), ("both", "en", "zh"))
         self.assertEqual(tuple(rules.DayStep), ("study", "test", "translate", "chat"))
         self.assertEqual(tuple(rules.Greeting), ("morning", "quick", "evening", "go_on", "chat", "more"))
         self.assertEqual((settings.PER_DAY, settings.MOST_PER_DAY), (("10", "20", "30"), 200))
+        self.assertEqual(settings.LONGEST_NAME, 12)
         self.assertEqual(settings.VOICES, (False, True))
         self.assertEqual(settings.REMINDERS, (30, 10, 0))
         self.assertEqual(settings.KINDS, ("llm", "asr"))
@@ -185,6 +193,10 @@ class Settled(unittest.TestCase):
         for view, after in table.items():
             self.assertEqual(reading.next_view(Article(1, "t", "en", "", view=view)), after)
         self.assertEqual(kept, list(table.values()))
+
+    def test_what_adding_a_word_would_do(self):
+        self.assertEqual(tuple(Studied), ("addable", "waiting", "studying"))
+        self.assertEqual(tuple(Articles.studied), tuple(Studied))
 
     def test_article_languages(self):
         table = {"I agree.": "en", "我同意。": "zh", "我们 need IELTS 口语": "zh",
@@ -294,7 +306,8 @@ class Planning(unittest.TestCase):
             ((Today(say=(item,)), True, 0, 0), "translate"),  # saying aloud waits while silent
             ((Today(), False, 9, 0), "translate"),
             ((Today(), False, 10, 0), "chat"),
-            ((Today(), False, 10, 1), None),
+            ((Today(), False, 10, 4), "chat"),
+            ((Today(), False, 10, 5), None),
         ]
         for args, expected in table:
             self.assertEqual(coach.next_step(*args), expected, args)

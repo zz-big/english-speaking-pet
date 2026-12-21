@@ -3,6 +3,7 @@ from .profile import same_thing
 from .rules import DayStep, ErrorKind, Step, path
 
 TRANSLATIONS = 10
+CHAT_LINES = 5  # said or typed, for the day's chat to be done
 MISSED_MOST = 3  # of a round of translations, the rest new
 CHAT_TARGETS = 5
 FOCUS_AFTER = 2  # times in the last 30 days before a kind of mistake is practised on purpose
@@ -63,6 +64,6 @@ def next_step(today: Today, silent, translated, chatted):
         return DayStep.TEST
     if translated < TRANSLATIONS:
         return DayStep.TRANSLATE
-    if not chatted:
+    if chatted < CHAT_LINES:
         return DayStep.CHAT
     return None

@@ -5,6 +5,7 @@ import io
 import os
 import unittest
 from unittest import mock
+
 from pet.cli import menu, ui, view
 from pet.voice.audio import SayVoice
 from support import Sessions, StoreCase
@@ -100,6 +101,8 @@ class KeyRow(unittest.TestCase):
 
 
 class Decks(StoreCase):
+    """Picking a deck from the list."""
+
     def test_deck_is_picked_by_its_number_among_all(self):
         answers = iter(["0", "x", "2"])  # not a deck number twice; then the exam deck, after the everyday one
         with mock.patch.object(ui, "key", lambda *a, **k: next(answers)), mock.patch.object(ui, "draw"):

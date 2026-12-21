@@ -54,16 +54,18 @@ class Practice:
                 break
 
     def rest(self, seconds):
-        """A moment to see the result; Enter goes on at once."""
-        self.page.wait("next", timeout=seconds)
+        """A moment to see the result; Enter goes on at once, and scrolling through a long one keeps it until then."""
+        if (a := self.page.wait("next", "hold", timeout=seconds)) and a.name == "hold":
+            self.page.wait("next")
 
 
 def card(p: Practice, item):
-    p.page.show(views.card(p.title, p.progress, item, None))
+    back = p.round.present(item)
+    p.page.show(views.card(p.title, p.progress, item, back))
     p.play(item)
     a = p.wait("turn", "known", item=item)
     if a.name == "turn":
-        p.page.show(views.card(p.title, p.progress, item, p.round.present(item)))
+        p.page.show(views.card(p.title, p.progress, item, back, turned=True))
         a = p.wait("rate", "known", "report", item=item, phrase=True)
     rating = Rating(a.value) if a.name == "rate" else Rating.KNOWN if a.name == "known" else Rating.REPORTED
     if rating == Rating.KNOWN:
@@ -84,7 +86,7 @@ def pick_meaning(p: Practice, item):
     return outcome
 
 
-def type_out(p: Practice, item, task, prompt, answer, draw):
+def type_out(p: Practice, item, task, answer, draw):
     """Letters typed one by one; Enter gives one away, though not straight after the question shows, when it is
     most likely meant to go on from the last one."""
     shown = time.monotonic()
@@ -97,7 +99,7 @@ def type_out(p: Practice, item, task, prompt, answer, draw):
         elif len(a.value or "") == 1:
             task.type(a.value.lower())
     result = task.result()
-    p.page.show(views.typed_result(p.title, p.progress, item, prompt, answer, result.clean))
+    p.page.show(views.typed_result(draw(), item, answer, result.clean))
     p.play(item, phrase=True)
     p.rest(PAUSE if result.clean else PAUSE_NOTE)
     return p.round.grade(item, result)
@@ -105,7 +107,7 @@ def type_out(p: Practice, item, task, prompt, answer, draw):
 
 def order(p: Practice, item, task=None):
     task = task or p.round.present(item)
-    return type_out(p, item, task, item.zh, item.en, lambda: views.ordering(p.title, p.progress, item.zh, task))
+    return type_out(p, item, task, item.en, lambda: views.ordering(p.title, p.progress, item.zh, task))
 
 
 def fill(p: Practice, item):
@@ -115,7 +117,7 @@ def fill(p: Practice, item):
         if not fill_in.goes_on(rebuilt):
             return rebuilt
     task = fill_in.filling
-    return type_out(p, item, task, task.prompt, task.text, lambda: views.filling(p.title, p.progress, task))
+    return type_out(p, item, task, task.text, lambda: views.filling(p.title, p.progress, task))
 
 
 def heard(p: Practice, log, chinese=False):

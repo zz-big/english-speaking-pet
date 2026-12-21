@@ -1,8 +1,11 @@
 from . import views
 from .page import Page
+from ..core.ports import BackupError
+from ..sessions.backups import Keeping
+from ..sessions.factory import Sessions
 from ..sessions.memory import Memories
-from ..sessions.settings import LEVELS, MOST_MINUTES, MOST_PER_DAY, PER_DAY, REMINDERS, SPEEDS, TIMINGS, Setting
-from ..texts import Errors, Settings
+from ..sessions.settings import CHOICES, LONGEST_NAME, MOST_MINUTES, MOST_PER_DAY, Setting
+from ..texts import Backups, Errors, Menu, Settings
 
 
 def choose(page: Page, title, options, current=None):
@@ -12,47 +15,30 @@ def choose(page: Page, title, options, current=None):
 
 
 def pick_deck(page: Page, setting: Setting, first=False):
-    page.show(views.decks(setting.decks(), setting.load().deck, first))
+    page.show(views.decks(setting.decks(), setting.load().deck, setting.load().pet_name, first))
     while (a := page.wait("pick", "back")).name != "pick":
         if not first:
             return
     setting.pick_deck(a.value)
 
 
-def pick_voice(page: Page, setting: Setting, first=False):
-    page.show(views.voice_choices(None if first else setting.load().silent))
+def pick_voice(page: Page, setting: Setting):
+    """Asked once, on the first run."""
+    page.show(views.voice_choices())
     while (a := page.wait("pick", "back")).name != "pick":
-        if not first:
-            return
+        pass
     setting.save(silent=bool(a.value))
 
 
-def pick_per_day(page: Page, setting: Setting):
-    now = str(setting.load().new_per_day)
-    n = choose(page, Settings.per_day_pick, [*((n, Settings.per_day_option.format(n=n)) for n in PER_DAY),
-                                             ("own", Settings.per_day_own)], now if now in PER_DAY else "own")
-    while n == "own":
-        page.show(views.ask(Settings.per_day_pick, Settings.per_day_range.format(most=MOST_PER_DAY), now))
+def own(page: Page, title, prompt, now, read):
+    """A number or a name typed by the learner, as `read` takes it; None when they give up."""
+    while True:
+        page.show(views.ask(title, prompt, str(now)))
         a = page.wait("answer", "back")
-        if a.name == "back" or not a.value.strip():
-            return
-        n = setting.per_day(a.value) or "own"
-    if n is not None:
-        setting.save(new_per_day=int(n))
-
-
-def pick_remind(page: Page, setting: Setting):
-    now = setting.load().remind_every
-    options = [*((m, Settings.reminds[m]) for m in REMINDERS), ("own", Settings.remind_own)]
-    every = choose(page, Settings.remind, options, now if now in REMINDERS else "own")
-    while every == "own":
-        page.show(views.ask(Settings.remind, Settings.remind_range.format(most=MOST_MINUTES), str(now)))
-        a = page.wait("answer", "back")
-        if a.name == "back" or not a.value.strip():
-            return
-        every = setting.remind_every(a.value) or "own"
-    if every is not None:
-        setting.save(remind_every=int(every))
+        if a.name == "back" or not (a.value or "").strip():
+            return None
+        if value := read(a.value.strip()):
+            return value
 
 
 def pick_model(page: Page, setting: Setting, kind):
@@ -68,34 +54,92 @@ def pick_model(page: Page, setting: Setting, kind):
         page.note(views.leaving(switched.leaving))
 
 
-def settings(page: Page, setting: Setting, speaker, memories: Memories):
+class App:
+    """What the settings page can change of the window itself, where there is such a thing."""
+
+    def __init__(self, login=None, dock=None, hide=None):
+        # Login; a function that shows the app in the Dock or takes it out; one that puts the cat away in the menu bar
+        self.login, self.dock, self.hide = login, dock, hide
+
+
+def settings(page: Page, sessions: Sessions, speaker, app: App, frame, restored):
+    """Most are changed where they stand; the others open a page. `frame` has the window show what was chosen,
+    `restored` is called once the learning records are a copy's."""
+    setting = sessions.setting()
     while True:
-        s = setting.load()
-        page.show(views.settings(setting.view()))
-        pick = page.wait("pick").value
-        if pick == "deck":
+        page.show(views.settings(setting.view(), (app.login.on, app.login.ready) if app.login else None,
+                                 setting.load().in_dock if app.dock else None, app.hide is not None))
+        a = page.wait("pick", "change")
+        if a.name == "change":
+            change(page, setting, app, *a.value)
+            frame()
+        elif a.value == "deck":
             pick_deck(page, setting)
-        elif pick == "per_day":
-            pick_per_day(page, setting)
-        elif pick == "chat_level":
-            if level := choose(page, Settings.chat_level, [(v, Settings.chat_levels[v]) for v in LEVELS],
-                               s.chat_level):
-                setting.save(chat_level=level)
-        elif pick == "speed":
-            if speed := choose(page, Settings.speed, [(v, Settings.speeds[v]) for v in SPEEDS], s.speed):
-                setting.save(speed=speed)
-        elif pick == "correct":
-            if timing := choose(page, Settings.correct, [(t, Settings.timings[t]) for t in TIMINGS], s.correct):
-                setting.save(correct=timing)
-        elif pick == "voice":
-            pick_voice(page, setting)
-        elif pick == "memory":
-            memory(page, memories)
-        elif pick == "remind":
-            pick_remind(page, setting)
+        elif a.value == "pet_name":
+            if name := own(page, Settings.pet_name, Settings.pet_name_rule.format(most=LONGEST_NAME),
+                           setting.load().pet_name, setting.pet_name):
+                setting.save(pet_name=name)
+                frame()
+                page.note(Menu.hello.format(name=name), "good")
+        elif a.value == "memory":
+            memory(page, sessions.memories())
+        elif a.value == "backups":
+            if backups(page, sessions.keeping()):
+                restored()
         else:
-            pick_model(page, setting, pick)
+            pick_model(page, setting, a.value)
         speaker.rate = setting.speech_rate()
+
+
+def change(page: Page, setting: Setting, app: App, name, value):
+    now = setting.load()
+    if value == "own":
+        value = own(page, Settings.per_day_pick, Settings.per_day_range.format(most=MOST_PER_DAY),
+                    now.new_per_day, setting.per_day) if name == "per_day" else \
+            own(page, Settings.remind, Settings.remind_range.format(most=MOST_MINUTES), now.remind_every,
+                setting.remind_every)
+        if value is None:
+            return
+    if name == "voice":
+        setting.save(silent=not value)
+    elif name == "per_day":
+        setting.save(new_per_day=int(value))
+    elif name == "remind":
+        setting.save(remind_every=int(value))
+    elif value in CHOICES.get(name, ()):
+        setting.save(**{name: value})
+    elif name == "in_dock" and app.dock:
+        setting.save(in_dock=bool(value))
+        app.dock(bool(value))
+    elif name == "shown" and app.hide:
+        app.hide()
+    elif name == "login" and app.login and app.login.ready:
+        try:
+            app.login.set(bool(value))
+        except OSError as e:
+            page.note(Settings.login_failed.format(error=e), "bad")
+
+
+def backups(page: Page, keeping: Keeping):
+    """True once the records are a copy's."""
+    while True:
+        copies = keeping.all()
+        page.show(views.backups(copies, keeping.folder))
+        if (a := page.wait("pick", "back")).name == "back":
+            return False
+        try:
+            if a.value == "make":
+                keeping.make()
+                page.note(Backups.made, "good")
+                continue
+            copy = next(b for b in copies if f"at:{b.name}" == a.value)
+            page.show(views.restore_ask(copy))
+            if page.wait("restore", "back").name == "restore":
+                keeping.restore(copy.name)
+                page.note(Backups.restored, "good")
+                return True
+        except BackupError as e:
+            page.note(Backups.failed.format(error=e), "bad")
 
 
 def memory(page: Page, memories: Memories):

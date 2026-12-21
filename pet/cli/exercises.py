@@ -88,7 +88,7 @@ def fill(p: Practice, item):
 
     def render(done, missed):
         return screens.fill_line(task.before, task.gap, task.after, task.spots[done], task.given, missed)
-    return type_out(p, item, task, task.prompt, task.text, render, screens.fill_keys(bool(task.given)))
+    return type_out(p, item, task, task.prompt, task.text, render, screens.fill_keys())
 
 
 def speak(p: Practice, item):

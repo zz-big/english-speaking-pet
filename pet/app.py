@@ -38,7 +38,7 @@ def main():
     except ConfigError as e:
         raise SystemExit(Errors.bad_config.format(problem=e)) from None
     try:
-        records = open_records(config.user_db, config.content_db)
+        records = open_records(config.user_db, config.content_db, config.backups)
     except LibraryMissing:
         raise SystemExit(Errors.no_library) from None
     except NewerDatabase:
@@ -63,7 +63,7 @@ def main():
         sessions = Sessions(records, models, chosen, hears=not TYPED)
         listener = None if TYPED else ear.Ear(models, FfmpegMicrophone(config.mic_input))
         if args.app:
-            desktop.run(sessions, listener, voice)
+            desktop.run(sessions, listener, voice, models.close)
         else:
             menu.run(sessions, Ear(listener) if listener else None, voice)
 

@@ -66,5 +66,9 @@ class Translation:
                 ui.bad(T.wrong)
             ui.show(screens.reference_line(q.reference))
         labels = screens.translated_keys(can_overrule=session.can_object(v, said), heard=turn is not None)
-        k = answer.key(labels, self.reader(q.english))
+        read = self.reader(session.english(q, v))
+        if read and to_english and not self.silent and (v.better or v.verdict != Judged.RIGHT):
+            read()  # the other way, it was heard with the question
+        k = answer.key(labels, read)
+        self.speaker.stop()
         session.record(q, v, said, answer.OBJECTIONS.get(k))
