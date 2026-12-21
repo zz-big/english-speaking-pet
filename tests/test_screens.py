@@ -29,7 +29,7 @@ from pet.sessions.background import Inline
 from pet.config import Config
 from pet.cli.chat import Chat
 from pet.storage.sql import CONTENT_SCHEMA
-from pet.core.model import ModelCall
+from pet.core.model import About, ModelCall
 from pet.core.ports import Heard, ModelError
 from pet.cli import exercises
 from pet.core.clock import FixedClock
@@ -281,6 +281,13 @@ api = "transcriptions"
         self.assertEqual(used, [["llm"], ["asr"]])
         s = records.settings.load()
         self.assertEqual((s.llm_model, s.asr_model), ("cloud", "builtin"))
+
+    def test_about(self):
+        records, _ = self.records()
+        records.settings.save(deck="daily")
+        about = About("1.2.3", "https://github.com/someone/taotao")
+        self.check("about", lambda: menu.run(Sessions(records, None, about=about), None, SayVoice(mute=True)),
+                   Keys(["6", "up", "enter", "esc", "esc", "esc", "enter"]))
 
     def test_studying(self):
         records, conn = self.records()

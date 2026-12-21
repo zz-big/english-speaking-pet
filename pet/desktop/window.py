@@ -4,6 +4,7 @@ import queue
 import signal
 import sys
 import threading
+import webbrowser
 from pathlib import Path
 
 import webview
@@ -164,7 +165,8 @@ class Desktop:
 
     def _drive(self, sessions, ear, speaker):
         tray = self.tray
-        app = App(Login(self.installed and self.installed.app), install=self.installed, quit=self.window.destroy)
+        app = App(Login(self.installed and self.installed.app), install=self.installed, quit=self.window.destroy,
+                  browse=webbrowser.open)
         if tray:
             app.dock = lambda on: tray.on_main(tray.dock, on)
             app.hide = lambda: tray.on_main(tray.hide, True)

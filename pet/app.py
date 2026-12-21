@@ -9,13 +9,13 @@ from .llm.models import ServerModels
 from .storage.store import LibraryMissing, NewerDatabase, open_records
 from .cli import menu, stats, uninstall
 from .cli.ear import Ear
-from .config import Config, ConfigError
+from .config import Config, ConfigError, about
 from .installed import Installed
 from .llm.download import ModelDownload
 from .voice import ear
 from .sessions.factory import Sessions
 from .sessions.settings import KINDS, ModelChoice
-from .texts import Errors, Uninstall
+from .texts import About, Errors, Menu, Uninstall
 
 WINDOWS = sys.platform == "win32"
 TYPED = sys.platform.startswith("linux")  # the terminal only, typed: no microphone or speech
@@ -26,6 +26,7 @@ def main():
     ap.add_argument("--mute", action="store_true", help=Errors.mute)
     ap.add_argument("--tech", action="store_true", help=Errors.tech)
     ap.add_argument("--app", action="store_true", help=Errors.app)
+    ap.add_argument("--version", action="version", version=f"{Menu.title} {about().version}", help=About.version_help)
     ap.add_argument("--uninstall", action="store_true", help=Uninstall.help)
     ap.add_argument("--keep-records", action="store_true", help=Uninstall.keep_help)
     args = ap.parse_args()
@@ -71,7 +72,7 @@ def main():
     with models:
         if not files.missing():
             models.start()
-        sessions = Sessions(records, models, chosen, hears=not TYPED, files=files)
+        sessions = Sessions(records, models, chosen, hears=not TYPED, files=files, about=about())
         listener = None if TYPED else ear.Ear(models, FfmpegMicrophone(config.mic_input))
         if args.app:
             desktop.run(sessions, listener, voice, models.close)

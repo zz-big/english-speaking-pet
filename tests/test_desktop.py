@@ -23,6 +23,7 @@ from zoneinfo import ZoneInfo
 
 from pet.core import profile
 from pet.core.clock import FixedClock
+from pet.core.model import About
 from pet.core.ports import BackupError, DownloadError, Heard, ModelError
 from pet.desktop import drill, login, menu, window
 from pet.desktop.ear import Ear
@@ -162,7 +163,7 @@ class Desktop(unittest.TestCase):
         return db.records()
 
     def play(self, name, records, moves, models=None, heard=(), learner=None, app=None,
-             files=None):
+             files=None, about=None):
         page = Played(moves, learner)
         said = iter(heard)
 
@@ -176,7 +177,7 @@ class Desktop(unittest.TestCase):
             for patch in learner.patches() if learner else ():
                 patches.enter_context(patch)
             try:
-                menu.Sitting(page, Sessions(records, models, files=files),
+                menu.Sitting(page, Sessions(records, models, files=files, about=about),
                              Ear(ear, page), SayVoice(mute=True),
                              app=app).run()
             except AssertionError as e:  # the script and the pages went different ways: show where
@@ -260,6 +261,16 @@ class Desktop(unittest.TestCase):
         records.backups.make = mock.Mock(side_effect=BackupError("full"))
         self.play(None, records, moves, app=App(install=install, quit=lambda: quit.append(True)))
         self.assertEqual((removed, len(quit)), ([True, False], 2))  # no copy: nothing goes
+
+    def test_about_opens_the_newest_release_and_the_repository(self):
+        records = self.records()
+        records.settings.save(deck="daily")
+        opened, home = [], "https://github.com/someone/taotao"
+        self.play("about", records, [("go", "settings"), ("pick", "about"), ("update", None), ("github", None)],
+                  app=App(browse=opened.append), about=About("1.2.3", home))
+        self.assertEqual(opened, [f"{home}/releases/latest", home])
+        page = self.play(None, records, [("go", "settings"), ("pick", "about")], about=About("1.2.3"))
+        self.assertEqual(json.loads(page.lines[-1])["view"]["buttons"], [])  # nowhere to go yet
 
     def test_the_models_are_fetched_before_anything_else(self):
         records = self.records()

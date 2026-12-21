@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlparse
 
+from .core.model import About
+
 CODE = Path(__file__).resolve().parent.parent  # in the packaged app, the folder its files are in
 PACKAGED = getattr(sys, "frozen", False)
 
@@ -22,6 +24,13 @@ def _home():
 
 
 HOME = _home()
+
+
+def about():
+    project = _read(CODE / "pyproject.toml")["project"]
+    return About(project["version"], project.get("urls", {}).get("Repository", ""))
+
+
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
 ASR_APIS = ("chat", "transcriptions")
 

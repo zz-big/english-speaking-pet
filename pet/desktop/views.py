@@ -10,7 +10,7 @@ from ..sessions.translate import Verdict
 from ..sessions.settings import (COATS, LEVELS, LIVELINESS, PER_DAY, PET_SIZES, REMINDERS, SPEEDS, THEMES, TIMINGS,
                                  VOICES)
 from ..sessions.views import Ahead, MenuView, SettingsView, SkillView, StatsView, Studied, WordView
-from ..texts import (App, Articles, Backups, Chat, Common, Detail, Drill, Errors, Exercises, Fetching, Memory,
+from ..texts import (About, App, Articles, Backups, Chat, Common, Detail, Drill, Errors, Exercises, Fetching, Memory,
                      Menu, Settings, Stats, Summary, Translate, Tray, Uninstall, in_chinese)
 
 
@@ -216,7 +216,7 @@ def with_own(options, value):
     return [*options, ("own", Settings.own_value.format(n=value) if own else Settings.own)], "own" if own else value
 
 
-def settings(v: SettingsView, login=None, dock=None, can_hide=False, installed=False):
+def settings(v: SettingsView, login=None, dock=None, can_hide=False, installed=False, about=None):
     """`login` is (on, ready) and `dock` whether the app is in the Dock, where there are such things."""
     chosen = v.chosen
     per_day, days = with_own([(int(n), n) for n in PER_DAY], chosen.new_per_day)
@@ -235,6 +235,8 @@ def settings(v: SettingsView, login=None, dock=None, can_hide=False, installed=F
     if v.models:
         data += [link("llm", Settings.llm, model_label("llm", v.models[0])),
                  link("asr", Settings.asr, model_label("asr", v.models[1]))]
+    if about:
+        data.append(link("about", About.title, about.version))
     if installed:
         data.append(link("uninstall", Uninstall.title))
     rows = {"study": [link("deck", Settings.deck, v.deck, v.deck_note),
@@ -266,6 +268,12 @@ def backups(copies, folder):
 def restore_ask(copy):
     return message(Backups.title, [Backups.ask.format(at=copy.at)],
                    [button("back", Common.cancel, "esc"), button("restore", Backups.restore, "enter", primary=True)])
+
+
+def about(it):
+    return message(About.title, [About.version.format(version=it.version)],
+                   [button("update", About.update, "enter", primary=True),
+                    button("github", About.github)] if it.repository else [])
 
 
 def uninstall(folder, forget):

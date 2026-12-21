@@ -286,6 +286,8 @@ Linux 的终端版只打字：不录音、不朗读，也不加载语音识别�
 
 安装：`scripts/install.sh`（macOS、Linux）和 `scripts/windows/install.ps1` 下载这个系统的包，校验、试运行后换掉旧的程序，在 `~/.local/bin` 放 `talk`，Windows 再建开始菜单项。App 正开着时不动；不覆盖不是自己的 `talk`。早先的安装把程序源码和数据放在一起，安装脚本认出后只留下数据。在源码目录里运行同一个脚本，就先打包再安装。`install.ps1` 只用 ASCII，因为 Windows PowerShell 读下载来的脚本时用别的编码。推一个和 `pyproject.toml` 版本相同的标签（如 `v0.1.0`），`.github/workflows/release.yml` 就在各系统上检查、打包，再生成 Release 草稿，由人看过后发布。
 
+更新：版本号和仓库地址只写在 `pyproject.toml`（`version`、`[project.urls] Repository`），App 和安装脚本都从这里取。「关于」里的检查更新在浏览器里打开最新的 Release，那里有更新内容和安装命令；退出 App 再运行一次就更新了。
+
 图标由 `scripts/icon.py` 从姿势图 `cat-alert.png` 加上球生成 `assets/icon.png`、`.ico`、`.icns` 和 `menubar.png`（`.icns` 要在 macOS 上用 `iconutil`），生成结果提交进仓库。
 
 卸载：在 App 的设置里，或运行 `talk --uninstall`。`Installed.remove` 起一个独立的进程跑包里的 `scripts/uninstall.sh` 或 `uninstall.ps1`，自己退出，脚本等它结束再删。

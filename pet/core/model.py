@@ -259,3 +259,14 @@ class Tech:
     votes: dict = field(default_factory=dict)
     overruled: tuple[Overruled, ...] = ()
     calls: tuple[CallStat, ...] = ()
+
+
+@dataclass(frozen=True)
+class About:
+    version: str
+    repository: str = ""  # its page on GitHub, once it has one
+
+    @property
+    def latest(self):
+        """The newest release: what changed and the command that updates to it."""
+        return f"{self.repository}/releases/latest" if self.repository else ""

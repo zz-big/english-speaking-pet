@@ -1,5 +1,6 @@
 from . import views
 from .page import Page
+from ..core.model import About
 from ..core.ports import BackupError
 from ..sessions.backups import Keeping
 from ..sessions.factory import Sessions
@@ -57,10 +58,12 @@ def pick_model(page: Page, setting: Setting, kind):
 class App:
     """What the settings page can change of the window itself, where there is such a thing."""
 
-    def __init__(self, login=None, dock=None, hide=None, install=None, quit=None):
+    def __init__(self, login=None, dock=None, hide=None, install=None, quit=None, browse=None):
         # Login; a function that shows the app in the Dock or takes it out; one that puts the cat away in the menu bar;
-        # what takes the installed app away; one that ends the app
+        # what takes the installed app away; one that ends the app;
+        # one that opens an address in the browser
         self.login, self.dock, self.hide, self.install, self.quit = login, dock, hide, install, quit
+        self.browse = browse
 
 
 def settings(page: Page, sessions: Sessions, speaker, app: App, frame, restored):
@@ -70,7 +73,7 @@ def settings(page: Page, sessions: Sessions, speaker, app: App, frame, restored)
     while True:
         page.show(views.settings(setting.view(), (app.login.on, app.login.ready) if app.login else None,
                                  setting.load().in_dock if app.dock else None, app.hide is not None,
-                                 app.install is not None))
+                                 app.install is not None, sessions.about))
         a = page.wait("pick", "change")
         if a.name == "change":
             change(page, setting, app, *a.value)
@@ -88,6 +91,8 @@ def settings(page: Page, sessions: Sessions, speaker, app: App, frame, restored)
         elif a.value == "backups":
             if backups(page, sessions.keeping()):
                 restored()
+        elif a.value == "about":
+            about(page, app, sessions.about)
         elif a.value == "uninstall":
             uninstall(page, app, sessions.keeping())
         else:
@@ -122,6 +127,12 @@ def change(page: Page, setting: Setting, app: App, name, value):
             app.login.set(bool(value))
         except OSError as e:
             page.note(Settings.login_failed.format(error=e), "bad")
+
+
+def about(page: Page, app: App, it: About):
+    page.show(views.about(it))
+    while (a := page.wait("update", "github", "back")).name != "back":
+        app.browse(it.latest if a.name == "update" else it.repository)
 
 
 def uninstall(page: Page, app: App, keeping: Keeping):

@@ -14,7 +14,7 @@ binaries = [(str(f), "llama") for f in LLAMA.iterdir()
 if FFMPEG:
     binaries.append((FFMPEG, "bin"))
     licenses = [f for f in Path(FFMPEG).parent.parent.iterdir() if f.name.startswith(("COPYING", "LICENSE"))]
-datas = [(str(ROOT / "data/content.db"), "data"), (str(ROOT / "dictionary/licenses"), "licenses/dictionary"),
+datas = [(str(ROOT / "pyproject.toml"), "."), (str(ROOT / "data/content.db"), "data"), (str(ROOT / "dictionary/licenses"), "licenses/dictionary"),
          (str(ROOT / "dictionary/LICENSE.md"), "licenses/dictionary"), (str(ROOT / "LICENSE"), "licenses")]
 if FFMPEG:
     datas += [(str(f), "licenses/ffmpeg") for f in licenses]

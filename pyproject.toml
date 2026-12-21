@@ -12,7 +12,7 @@ dependencies = [
 ]
 
 [project.urls]
-Repository = "https://github.com/zz-big/english-speaking-pet"  # the installers point there
+Repository = "https://github.com/zz-big/english-speaking-pet"  # About and the installers point there
 
 [dependency-groups]
 # uv run --group dev ruff check .

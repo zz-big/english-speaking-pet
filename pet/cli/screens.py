@@ -1,6 +1,6 @@
 import re
 
-from ..texts import (Articles, Backups, Chat, Common, Detail, Done, Drill, Errors, Exercises, Fetching, Input,
+from ..texts import (About, Articles, Backups, Chat, Common, Detail, Done, Drill, Errors, Exercises, Fetching, Input,
                      Memory, Menu, Review, Settings, Stats, Summary, Tech, Translate, in_chinese)
 from .ui import blue, bold, dim, focus, green, keys, red, typed
 from .view import Screen, column, width
@@ -115,7 +115,7 @@ def options(title, labels, current, back, at):
     return Screen(title, tuple(rows), list_keys(Common.ok, back))
 
 
-def settings_rows(v: SettingsView, hears=True):
+def settings_rows(v: SettingsView, hears=True, about=None):
     """(group, name, label, value) in the order shown; the name says what Enter on the row changes."""
     rows = [("study", "deck", Settings.deck, f"{v.deck}  {dim(v.deck_note)}"),
             ("study", "per_day", Settings.per_day,
@@ -129,17 +129,24 @@ def settings_rows(v: SettingsView, hears=True):
     if v.models:
         rows += [("data", "llm", Settings.llm, model_label("llm", v.models[0])),
                  ("data", "asr", Settings.asr, model_label("asr", v.models[1]))]
+    if about:
+        rows.append(("data", "about", About.title, about.version))
     return rows if hears else [r for r in rows if r[1] not in ("voice", "asr")]
 
 
-def settings(v: SettingsView, at, hears=True):
+def settings(v: SettingsView, at, hears=True, about=None):
     lines, group = [], None
-    for n, (g, _, label, value) in enumerate(settings_rows(v, hears)):
+    for n, (g, _, label, value) in enumerate(settings_rows(v, hears, about)):
         if g != group:
             lines += [*([""] if group else []), dim(Settings.groups[g])]
             group = g
         lines.append(column(f"{pointer(n == at)} {n + 1:>2}  {label}", value, LABELS + 7))
     return Screen(Settings.title, tuple(lines), list_keys(Settings.change))
+
+
+def about(it):
+    links = (f"{About.update}  {it.latest}", f"{About.github}  {it.repository}") if it.repository else ()
+    return Screen(About.title, (About.version.format(version=it.version), *links), {})
 
 
 def backups(copies, folder, at):

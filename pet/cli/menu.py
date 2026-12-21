@@ -81,8 +81,8 @@ def settings(sessions: Sessions, speaker):
     setting, hears, at = sessions.setting(), sessions.hears, 0
     while True:
         view, s = setting.view(), setting.load()
-        names = [name for _, name, _, _ in screens.settings_rows(view, hears)]
-        k, at = ui.pick(partial(screens.settings, view, hears=hears), len(names), at)
+        names = [name for _, name, _, _ in screens.settings_rows(view, hears, sessions.about)]
+        k, at = ui.pick(partial(screens.settings, view, hears=hears, about=sessions.about), len(names), at)
         if k == "esc":
             return
         if k != "enter":
@@ -108,6 +108,9 @@ def settings(sessions: Sessions, speaker):
         elif pick == "backups":
             if backups(sessions.keeping()) and sessions.first_run():  # its deck is no longer in the library
                 pick_deck(setting, first=True)
+        elif pick == "about":
+            ui.draw(screens.about(sessions.about))
+            ui.press({"esc": Common.back}, gap=True)
         else:
             pick_model(setting, pick)
         apply_speed(setting, speaker)

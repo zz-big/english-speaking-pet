@@ -185,6 +185,14 @@ class Backups:
     failed = "没有成功，现在的记录没有变：{error}"
 
 
+class About:
+    title = "关于"
+    version = "版本 {version}"
+    update = "检查更新"
+    github = "GitHub"
+    version_help = "显示版本"
+
+
 class Uninstall:
     title = "卸载"
     ask = "删掉程序和模型。"
