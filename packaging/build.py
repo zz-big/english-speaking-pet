@@ -99,6 +99,7 @@ def main(out):
     out.mkdir(parents=True, exist_ok=True)
     base = out / f"taotao-{version}-{kind}"
     packed = Path(shutil.make_archive(str(base), "zip" if sys.platform == "win32" else "gztar", BUILD / "dist", made))
+    shutil.rmtree(BUILD / "dist")  # or the computer finds a second Taotao beside the installed one
     Path(f"{packed}.sha256").write_text(f"{sha256(packed)}  {packed.name}\n", newline="\n")
     for script in ("install.sh", "install.ps1"):
         text = (ROOT / "packaging" / script).read_text(encoding="utf-8")
