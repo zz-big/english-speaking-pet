@@ -19,7 +19,8 @@ FINE = 8  # the pose is redrawn this much finer, so its edge stays sharp at 1024
 INK, GROUND = (17, 17, 17), (247, 241, 234)
 # The icon's square, its corners and the drawing's width, as parts of the icon's side.
 TILE, CORNER, WIDE = 0.8, 0.18, 0.64
-MENU_BAR = (84, 51)  # three times its size in points, see pet/desktop/macos.py
+MENU_BAR = (60, 51)  # three times its size in points, see pet/desktop/macos.py; narrow, as a full menu bar hides it
+BEFORE = 2  # empty columns left of the cat in it; right of it the tail needs more to wag
 STANDING = 45  # the height of the cat in it, standing; pleased, its ears reach higher
 TAIL = (1090, 510)  # where the tail joins the body, in the drawing of POSE
 ASSETS = ROOT / "assets"
@@ -119,13 +120,21 @@ def wagged(ink, degrees):
     return np.maximum(ink - tail, bent)
 
 
+def alone(ink):
+    """The drawing without the ball, which an empty column parts from the cat."""
+    return ink[:, np.flatnonzero(~ink.any(axis=0))[0]:]
+
+
 def menu_bar(ink, plain):
-    """Black on nothing, for macOS to tint; every picture at one scale, that at which `plain`, the cat standing, is
-    STANDING high, the ball in one place."""
+    """The cat alone, black on nothing, for macOS to tint; every picture at one scale, that at which `plain`, the cat
+    standing, is STANDING high, and in one place."""
+    ink = alone(ink)
+    ink = ink[:, np.flatnonzero(alone(plain).any(axis=0))[0]:]
     width, height = MENU_BAR
     scale = len(plain) / STANDING
     room = np.zeros((round(height * scale), round(width * scale)))
-    left = (room.shape[1] - plain.shape[1]) // 2
+    left = round(BEFORE * scale)
+    ink = ink[:, :room.shape[1] - left]
     room[-ink.shape[0]:, left:left + ink.shape[1]] = ink
     cover = fitted(room, width, height, width)
     return png(np.dstack([np.zeros((height, width, 3)), cover * 255]))

@@ -7,7 +7,7 @@ from PyObjCTools import AppHelper
 
 ASSETS = Path(__file__).resolve().parents[2] / "assets"  # drawn by scripts/icon.py
 ICON = ASSETS / "icon.icns"
-MARK_SIZE = (28, 17)  # points
+MARK_SIZE = (20, 17)  # points
 REST = "menubar"
 # What the cat in the menu bar does: its picture, how many points off the ground, and for how many seconds.
 WAG = [("menubar-left", 0, .16), (REST, 0, .1), ("menubar-right", 0, .16), (REST, 0, .1)] * 3
