@@ -13,6 +13,7 @@ const app = (() => {
   let here = {};           // what a view does itself when one of its buttons is pressed, by action
   let eventHandler = null; // a view's own events
   let listening = false;
+  let asked = false; // to listen, and it has not begun: the system may be asking for the microphone
   let away = false; // folded by the window losing focus, to open again when it comes back
   let backAt = 0;
 
@@ -60,6 +61,7 @@ const app = (() => {
 
   function send(name, value = null) {
     lastActive = Date.now();
+    if (name === "talk") asked = true;
     if (api) api.act(name, value);
   }
 
@@ -147,7 +149,7 @@ const app = (() => {
     shown = view;
     keyHandler = eventHandler = null;
     here = {};
-    listening = false;
+    listening = asked = false;
     document.body.classList.remove("busy");
     mood();
     const body = VIEWS[view.kind](view);
@@ -211,6 +213,8 @@ const app = (() => {
   function take(event) {
     if (event.kind === "listening") {
       listening = event.on;
+      asked = false;
+      if (listening && folded) open(); // never recording out of sight
       mood();
       for (const mic of document.querySelectorAll(".mic")) {
         mic.classList.toggle("on", listening);
@@ -503,6 +507,7 @@ const app = (() => {
   function foldUp() {
     away = false;
     if (folded) return;
+    if (listening) send("stop");
     // A step's end counts down into the next one: folded away, the learner is not going on.
     const home = shown && shown.soon && shown.buttons.find((b) => b.action === "back");
     if (home) press(home);
@@ -1079,10 +1084,11 @@ const app = (() => {
   };
 
   // Out of the way while the learner works elsewhere: folded when the window loses focus, opened again where it was
-  // when it comes back, unless the cat is asking something then. Not while the microphone is on.
+  // when it comes back, unless the cat is asking something then. Not while the microphone is on, or
+  // about to be: the system's question about it takes the focus.
   // On macOS the page is not always told, so the window says so itself (`front`).
   function leave() {
-    if (folded || listening) return;
+    if (folded || listening || asked) return;
     foldUp();
     away = true;
   }
