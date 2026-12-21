@@ -47,127 +47,106 @@
 
 ## 3. 模块
 
+每个模块一句话：它负责什么，以及代码里看不出的原因。方法、参数和字段以代码为准。
+
 ### 核心（`pet/core/`）
 
 | 模块 | 职责 |
 |---|---|
-| `model.py` | 各层之间传递的不可变值：`Item`、`Memory`、`Settings`、`Deck`、`Phrase`、统计行、文章的 `Article`、`Paragraph` 等。`sqlite3.Row` 和松散的 dict 不会传出存储层 |
-| `ports.py` | 接口：`Recognizer`、`ChatModel`、`StructuredModel`（合起来是 `Models`）、`ModelFiles`（内置模型的下载）、`Voice`、`Microphone`、`Scheduler`，以及学习者数据 `Records` 的各部分：`library`、`progress`（又分 `Queue`、`Answers`、`Memories` 三个接口，各处只用自己那份）、`settings`、`turns`、`stats`、`articles`、`calls`、`profile`、`backups` 和 `clock`；还有各种错误，模型的都是 `ModelError` 的一种 |
-| `rules.py` | 学习规则和共用的枚举（`StrEnum`）：存进数据库或跨层传递的取值都在这里，由 `test_specs` 的表格固定。练习插件可以登记 `Step` 之外的新步骤，所以 `Item.step` 仍是字符串 |
-| `process.py` | `DETACHED`：启动外部程序（模型服务、录音、朗读）的共用参数 |
-| `clock.py` | 时间：`Clock` 给出现在（带时区的 UTC）和本地时区，学习日（本地凌晨 4 点切分）和它的起止只在这里算；测试注入 `FixedClock`。时间在各层之间是 `datetime`，只在存储层和 UTC ISO 文本互转 |
-| `profile.py` | 关于学习者的事：`merge(观察, 决定)` 得出当前事实和要确认的改动，`current()` 选出今天还用得上的 |
-| `memory.py` | 基于 `Scheduler` 的评分规则：每项能力每个学习日只评一次，复习顺序 |
-| `agenda.py` | `Agenda`（由它用到的六个接口构造）：从学习记录取材料交给 `coach` 的规则，自己不做取舍——到期的复习、新内容、今天练过多少、上次翻错的、快忘的、常犯的错。每次要用时重新读，因为前一步的作答会改变它 |
-| `coach.py` | 规划规则（纯函数）：今天还差几个新内容、练习里要说哪些、下一步做什么、翻译选题、聊天目标、练习重点、开场话题 |
-| `context.py` | 上下文预算：按字符估算 token，聊天什么时候把旧句子压成提要、提要没写好时发哪几句，文章一段该带哪些术语，学习者卡放几条 |
-| `text.py` | 文本规范化和匹配，用于比对口头回答；粘贴文本的分段、标题和语言判断（`split_article`） |
+| `model.py` | 各层之间传递的不可变值；`sqlite3.Row` 和松散的 dict 不会传出存储层 |
+| `ports.py` | 各层要实现的接口和错误；模型的错误都是 `ModelError` 的一种。学习者的数据 `Records` 按用途拆成许多小接口，各处只拿自己那份 |
+| `rules.py` | 学习规则，和存进数据库或跨层传递的枚举。练习插件可以登记新步骤，所以 `Item.step` 仍是字符串 |
+| `clock.py` | 现在是几点、学习日从哪到哪（本地凌晨 4 点切分），只在这里算 |
+| `profile.py` | 把关于学习者的观察和决定合并成当前事实、要确认的改动 |
+| `memory.py` | 评分规则：每项能力每个学习日只评一次，复习顺序 |
+| `agenda.py` | 从学习记录取出规划要的材料，自己不做取舍；每次要用时重新读，因为前一步的作答会改变它 |
+| `coach.py` | 规划规则，都是纯函数，见 [agent.md](agent.md) 第 5 节 |
+| `context.py` | 上下文预算：聊天何时压缩、文章带哪些术语、学习者卡放几条 |
+| `text.py` | 比对口头回答用的文本规范化；粘贴文本的分段、标题和语言判断 |
+| `process.py` | 启动外部程序（模型服务、录音、朗读）的共用参数 |
 
 ### 存储（`pet/storage/`）
 
-| 模块 | 实现 | 依靠 |
-|---|---|---|
-| `sql.py` | — | 两个建表语句和全部查询，都是具名常量；直接写在查询里的值（如 `'recall_zh'`）必须是应用确实会存的值，由 `test_specs` 检查 |
-| `store.py` | `Records` | SQLite：打开 `user.db`（先按版本迁移，见下文），以只读方式挂上 `content.db`，把下面各部分装成 `Records`；一个连接加一把锁，聊天后台线程记录模型调用时不会插进别的事务 |
-| `rows.py` | — | 行和值之间的转换：时间按 UTC ISO 文本存（`stamp`），读出时转回 `datetime`；文本读出时先变成可打印的 |
-| `learning.py` | `Library`、`Progress`、`SettingsStore` | 词条、学习进度和作答记录、设置 |
-| `logs.py` | `TurnLog`、`Statistics`、`CallLog`、`Profile` | 说过的话和纠错、统计、模型调用、关于学习者的观察和决定 |
-| `articles.py` | `Articles` | 文章、段落译文和术语 |
-| `backups.py` | `Backups` | 用 SQLite 自带的备份把整个 `user.db` 复制到备份文件夹（先写 `.part`，完整了才改名），列出能打开的完整备份，恢复时反向复制进正在用的连接，再按版本迁移；失败抛 `BackupError`，现有记录不变 |
-| `fsrs.py` | `Scheduler` | `fsrs` 包；记忆状态以不透明的 `card` 存进 `skill` 表 |
+| 模块 | 职责 |
+|---|---|
+| `sql.py` | 建表语句、迁移和全部查询，都是具名常量；直接写在查询里的值由 `test_specs` 检查是应用确实会存的值 |
+| `store.py` | 打开两个数据库，把下面各部分装成 `Records`。一个连接加一把锁，后台线程记录模型调用时不会插进别的事务 |
+| `rows.py` | 行和值之间的转换：时间存成 UTC ISO 文本，读出的文本先变成可打印的 |
+| `learning.py`、`logs.py`、`articles.py` | 词条、进度和设置；说过的话、统计、模型调用和关于学习者的观察；文章 |
+| `backups.py` | 整个 `user.db` 的备份和恢复，见第 4 节 |
+| `fsrs.py` | 用 `fsrs` 包安排复习；记忆状态对其他模块不透明 |
 
-### 本地模型（`pet/llm/`）
-
-| 模块 | 实现 | 依靠 |
-|---|---|---|
-| `llama.py` | — | 启动、等待、停止 llama-server 进程；HTTP 请求和流式读取 |
-| `models.py` | `Models` | 自己启动的 llama-server，或任何 OpenAI 兼容服务；两个通道（聊天、检查）；结构化回答按 schema 检查字段、类型、枚举和数组个数上限，不合格抛 `MalformedAnswer`，schema 之外的字段丢掉；回答写满长度上限时抛 `Truncated`（流式的先给完已有的部分）；启动不了 llama-server 时抛 `ModelError`；把录音打包成 wav 发给语音识别 |
-| `download.py` | `ModelFiles` | 内置模型的清单（路径、来源、大小、校验值，只写在这里）；断点续传，校验后才放到位 |
-
-### 语音（`pet/voice/`）
+### 本地模型和语音（`pet/llm/`、`pet/voice/`）
 
 | 模块 | 职责 |
 |---|---|
-| `audio.py` | `Microphone`、`Voice`：ffmpeg 录音（只在内存里，找不到 ffmpeg 时抛 `MicrophoneError`）、朗读（`Speaker` 一次说一行、可打断；macOS 的 `SayVoice` 用 `say`，Windows 的 `SapiVoice` 用 SAPI；见第 8 节） |
-| `ear.py` | 一次录音到文字：`listen(wait)` 先确认模型能用，开始录，`wait()` 返回时停止并识别；`wait()` 抛出异常就丢掉这段录音。总是返回一个 `Heard`（`core/ports.py`）：文字或出了什么问题（没有模型、没有麦克风、没听到、环境太吵），以及识别耗时和说完的时刻 |
+| `llm/llama.py` | llama-server 进程的启动、等待和停止，HTTP 请求和流式读取 |
+| `llm/models.py` | 模型端口的实现，后面是自己启动的 llama-server 或任何 OpenAI 兼容服务；结构化回答不合 schema、回答写满长度上限，各抛一种错误 |
+| `llm/download.py` | 内置模型的清单（路径、来源、大小、校验值，只写在这里）和下载 |
+| `voice/audio.py` | 录音（只在内存里）和朗读（一次说一行、可打断），平台差别见第 8 节 |
+| `voice/ear.py` | 一次录音到文字。总是返回结果：文字，或出了什么问题（没有模型、没有麦克风、没听到、环境太吵） |
 
 ### Agent（`pet/agent/`）
 
-给模型的每一项任务一个函数：提示词、要求的输出格式和结果解析，见 [agent.md](agent.md)。只通过 `core` 的模型端口调用；什么时候调用、结果怎么用由会话决定。提示词常量按任务命名：`<TASK>_PROMPT`、`<TASK>_INPUT`、`<TASK>_SCHEMA`。
-
-| 模块 | 职责 |
-|---|---|
-| `runtime.py` | `Runner`：`ask(task, …)`、`chat(task, …)`，重试和记录；流式调用在读完、出错或被中途放弃时记录 |
-| `judge.py` | 把回答和参考答案比对判分（说出来、翻译） |
-| `correct.py` | 聊天的语法检查和解释（附错误类型） |
-| `memory.py` | `extract`：从学习者的话里找出关于自己的事，原话对不上聊天记录的丢掉 |
-| `chat.py` | 聊天对象的人设（含它是只小猫、叫什么名字，各等级的说话要求、学习者卡、练习重点、目标短语、前情提要），流式的 `open`、`reply`、`easier`，把流式回复切成句子 |
-| `assist.py` | 聊天里的结构化小任务：`hint`、`translate_line`、`summarize`（前情提要） |
-| `render.py` | `render` 文章一段的翻译：前一段原文和译文作为前一轮对话附上，这一段用到的术语写进系统提示，流式返回；`terms` 从译好的一段里提取术语，只留两边文本里都有的 |
+给模型的每一项任务一个函数，含提示词、输出格式和结果解析，见 [agent.md](agent.md)。什么时候调用、结果怎么用由会话决定。所有任务都经过 `runtime.py`，由它重试和记录。提示词常量按任务命名：`<TASK>_PROMPT`、`<TASK>_INPUT`、`<TASK>_SCHEMA`。
 
 ### 会话（`pet/sessions/`）
 
-每个功能的流程只写在这里：出什么题、怎么判、记什么、接下来是什么。界面调用会话的方法，拿回数据照着显示；会话不读按键、不画界面、不用文案，也不知道是哪个界面在用它。
-
-| 模块 | 提供 |
-|---|---|
-| `study.py` | `Studying`：`rounds()` 给出这一批的到期卡片和新卡片两轮，`finish()` 在两轮做完后给出 `Finished`（今天学了几个、能接着学几个、词书是否学完）并排好下一批 |
-| `test.py` | `Testing`：`anything()`、`rounds()` 按顺序给出各学习步骤和到期复习的轮次（到了才计算，前一轮会推进内容）、`one(item)` 单独练一个 |
-| `quiz.py` | `Quizzing`：收起时小猫出的题。`ask(silent)` 先找今天学过、停在「选意思」这一步的，再找到期的识别复习，刚问过的跳过一次；用「选意思」练习出选项，`answer(picked)` 按学习或复习轮次记下并返回正确选项；`greeting()` 按当地时间和今天还剩什么选招呼（`Greeting`） |
-| `rounds.py` | `Round` / `Cards`：一轮里的排队，界面只通过它接触练习。`next()` 给下一个内容，`present()` 给作答前要显示的东西，`judge()` 先判口述，`grade()` 把答案和异议变成结果，`record()` 记录作答、决定是否重出、推进步骤 |
-| `pacing.py` | 练习的节奏，各界面共用：答对答错后停多久、例句最多等多久、刚出题时多久内不给提示 |
-| `exercises/` | 每种练习一个模块，`@register` 注册，只有逻辑。都有两个方法：`present(item)` 给出作答前要显示的东西，`grade(item, given, objection)` 给出结果（`Outcome`：判了分是 `Score`，没有分是 `Result` 里的 `UNJUDGED` / `KNOWN` / `REPORTED`）。`order`、`fill` 给出逐字母的输入状态 `Typing`，`say` 多一个 `judge()` |
-| `translate.py` | `Translating`：本轮题目，`next()` 按顺序给下一题（用时从这里算起）和 `progress`，`judge(question, said)`、`heard()`、`record(question, verdict, said, objection)`（异议和听错标记在这里处理），统计做了几句、对了几句 |
-| `conversation.py` | `Conversation`：模型看到的对话，一个不可变值（各行、前情提要、说过的目标词）。每次改动都返回新值，撤回就是回到这一轮之前的值；提要盖住的那几行变了就丢弃 |
-| `chat.py` | `Chatting`：聊天的流程，把下面三件事和 `Conversation` 串起来。`view()` 给界面一个 `ChatView`；`open()` 开场、`turn(text, voice)` 一轮对话，都按显示顺序交出事件（`Event`），界面用 `match` 逐种显示（`test_specs` 检查一种不漏） |
-| `last_line.py` | `LastLine`：对方最后一句的中文。初级当场给，中级起在学习者想的时候后台做好、答完再给；只给一次，撤回时作废 |
-| `checking.py` | `Checker`：语法检查和纠错。学习者说话时在后台检查（`LearnerLine` 记着每一轮），按设置当场给出或在结束时给 `Review`：最多解释三条（`Correction`，带错误类型），`vote()` 记下评价，投“有用”时和词条一起写入 |
-| `remembering.py` | `Remembering`：结束时在后台提取学习者说到的自己，`result()` 给出新记住的和要确认的改动（`Remembered`） |
-| `about_learner.py` | `AboutLearner`：它记得的关于学习者的事，每次都从观察和决定重建，聊天、提取和设置页都从这里取：事实 `facts()`、今天用得上的 `current()`、待确认 `waiting()`，记下新观察 `learn()`、`confirm()`、`forget()`，最近 30 天常犯的错 `mistakes()` |
-| `judging.py` | 说出来和翻译共用：`verdict_on()` 请模型判一句，得出 `Verdict`（模型失败是 `UNJUDGED`）；`HeardAnswer` 记下说的话，学习者说听错了就标记 |
-| `desk.py` | `Desk`：练习、翻译和聊天读写的那几部分学习记录（`library`、`progress`、`turns`、`clock`） |
-| `stats.py` | `Stats`：统计页数据 `summary()`、单个内容 `detail()`、遗忘曲线 `curve()`、技术数据 `tech()` |
-| `settings.py` | `Setting`：设置页数据 `view()`、各项选项、保存、语速、按目标列词书；`ModelChoice`：配置里有哪些模型、当前用哪个、缺哪些文件、数据会不会发到别处（`Leaving`）、切换（`Switched`） |
-| `backups.py` | `Keeping`：列出、制作备份，恢复（先备份现在的记录，再留住属于这台电脑的设置 `HERE`） |
-| `today.py` | 主菜单 / 首页数据 `today()`、一步练完后接着做哪一步 `after()`（刚离开的那一步还有事要做时回菜单）、默认是否静音、是否第一次运行 |
-| `background.py` | `Background`：后台模型任务的唯一入口，`submit()` 和 `close()`；`Inline` 是测试用的同步版本 |
-| `factory.py` | `Sessions`：把学习记录拆开，每个会话只拿它用到的接口（`Desk`、`Agenda` 或单个接口），再加上模型；是界面拿到的唯一东西。整份 `Records` 只在这里和各个 `of()` 里拆开（`test_layers` 检查） |
-| `views.py` | 各页面的数据结构：`MenuView`、`Ahead`（一步练完后的下一步）、`SettingsView`、`StatsView`、`SkillView` |
-| `articles.py` | `Reading`：文章的列表、粘贴、打开、改名和删除；`translate()` 逐段翻译还没有译文的段落，以 `Rendered` 事件交出，每段译好就写回，失败即停，下次从这里接着翻；`look_up()` 查词典，`add_word()` 加入学习。`OpenArticle`：正在读的一篇，各界面共用的状态（各段译文、翻译到哪、哪段失败、视图、标题），改动时和存下的保持一致 |
-
-耗时的结果以生成器交给界面：聊天的一轮是事件流，回复逐句 `yield`，界面边收边显示、边朗读；模型失败也是一个事件，会话自己把这一轮撤出对话。中文翻译、语法检查、前情提要、提取学习者信息和文章术语都交给会话的 `Background`（`sessions/background.py`，一次只跑一件，给前台留出另一个模型槽位），界面在需要时取结果；测试里换成 `Inline`，提交即执行，不用等线程。界面只把按键翻译成动作（比如 `q` → `Objection.MISHEARD`），一轮要调用什么、出错后怎么收拾都由会话决定。
-
-### 界面
+每个功能的流程只写在这里：出什么题、怎么判、记什么、接下来是什么。会话不读按键、不画界面、不用文案，也不知道是哪个界面在用它。
 
 | 模块 | 职责 |
 |---|---|
-| `pet/texts.py` | 两个界面共用的所有文案，用具名 `{字段}` 填充；代码里唯一出现中文的地方 |
-| `pet/wording.py` | 两个界面写法相同的句子：由会话给的数据和 `texts` 拼成，不带样式（下一步、外发提示、记住的事、练习标题 `round_title`、记忆概况等） |
-| `pet/cli/` | `console.py`（按平台读原始按键、切换按键模式），`ui.py`（唯一的终端输入输出，包括 ↑↓ 选择的列表 `pick` 和 ←→ 选择的按钮栏 `press`）、`view.py` 和 `screens.py`（排版）、`menu.py`（主菜单和设置）、`exercises.py`（每种练习的显示，按名字登记在 `VIEWS`）、`drill.py`、`translate.py`、`chat.py`、`articles.py`、`stats.py`（各功能的驱动：读按键 → 调会话 → 画出来）、`ear.py`（按键结束录音、显示录音问题）、`practice.py` 和 `answer.py`（练习界面共用的按键和朗读） |
-| `pet/desktop/window.py` | 用 pywebview 打开一个没有边框、背景透明、总在最前的窗口。大小由网页按当前内容报上来（`fit`），以右下角（小猫所在）为准伸缩，所以小猫不动。会话在一个驱动线程里跑，窗口的事件循环占着主线程；发给网页的消息由 `_deliver` 线程按顺序送，因为网页要经过主线程才能回话。网页只暴露 `act(name, value)`，Python 用 `app.receive(消息)` 推回去 |
-| `pet/desktop/macos.py` | 只在 macOS 用：菜单栏的猫（`MenuBar`）、App 图标、窗口放到所有桌面但不进全屏、是否进 Dock，以及系统要结束 App 时的收尾（`before_terminating`：⌘Q、注销会直接结束进程，不再回到 Python）。用 pywebview 自带的 PyObjC |
-| `pet/desktop/tray.py` | `Tray`，只在 macOS 用：菜单栏菜单有哪几行、点了做什么，隐藏和叫回小猫、暂停。方法都在主线程上跑，别的线程经 `on_main` 过来 |
-| `pet/desktop/login.py` | `Login`：开机时出现。macOS 在 `~/Library/LaunchAgents` 放一个打开已安装 App 的 plist，Windows 把开始菜单的快捷方式复制进「启动」文件夹；系统里有没有这个文件就是唯一的记录，不另存设置。只对安装的 App 可用：从源码由系统启动时没有应用身份，拿不到麦克风权限 |
-| `pet/desktop/fetching.py` | 第一次打开时下载模型的页面 |
-| `pet/desktop/page.py` | `Page`：驱动线程和网页之间的队列。进来的是动作（`Action`），出去的是消息（`frame`、`pet`、`quiz`、`open`、`view`、`event`、`note`、`busy`）。`wait(*动作)` 阻塞到其中之一；去别的页抛 `Leave`，关窗抛 `Closed`。`aside` 里登记的动作（如小猫出题）不论哪页在等都当场处理，不打断那一页 |
-| `pet/desktop/views.py` | 把会话给的数据和 `texts` 的文案拼成网页画的视图字典（`kind`、`title`、`progress`、`buttons` 加各页字段）；网页里没有一个字的文案。所有练习和翻译都是一个 `exercise`，由要用的部分拼成 |
-| `pet/desktop/` 的其他模块 | 和 CLI 同名模块对应的驱动。`menu.Sitting` 管首次运行、页面切换和模型失败，留着没按结束的那段聊天好接着聊；`onward` 是每一步的结尾；`ear.Ear` 把麦克风按钮变成 `Ear.listen` 的 `wait` |
-| `pet/desktop/web/` | `cat.js` 是小猫和球的动作（见 [pet.md](pet.md)），不知道页面，只通过 `now()` 得知周围的情况；`app.js` 按 `kind` 画各页、管快捷键。文字一律 `textContent` |
+| `study.py`、`test.py` | 学习和巩固：按顺序给出一轮轮的练习。巩固的轮次到了才计算，因为前一轮会推进内容 |
+| `rounds.py` | 一轮里的排队、判分、记录和重出；界面只通过它接触练习 |
+| `exercises/` | 每种练习一个模块，注册即可用，只有逻辑 |
+| `pacing.py` | 练习的节奏：答完停多久、例句最多等多久，各界面共用 |
+| `quiz.py` | 收起时小猫出的题和招呼 |
+| `translate.py` | 一轮翻译的选题、判分和统计 |
+| `judging.py` | 说出来和翻译共用的判分，以及「听错了」的标记 |
+| `chat.py` | 聊天的流程，串起下面四件事，按显示顺序交出事件；`test_specs` 检查界面一种不漏 |
+| `conversation.py` | 模型看到的对话，不可变：撤回就是回到这一轮之前的值 |
+| `last_line.py` | 对方最后一句的中文：初级当场给，中级起在学习者想的时候后台做好 |
+| `checking.py` | 聊天的纠错：在后台检查，按设置当场或在结束时给出，并记下评价 |
+| `remembering.py` | 聊天结束时在后台提取学习者说到的自己 |
+| `about_learner.py` | 它记得的关于学习者的事，聊天、提取和设置页都从这里取；每次从观察和决定重建 |
+| `articles.py` | 文章的增删改、逐段翻译和查词；正在读的一篇的状态，各界面共用 |
+| `stats.py`、`settings.py`、`backups.py`、`today.py` | 统计、设置和模型选择、备份和恢复、首页和「下一步做什么」 |
+| `background.py` | 后台模型任务的唯一入口，一次只跑一件，给前台留出另一个模型槽位；测试里换成当场执行的 |
+| `factory.py`、`desk.py` | 拆开学习记录，每个会话只拿它用到的接口；`Sessions` 是界面拿到的唯一东西 |
+| `views.py` | 交给各页面的数据 |
 
-界面从 `app.py` 拿到 `Sessions`、录音和朗读对象，不导入也不调用学习记录和模型（`tests/test_layers.py` 检查）。模型名、外发提示这些文字由界面自己根据会话给的数据写出来，比如内置模型的标签是空串，由界面显示成"内置 …"。App 的驱动和 CLI 一样是阻塞的：等动作、调会话、发视图。麦克风按钮按下发 `talk`，在驱动线程里调 `Ear.listen(wait)`，`wait` 等到 `stop`（按住超过 0.4 秒后松开，或再点一下，或回车）才返回。
+- 耗时的结果以生成器交给界面：回复逐句 `yield`，边收边显示、边朗读。模型失败也是一个事件，会话自己把这一轮撤出对话。
+- 中文翻译、语法检查、前情提要、提取和术语都交给后台，界面在需要时取结果。
+- 界面只把按键翻译成动作（如 `q` → `Objection.MISHEARD`），一轮要调用什么、出错后怎么收拾都由会话决定。
+
+### 界面
+
+两个界面的驱动是同一个样子：等动作、调会话、画出来，按功能一个模块。它们拿不到学习记录和模型。
+
+| 模块 | 职责 |
+|---|---|
+| `texts.py` | 两个界面共用的所有文案；代码里唯一出现中文的地方 |
+| `wording.py` | 两个界面写法相同的句子，由会话的数据和文案拼成，不带样式 |
+| `cli/console.py`、`cli/ui.py` | 按平台读原始按键；唯一的终端输入输出 |
+| `cli/screens.py`、`cli/view.py` | 终端的排版 |
+| `desktop/window.py` | 没有边框、背景透明、总在最前的窗口。以右下角为准伸缩，所以小猫不动。会话在驱动线程里跑，窗口的事件循环占着主线程；发给网页的消息另有一个线程按顺序送，因为网页要经过主线程才能回话 |
+| `desktop/page.py` | 驱动线程和网页之间的队列：进来的是动作，出去的是消息。小猫出题这类动作不论哪页在等都当场处理，不打断那一页 |
+| `desktop/views.py` | 把数据和文案拼成网页要画的视图；网页里没有一个字的文案 |
+| `desktop/web/` | `app.js` 按视图的种类画各页、管快捷键，文字一律用 `textContent`；`cat.js` 是小猫和球（见 [pet.md](pet.md)），不知道页面 |
+| `desktop/macos.py`、`desktop/tray.py` | 只在 macOS 用：Dock、桌面、菜单栏的猫和它的菜单。⌘Q 和注销会直接结束进程、不再回到 Python，所以收尾在系统要结束 App 时做 |
+| `desktop/login.py` | 开机时出现。系统里有没有启动项就是唯一的记录，不另存设置。只对安装的 App 可用：从源码由系统启动时没有应用身份，拿不到麦克风权限 |
+| `desktop/fetching.py` | 第一次打开时下载模型的页面 |
 
 ### 组装和工具
 
 | 模块 | 职责 |
 |---|---|
-| `pet/config.py` | 唯一读取环境变量和 `config.toml` 的地方；内置模型的路径取自 `llm/download.py` 的下载清单 |
-| `pet/app.py` | 构建存储、模型、语音、`ModelChoice` 和 `Sessions`，检查模型文件，把模型加载提示接到界面上，然后启动界面。`./taotao` 启动 CLI；`./taotao --app` 打开桌面窗口 |
-| `scripts/content/check.py` | 词典格式，以校验器的形式 |
-| `scripts/content/build.py` | 校验通过后，把词典生成 `content.db` |
-| `scripts/content/review.py` | 确认、修改（立即校验）或删除草稿词 |
-| `pet/installed.py` | `Installed`：装好的 App 在哪、启动卸载脚本；从源码运行时没有 |
-| `packaging/` | 打出独立 App、安装和卸载的脚本，见 [packaging.md](packaging.md) |
-| `scripts/icon.py` | 从姿势图画出 App 图标和菜单栏图标，结果提交在 `assets/` |
+| `pet/config.py` | 唯一读取环境变量和 `config.toml` 的地方 |
+| `pet/app.py` | 构建存储、模型、语音和会话，检查模型文件，启动界面 |
+| `pet/installed.py` | 装好的 App 在哪、启动卸载脚本；从源码运行时没有 |
+| `scripts/content/` | 词典的校验、生成和审校，见 [dictionary.md](dictionary.md) |
+| `packaging/` | 打包、安装和卸载，见 [packaging.md](packaging.md) |
+| `scripts/icon.py` | 从姿势图画出 App 和菜单栏的图标，结果提交在 `assets/` |
 
 ## 4. 数据
 
@@ -176,51 +155,35 @@ dictionary/ ──校验──► 生成 ──► data/content.db   只读，�
                                data/user.db      学习者自己的，永不重建
 ```
 
-软件打开 `user.db`，把 `content.db` 挂成 `content`。词条 id（`w:agree`、`s:<小写英文>`）永远不变，所以每次重建后学习记录都能对上。两个建表语句都在 `pet/storage/sql.py`。
+软件打开 `user.db`，把 `content.db` 以只读方式挂上。词条 id（`w:agree`、`s:<小写英文>`、`m:<编号>`）永远不变，所以每次重建后学习记录都能对上。表结构见 `pet/storage/sql.py`。
 
-### content.db
+**只追加的表**：`review`（每次作答）、`observation` 和 `memory_decision`（关于学习者的观察和决定）、`chat_topic`（每次聊天从什么话题开场）。当前状态都能从它们重建，`skill` 只是 `review` 算出来的缓存。
 
-```sql
-entry(id, kind, en, zh, ipa, note, forms, rank, reviewed)
-    -- kind: word | sentence; forms: inflections and spellings, joined with |; rank: 1 is the most common
-sense(entry_id, n, pos, zh)         -- a word's meanings
-example(entry_id, n, en, zh, gap)   -- n = 0 is practised with; gap is the exact part of en to fill in
-deck(id, title, rank, note, shelf)
-deck_entry(deck_id, entry_id)
-```
+**一次作答一个事务**：作答记录、记忆状态、步骤和报错一起写下，不会出现"步骤变了、作答却没记下"的半截状态。纠错投票、错误类型和投"有用"时加入的句子也是这样。
 
-### user.db
+**作答的含义**：
+- 只有 `review.outcome` 是 `answered` 的行，评分、错误数和提示数才有意义；查询按它判断，不从别的列去猜。
+- 学习者推翻判错（「这样也对」或「听错了」）时照常算对，`review.objection` 记下是哪一种。
+- 标成太简单的词 `step = 'known'`：不进任何练习、记忆统计和聊天目标，不计入当天学了几个，词书进度算作已学。找回就是删掉它的 `progress` 行，`skill` 和 `review` 留着，再学时接着用。
 
-`user.db` 用 `PRAGMA user_version` 记版本。改动已有的表，是在 `sql.MIGRATIONS` 末尾加一步，同时改 `USER_SCHEMA`，让它描述最后一步之后的样子；已有的步骤不再改动或调换。打开时：新库直接按 `USER_SCHEMA` 建表、记为最新版本；旧库先整个复制成 `user.db.v<旧版本>.bak`（事务只能撤销失败的步骤，撤销不了写错的步骤；备份永不自动删除，同一版本已有备份就不再覆盖），再从缺的那一步起逐步执行，失败就停在上一步；之后再建新加的表。每一步、建表都和写版本号在同一个事务里，所以不会留下“有表没版本”的库（那样下次会被当成旧库，把迁移再执行一遍）。`content.db` 用 `mode=ro` 挂上，应用的连接写不了它。读出的值还原成 `core/rules.py` 的枚举；软件已经不认识的值（改名或删掉的设置、记忆槽位、错误类型）当作没有：设置用默认值，那条记忆或纠错不读。版本比软件还新的库不打开、不改动（`NewerDatabase`）。
+**文章**：原文永远保留，重译只覆盖译文，并清掉来自旧译文的术语。
 
-```sql
-setting(key, value)              -- deck, chat_level, new_per_day, speed, correct, silent, llm_model, asr_model, remind_every, pet_name, pet_hidden, in_dock, pet_at, coat, theme, pet_size, liveliness
-wanted(entry_id, at)   -- 学习者从文章里加入学习的词，新词里最先出
-my_entry(id, kind, en, zh, gap, note, origin, created_at)   -- origin: mine | chat
-progress(entry_id, step, first_seen, last_seen)             -- step: the next exercise, done, or known (too easy)
-skill(entry_id, skill, card, due, lapses)    -- FSRS state; skill: recall_zh | recall_en | say
-review(id, at, entry_id, exercise, skill, grade, mistakes, hints, ms, answer, elapsed_days, outcome)
-    -- append only; skill can always be rebuilt from it; answer: what the learner said or wrote
-    -- outcome: answered | unjudged | known | reported; only answered rows have meaningful grade/mistakes/hints
-confusion(entry_id, other_id, n, last_at)
-report(entry_id, at)
-turn(...), correction(...)       -- chat turns and correction votes, for tuning
-article(id, title, lang, created_at, read_at, view)   -- lang: zh | en, the language pasted; view: both | en | zh
-paragraph(article_id, n, source, target, model)       -- target NULL: not translated yet; model: who translated it
-article_term(article_id, term, translation, n)        -- n: the paragraph it was found in; first translation wins
-model_call(id, at, task, model, outcome, attempts, ms, first_ms, sent, received)
-    -- one row per model call; no text, sent/received are characters
-correction_tag(correction_id, kind)                   -- kind: rules.ERROR_KINDS
-observation(id, at, turn_id, slot, value, status, date, quote)   -- append only; status: now | ended
-chat_topic(id, at, slot, value)                       -- append only: what each chat opened with; '': nothing known
-memory_decision(id, at, kind, observation_id, slot, value)       -- append only; kind: yes | no | forget
-```
+**模型调用**：`model_call` 每次调用一行，不存原文，只记字符数和耗时。
 
-文章的原文永远保留，重译只覆盖 `target`，并清掉来自旧译文的 `article_term`。软件只在聊天纠错时新建 `my_entry`（`origin = 'chat'`）；已有的 `origin = 'mine'` 条目照常学习和复习。
+**旧值**：读出的值还原成枚举；软件已经不认识的（改名或删掉的设置、记忆槽位、错误类型）当作没有。
 
-`Progress.log(entry_id, answer)` 在一个事务里写下一次作答（`core/model.Answer`，评分由其中的 `Score` 算出）带来的全部改动：追加 `review`，评了分就更新 `skill`，推进了步骤就改 `progress`，报错就加 `report`。所以随时可以从作答记录重建记忆状态，也不会出现“步骤变了、作答却没记下”的半截状态。读 `review` 的查询按 `outcome` 判断一行能不能当作答结果用（翻错再出、一次答对率），不再从 `mistakes` 和 `answer` 去猜。「说」和「翻译」里学习者推翻了模型判的错（「我这样说也行」或「听错了」），`review.objection` 记下是哪一种（第 1 步迁移加的列）；这一次照常算对，只是多一个记号，技术数据页据此显示判分被推翻的比例。纠错投票也一样：`TurnLog.log_correction` 在同一个事务里记下投票、错误类型，以及投“有用”时留下的 `my_entry`（`OwnEntry`），不会出现投了票却没加进复习的情况。
+### 迁移
 
-标成太简单的词 `step = 'known'`：不进待巩固、到期复习、记忆分布、最容易忘和聊天的近期词，不计入当天学了几个；词书进度把它算作已学。找回就是删掉它的 `progress` 行，它重新成为没见过的词；`skill` 和 `review` 留着，再学时接着用。
+`user.db` 用 `PRAGMA user_version` 记版本。改动已有的表，是在 `sql.MIGRATIONS` 末尾加一步，同时改 `USER_SCHEMA`，让它描述最后一步之后的样子；已有的步骤不再改动或调换。
+
+- 新库直接按 `USER_SCHEMA` 建表，记为最新版本。
+- 旧库先整个复制成 `user.db.v<旧版本>.bak`，再从缺的那一步起逐步执行，失败就停在上一步。复制是因为事务只能撤销失败的步骤，撤销不了写错的步骤；它永不自动删除，也不被覆盖。
+- 建表和每一步都和写版本号在同一个事务里，否则会留下"有表没版本"的库，下次被当成旧库再迁移一遍。
+- 版本比软件还新的库不打开、不改动。
+
+### 备份
+
+用 SQLite 自带的备份复制整个 `user.db`，先写 `.part`，完整了才改名。恢复时反向复制进正在用的连接，再按版本迁移；失败时现有记录不变。属于这台电脑的设置在 `sessions/backups.py` 的 `HERE`，恢复时留住。
 
 ## 5. 模型
 
@@ -228,8 +191,6 @@ memory_decision(id, at, kind, observation_id, slot, value)       -- append only;
 - 内置对话模型跑在 llama-server 上，两个通道各 8,192 token，分别用于聊天和检查，判分不用排在回复后面。
 - `config.toml` 可以列出其他后端：模型文件、OpenAI 兼容服务或云端服务（语音识别还可以用 `/audio/transcriptions`）。由 `app.py` 构建选中的那个，其他模块都不知道用的是哪个。
 - 生命周期：`ServerModels` 和软件同生同灭。`app.py` 在打开界面前调用 `start()`，在后台线程里为每个本地模型文件启动 llama-server；调用来得比加载完更早时等待，并提示一次"正在加载"。离开 `with models` 时停掉所有服务，包括还在加载的；关闭 App 窗口、CLI 里退出、Ctrl+C、关终端窗口（SIGHUP）和 SIGTERM 都会走到这里（Windows 见第 8 节）。切换模型时旧服务立即停止、新服务在后台启动。配置成 url 的模型不启动任何进程。
-- 每次调用都可能抛出 `ModelError`，由调用方降级。
-- 每个任务在 `tests/evals/<任务>.jsonl` 里有带答案的样例，`tests/eval.py` 用真实模型跑并对照各任务的门槛；改了提示词或换了默认模型就重跑。
 
 ## 6. 扩展点
 
@@ -245,16 +206,17 @@ memory_decision(id, at, kind, observation_id, slot, value)       -- append only;
 
 ## 7. 检查
 
+命令见 [AGENTS.md](../AGENTS.md)，模型任务的评测见 [agent.md](agent.md) 第 7 节。
+
 | 检查 | 覆盖 |
 |---|---|
-| `tests/`（单元测试，不需要模型和麦克风） | 每层一个文件：`test_core`、`test_storage`、`test_models`、`test_voice`，`test_practice` 经终端学习和聊天，`test_terminal` 是终端的输入输出，`test_dictionary` 是词典校验；`test_sessions` 不经界面直接驱动会话。共用的小词库和模拟学习者在 `support.py` |
-| `tests/test_layers.py` | 第 2 节的导入规则，逐层检查 |
-| `tests/test_layout.py` | 文案、排版、输出各在自己的模块里；`texts.py` 之外的代码、脚本和配置样例不出现中文 |
-| `tests/test_screens.py` | CLI 的每个界面和 `tests/snapshots/` 比对 |
-| `ruff` | 代码风格和常见错误 |
-| `.github/workflows/ci.yml` | 在三个系统上跑单元测试和 `ruff`，再打出独立 App，走一遍安装、更新、卸载（`tests/try_install.*`，不带模型） |
+| 每层的单元测试 | 不需要模型和麦克风；共用的小词库和模拟学习者在 `tests/support.py` |
+| `test_sessions` | 不经界面直接驱动会话 |
+| `test_layers`、`test_layout` | 第 2 节的导入规则；文案、排版、输出各在自己的模块里，`texts.py` 之外的代码不出现中文 |
+| `test_specs` | 枚举的取值和各项规则的表格 |
+| `test_screens`、`test_desktop` | 终端的每个界面、发给网页的每条消息，和 `tests/snapshots/` 比对。网页本身用浏览器手动检查 |
 | `tests/e2e.py` | 用真实模型完整跑一遍 |
-| `tests/test_desktop.py` | App 的驱动由脚本扮演学习者，发给网页的每条消息和 `tests/snapshots/desktop-*.txt` 比对；网页本身用浏览器手动检查各页 |
+| CI | 在三个系统上跑单元测试和 `ruff`，再打出独立 App，走一遍安装、更新、卸载（不带模型） |
 
 ## 8. 平台
 
@@ -265,7 +227,7 @@ macOS 和 Windows 的功能和数据一致，Linux 只有终端版。Windows 部
 | 终端按键 | `termios` 进入 cbreak，`select` 等待超时 | ctypes 调 `SetConsoleMode`：关掉行输入和回显，打开 VT 输入，于是方向键和括号粘贴读到的序列和 macOS 相同，解析共用；用 `ReadConsoleW` 读（按字节读会受代码页影响，丢掉中文），超时靠 `msvcrt.kbhit` 轮询；旧的控制台宿主要打开 VT 输出才认颜色。需要 Windows Terminal（Windows 11 自带） | `cli/console.py`（只读原始按键），解析和显示仍在 `cli/ui.py` |
 | 录音 | ffmpeg `-f avfoundation -i :default` | ffmpeg `-f dshow -i audio=<设备名>`：dshow 没有"默认设备"，第一次录音时用 ffmpeg 列出的第一个音频输入（新旧两种列表格式都认）；要换就设 `PET_MIC` | `voice/audio.py`、`config.py` |
 | 朗读 | `say` | PowerShell 调系统自带的 `System.Speech`（SAPI），选第一个英语语音，一行一个进程，停止就结束进程。PowerShell 启动加载约要 1 秒，所以说一行时就先起好下一行的进程等着；语速按 SAPI 的对数刻度换算，0 对应每分钟 165 词 | `voice/audio.py`：`Speaker` 下的 `SayVoice`、`SapiVoice` |
-| 子进程 | `start_new_session`：终端里的 Ctrl+C 不会打断 llama-server、ffmpeg 和朗读 | `CREATE_NEW_PROCESS_GROUP`，作用相同；`CREATE_NO_WINDOW` 不弹出控制台窗口 | `llm/llama.py`、`voice/audio.py` 的 `DETACHED` |
+| 子进程 | `start_new_session`：终端里的 Ctrl+C 不会打断 llama-server、ffmpeg 和朗读 | `CREATE_NEW_PROCESS_GROUP`，作用相同；`CREATE_NO_WINDOW` 不弹出控制台窗口 | `core/process.py` 的 `DETACHED` |
 | 退出 | SIGHUP、SIGTERM 转成正常退出，走 `with models` 的清理。被强制结束时来不及清理，所以 llama-server 的输入接一根只有软件握着的管道，软件一没，管道关闭，它就跟着结束（`llm/llama.py` 的 `WITH_US`） | 没有 SIGHUP，关掉控制台时来不及清理：软件启动时把自己放进一个"最后一个句柄关闭就结束全部进程"的 Job Object，之后启动的子进程都在里面，软件不管怎么退出它们都跟着结束 | `app.py` |
 | 文本编码 | 默认 UTF-8 | 默认是系统代码页（中文系统为 GBK），所以 `taotao.cmd` 用 `-X utf8` 启动 Python，安装脚本设 `PYTHONUTF8=1`；在 Windows 上跑测试也要设它 | `taotao.cmd`、`scripts/setup.ps1` |
 | 从源码运行 | `setup`、`taotao`（sh），brew 装 uv、llama.cpp、ffmpeg | `.\setup.cmd`（调用 `scripts/setup.ps1`，带 BOM，Windows PowerShell 5.1 才读得对中文）、`.\taotao.cmd`；缺工具时列出 winget 命令，没有英文语音时提示去系统设置添加。`.cmd` 和 `.ps1` 在 git 里固定为 CRLF | 仓库根目录 |

@@ -2,9 +2,10 @@
 
 Offline English speaking partner for Chinese adults, in the terminal and a desktop window, on macOS and Windows;
 on Linux the terminal only, typed (no microphone or speech).
-Read `docs/` first: `product.md` (features, page designs), `architecture.md` (layers, modules, data, platforms;
-Windows support is written but not yet tried on Windows), `agent.md` (the models' tasks, context and memory), `pet.md`
-(the cat's poses and moves), `packaging.md` (the standalone app, installing, releases), `dictionary.md` (its format).
+Read `docs/` first: `product.md` (features, what each page does and why), `architecture.md` (layers, modules, data,
+platforms; Windows support is written but not yet tried on Windows), `agent.md` (the models' tasks, context and
+memory), `pet.md` (the cat's poses and moves), `packaging.md` (the standalone app, installing, releases),
+`dictionary.md` (its format).
 
 ## Commands
 
@@ -79,4 +80,5 @@ config file, `PET_MIC` replaces the ffmpeg input (e.g. a wav file).
 - English in code, comments and commits. Chinese only in `texts.py`, `setup`, `README.zh-CN.md`, the dictionary,
   test data, issue forms and `docs/`.
 - Ask before adding a dependency (`uv add`); prefer the standard library.
-- Keep `docs/` current with the code: conclusions, not history; each topic in one file.
+- Keep `docs/` current with the code: conclusions, not history; each topic in one file, linked from the others.
+  No method signatures, table columns, sizes or drawings of pages there: the code and `tests/snapshots/` say those.

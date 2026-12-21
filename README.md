@@ -74,6 +74,15 @@ taotao --app    # open the desktop window
 
 See `taotao --help`.
 
+### Models
+
+| Built-in model | What it does | Download |
+|---|---|---|
+| [Qwen3.5 4B](https://huggingface.co/unsloth/Qwen3.5-4B-GGUF) (Q4_K_M) | Chat, corrections, judging answers, translating articles | 2.7 GB |
+| [Qwen3-ASR 1.7B](https://huggingface.co/ggml-org/Qwen3-ASR-1.7B-GGUF) (Q8_0) | Speech recognition; not on Linux | 2.5 GB |
+
+Both run on llama.cpp, which comes with the app. Reading aloud uses the system's own voice.
+
 To use another local model, an OpenAI-compatible server or a cloud service, copy [config.example.toml](config.example.toml) to `~/.taotao/config.toml` and follow its comments.
 
 ### Your data

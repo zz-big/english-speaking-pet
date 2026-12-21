@@ -74,6 +74,15 @@ taotao --app    # 打开桌面窗口
 
 其他选项见 `taotao --help`。
 
+### 模型
+
+| 内置模型 | 用来做什么 | 下载大小 |
+|---|---|---|
+| [Qwen3.5 4B](https://huggingface.co/unsloth/Qwen3.5-4B-GGUF)（Q4_K_M） | 聊天、纠错、判分、翻译文章 | 2.7 GB |
+| [Qwen3-ASR 1.7B](https://huggingface.co/ggml-org/Qwen3-ASR-1.7B-GGUF)（Q8_0） | 语音识别；Linux 不用 | 2.5 GB |
+
+两个模型都用 App 自带的 llama.cpp 运行。朗读用系统自带的语音。
+
 想换成其他本地模型、OpenAI 兼容服务或云端服务，把 [config.example.toml](config.example.toml) 复制为 `~/.taotao/config.toml`，按注释填写。
 
 ### 数据放在哪里
