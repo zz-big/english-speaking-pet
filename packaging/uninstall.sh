@@ -32,6 +32,7 @@ main() {
 	if [ -f "$login" ] && grep -qF "$app" "$login"; then rm -f "${login:?}"; fi
 	case $(readlink "$cli" 2>/dev/null || true) in "$app"/*) rm -f "${cli:?}" ;; esac
 	for part in data models logs; do rm -rf "${home:?}/$part"; done
+	rm -f "${home:?}/.DS_Store" "${home:?}/backups/.DS_Store" # the Finder's, in any folder it has shown
 	if [ "$records" = forget ]; then
 		rm -f "${home:?}"/backups/taotao-*.db "${home:?}"/backups/taotao-*.part "${home:?}/config.toml"
 		rmdir "$home/backups" 2>/dev/null || true

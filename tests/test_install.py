@@ -75,7 +75,8 @@ class Uninstall(unittest.TestCase):
         self.user = self.dir / "user"
         self.home, self.app = self.user / ".taotao", self.user / "Applications/Taotao.app"
         program(self.app / "Contents/MacOS/taotao-cli", "")
-        for part in ("data/user.db", "models/m/a.gguf", "logs/app.log", "config.toml"):
+        for part in ("data/user.db", "models/m/a.gguf", "logs/app.log", "config.toml", ".DS_Store",
+                     "backups/.DS_Store"):
             program(self.home / part, "the learner's")
         self.cli = self.user / ".local/bin/taotao"
         self.cli.parent.mkdir(parents=True)
