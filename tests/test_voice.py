@@ -172,6 +172,14 @@ class Windows(unittest.TestCase):
         self.assertEqual(dshow_microphones(before_5), ["Microphone (USB Audio)"])
         self.assertEqual(dshow_microphones("dummy: Immediate exit requested"), [])
 
+    def test_recording_starts_without_filling_the_devices_buffer(self):
+        with mock.patch("pet.voice.audio.first_dshow_microphone", return_value="Mic (USB)"), \
+                mock.patch("pet.voice.audio.Recording") as recording:
+            FfmpegMicrophone("").start()
+        source = recording.call_args.args[0]
+        self.assertLess(source.index("-audio_buffer_size"), source.index("-i"))
+        self.assertEqual(source[-1], "audio=Mic (USB)")
+
     def test_speech_rates_in_sapi_steps(self):
         self.assertEqual([sapi_rate(w) for w in (130, 165, 195, 20, 2000)], [-2, 0, 2, -10, 10])
 
@@ -196,6 +204,7 @@ class Windows(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
         voice = SapiVoice(rate=195)
+        self.assertEqual(started, ["powershell"])  # before there is anything to say
         voice.say("Hello\tthere,\n friend.")
         voice._queue.join()
         self.assertEqual(written, ["2\tHello there, friend.\n".encode()])

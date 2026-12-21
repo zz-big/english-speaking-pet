@@ -495,16 +495,46 @@ class Window(unittest.TestCase):
                 self.desktop._fit([364, 142, page])
                 self.assertEqual(self.desktop.window.resize.call_args.args, size)
 
-    def test_a_drag_keeps_the_mouse_where_it_took_the_window(self):
+    def user32(self, **calls):
+        user32 = mock.Mock(**calls)
+        self.enterContext(mock.patch.object(windows.ctypes, "windll", types.SimpleNamespace(user32=user32),
+                                            create=True))
+        return user32
+
+    def test_a_drag_keeps_the_mouse_where_it_took_the_window_until_let_go(self):
         self.desktop.window = mock.Mock(native=types.SimpleNamespace(_scale=1.5))
 
         def mouse(point):
-            point._obj.x, point._obj.y = 915, 630
+            point._obj.x, point._obj.y = next(path)
             return True
-        user32 = types.SimpleNamespace(GetCursorPos=mouse)
-        with mock.patch.object(windows.ctypes, "windll", types.SimpleNamespace(user32=user32), create=True):
-            self.desktop.act("drag", [15, 30])
-        self.desktop.window.move.assert_called_once_with(600, 400)
+        for swapped, button in ((0, windows.LEFT), (1, windows.RIGHT)):
+            with self.subTest(swapped=swapped):
+                path = iter([(915, 630), (915, 630), (930, 630)])
+                down = iter([-0x8000, -0x8000, -0x8000, 0])  # a short, its top bit set while it is held
+                user32 = self.user32(GetCursorPos=mouse, GetSystemMetrics=lambda _, swapped=swapped: swapped)
+                user32.GetAsyncKeyState.side_effect = lambda _, down=down: next(down)
+                self.desktop.window.move.reset_mock()
+                self.desktop.act("drag", [15, 30])
+                self.assertEqual(self.desktop.window.move.call_args_list, [mock.call(600, 400), mock.call(610, 400)])
+                user32.GetAsyncKeyState.assert_called_with(button)
+
+    def test_grown_past_the_edge_the_window_moves_in(self):
+        screens = [types.SimpleNamespace(x=0, y=0, width=1512, height=982)]
+        for on_windows in (False, True):
+            with self.subTest(on_windows=on_windows), mock.patch.object(window, "WINDOWS", on_windows), \
+                    mock.patch.object(window.webview, "screens", screens):
+                user32 = self.user32()
+                form = types.SimpleNamespace(_scale=2, Handle=types.SimpleNamespace(ToInt64=lambda: 1))
+                self.desktop.window = mock.Mock(native=form)
+                self.desktop.corner, self.desktop.size = (200, 800), window.FOLDED
+                self.desktop._fit([364, 142, 2])
+                if on_windows:  # in one step, in the screen's pixels
+                    self.assertEqual(user32.SetWindowPos.call_args.args[2:6], (0, 1316, 728, 284))
+                    self.desktop.window.resize.assert_not_called()
+                    self.desktop.window.move.assert_not_called()
+                else:
+                    self.desktop.window.resize.assert_called_once()
+                    self.desktop.window.move.assert_called_once_with(0, 658)
 
     def test_without_webview2_the_app_says_so(self):
         windows.require_webview("edgechromium")

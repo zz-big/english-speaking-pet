@@ -592,20 +592,19 @@ const app = (() => {
     }, true);
   }
 
-  // On Windows the toolkit's drag goes wrong on a scaled screen, so the window follows the mouse itself.
-  let drag = null;
+  // On Windows the toolkit's drag goes wrong on a scaled screen, so the app has the window follow the mouse.
+  let grip = null;
   document.addEventListener("pointerdown", (e) => {
     if (window.pywebview?.platform !== "edgechromium" || !e.target.closest(".pywebview-drag-region") || !drags(e)) return;
-    const ratio = window.devicePixelRatio;
-    drag = { from: [e.screenX, e.screenY], grip: [e.clientX * ratio, e.clientY * ratio], moved: false };
+    grip = e;
     e.target.setPointerCapture(e.pointerId);
   });
   document.addEventListener("pointermove", (e) => {
-    if (!drag) return;
-    drag.moved ||= Math.hypot(e.screenX - drag.from[0], e.screenY - drag.from[1]) > DRAGGED;
-    if (drag.moved && api) api.act("drag", drag.grip);
+    if (!grip || Math.hypot(e.screenX - grip.screenX, e.screenY - grip.screenY) <= DRAGGED) return;
+    if (api) api.act("drag", [grip.clientX, grip.clientY].map((n) => n * window.devicePixelRatio));
+    grip = null; // once: it follows until the button is let go
   });
-  for (const end of ["pointerup", "pointercancel"]) document.addEventListener(end, () => { drag = null; });
+  for (const end of ["pointerup", "pointercancel"]) document.addEventListener(end, () => { grip = null; });
 
   pet.addEventListener("mousedown", (e) => {
     pressedAt = [e.screenX, e.screenY];

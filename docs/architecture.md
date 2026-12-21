@@ -133,7 +133,7 @@
 | `desktop/page.py` | 驱动线程和网页之间的队列：进来的是动作，出去的是消息。小猫出题这类动作不论哪页在等都当场处理，不打断那一页 |
 | `desktop/views.py` | 把数据和文案拼成网页要画的视图；网页里没有一个字的文案 |
 | `desktop/web/` | `app.js` 按视图的种类画各页、管快捷键，文字一律用 `textContent`；`cat.js` 是小猫和球（见 [pet.md](pet.md)），不知道页面 |
-| `desktop/windows.py` | 只在 Windows 用：检查 WebView2、透明背景、跟上系统缩放和文字大小、拖动窗口 |
+| `desktop/windows.py` | 只在 Windows 用：检查 WebView2、透明背景、跟上系统缩放和文字大小、一步完成移动和伸缩、拖动窗口（网页只报告开始，由窗口自己跟着鼠标直到松开） |
 | `desktop/macos.py`、`desktop/tray.py` | 只在 macOS 用：Dock、桌面、菜单栏的猫和它的菜单。⌘Q 和注销会直接结束进程、不再回到 Python，所以收尾在系统要结束 App 时做 |
 | `desktop/login.py` | 开机时出现。系统里有没有启动项就是唯一的记录，不另存设置。只对安装的 App 可用：从源码由系统启动时没有应用身份，拿不到麦克风权限 |
 | `desktop/fetching.py` | 第一次打开时下载模型的页面 |
@@ -227,8 +227,8 @@ macOS 和 Windows 的功能和数据一致，Linux 只有终端版。Windows 上
 | 差别 | macOS | Windows | 在哪 |
 |---|---|---|---|
 | 终端按键 | `termios` 进入 cbreak，`select` 等待超时 | ctypes 调 `SetConsoleMode`：关掉行输入和回显，打开 VT 输入，于是方向键和括号粘贴读到的序列和 macOS 相同，解析共用；用 `ReadConsoleW` 读（按字节读会受代码页影响，丢掉中文），超时靠 `msvcrt.kbhit` 轮询；旧的控制台宿主要打开 VT 输出才认颜色。需要 Windows Terminal（Windows 11 自带） | `cli/console.py`（只读原始按键），解析和显示仍在 `cli/ui.py` |
-| 录音 | ffmpeg `-f avfoundation -i :default` | ffmpeg `-f dshow -i audio=<设备名>`：dshow 没有"默认设备"，第一次录音时用 ffmpeg 列出的第一个音频输入（新旧两种列表格式都认）；要换就设 `PET_MIC` | `voice/audio.py`、`config.py` |
-| 朗读 | `say` | PowerShell 调系统自带的 `System.Speech`（SAPI），选第一个英语语音，一行一个进程，停止就结束进程。PowerShell 启动加载约要 1 秒，所以说一行时就先起好下一行的进程等着；语速按 SAPI 的对数刻度换算，0 对应每分钟 165 词 | `voice/audio.py`：`Speaker` 下的 `SayVoice`、`SapiVoice` |
+| 录音 | ffmpeg `-f avfoundation -i :default` | ffmpeg `-f dshow -i audio=<设备名>`：dshow 没有"默认设备"，第一次录音时用 ffmpeg 列出的第一个音频输入（新旧两种列表格式都认）；要换就设 `PET_MIC`。设备自己的缓冲常有半秒，所以指定一个小的，开始录音更快 | `voice/audio.py`、`config.py` |
+| 朗读 | `say` | PowerShell 调系统自带的 `System.Speech`（SAPI），选第一个英语语音，一行一个进程，停止就结束进程。PowerShell 启动加载约要 1 秒，所以打开时先起好一个进程等着，说一行时再起好下一行的；语速按 SAPI 的对数刻度换算，0 对应每分钟 165 词 | `voice/audio.py`：`Speaker` 下的 `SayVoice`、`SapiVoice` |
 | 子进程 | `start_new_session`：终端里的 Ctrl+C 不会打断 llama-server、ffmpeg 和朗读 | `CREATE_NEW_PROCESS_GROUP`，作用相同；`CREATE_NO_WINDOW` 不弹出控制台窗口 | `core/process.py` 的 `DETACHED` |
 | 退出 | SIGHUP、SIGTERM 转成正常退出，走 `with models` 的清理。被强制结束时来不及清理，所以 llama-server 的输入接一根只有软件握着的管道，软件一没，管道关闭，它就跟着结束（`llm/llama.py` 的 `WITH_US`） | 没有 SIGHUP，关掉控制台时来不及清理：软件启动时把自己放进一个"最后一个句柄关闭就结束全部进程"的 Job Object，之后启动的子进程都在里面，软件不管怎么退出它们都跟着结束 | `app.py` |
 | 文本编码 | 默认 UTF-8 | 默认是系统代码页（中文系统为 GBK），所以 `taotao.cmd` 用 `-X utf8` 启动 Python，打包的程序在 `taotao.spec` 里打开同一个选项，安装脚本设 `PYTHONUTF8=1`；在 Windows 上跑测试也要设它 | `taotao.cmd`、`scripts/setup.ps1` |

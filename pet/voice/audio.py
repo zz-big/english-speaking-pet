@@ -14,6 +14,8 @@ from ..core.ports import SAMPLE_RATE as RATE
 from ..core.ports import WORDS_A_MINUTE, MicrophoneError
 from ..core.process import DETACHED
 
+DSHOW_BUFFER = "50"  # milliseconds; left to the device, often 500: that much later to start
+
 
 class FfmpegMicrophone:
     def __init__(self, input):
@@ -23,7 +25,7 @@ class FfmpegMicrophone:
 
     def start(self):
         if self.source is None:
-            self.source = ["-f", "dshow", "-i", f"audio={first_dshow_microphone()}"]
+            self.source = ["-f", "dshow", "-audio_buffer_size", DSHOW_BUFFER, "-i", f"audio={first_dshow_microphone()}"]
         return Recording(self.source)
 
     @staticmethod
@@ -190,10 +192,13 @@ if ($text) { $s.Rate = [int]$rate; $s.Speak($text) }
 
 class SapiVoice(Speaker):
     """Windows speech, one PowerShell process a line. PowerShell takes about a second to start and load the voice, so
-    the next process is started while a line is said and waits for its text."""
+    a process waits for the first line's text, and the next is started while a line is said."""
 
     def __init__(self, rate=WORDS_A_MINUTE, mute=False):
         self._spare = None
+        if not mute:
+            with contextlib.suppress(OSError):
+                self._spare = self._ready()
         super().__init__(rate, mute)
 
     def _start(self, text):

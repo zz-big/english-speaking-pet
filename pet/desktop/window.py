@@ -122,8 +122,7 @@ class Desktop:
 
     def _drag(self, grip):
         from . import windows
-        if place := windows.dragged_to(self.window.native, grip):
-            self.window.move(*place)
+        windows.drag(self.window.native, grip, self.window.move)
 
     def _fit(self, size):
         """The page's size for what it shows; near a screen's edge the window moves in to show all of it."""
@@ -137,11 +136,16 @@ class Desktop:
             return
         right, bottom = self.corner
         self.size = (w, h)
-        self.window.resize(w, h, fix_point=FixPoint.SOUTH | FixPoint.EAST)
         s = next((s for s in webview.screens if s.x < right <= s.x + s.width and s.y < bottom <= s.y + s.height),
                  webview.screens[0])
-        if right - w < s.x or bottom - h < s.y:
-            self.window.move(max(right - w, s.x), max(bottom - h, s.y))
+        inside = max(right - w, s.x), max(bottom - h, s.y)
+        moves = inside != (right - w, bottom - h)
+        if moves and WINDOWS:
+            windows.place(self.window.native, *inside, w, h)
+            return
+        self.window.resize(w, h, fix_point=FixPoint.SOUTH | FixPoint.EAST)
+        if moves:
+            self.window.move(*inside)
 
     @staticmethod
     def _take_signals():
