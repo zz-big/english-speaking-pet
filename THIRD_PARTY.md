@@ -7,6 +7,7 @@ folder.
 | What | Licence | Where from |
 |---|---|---|
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) (`llama-server`) | MIT | the project's releases, unchanged |
+| [LLVM OpenMP](https://openmp.llvm.org/) (Windows) | Apache-2.0 with LLVM exceptions | comes with llama.cpp |
 | [FFmpeg](https://ffmpeg.org/) (not on Linux) | GPL-3.0-or-later, as built with x264 and x265 | macOS: [Homebrew](https://formulae.brew.sh/formula/ffmpeg); Windows: [gyan.dev](https://www.gyan.dev/ffmpeg/builds/) |
 | [Python](https://www.python.org/) | PSF-2.0 | [python-build-standalone](https://github.com/astral-sh/python-build-standalone) |
 | [fsrs](https://github.com/open-spaced-repetition/py-fsrs) | MIT | PyPI |

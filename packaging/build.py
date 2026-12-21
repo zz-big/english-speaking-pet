@@ -72,7 +72,7 @@ def ffmpeg():
 
 def check(app):
     """The model server starts from inside the app: a system library missing here would be missing there too."""
-    server = next(app.rglob("llama-server*"))
+    server = next(p for p in app.rglob("llama-server*") if p.stem == "llama-server")
     env = {**os.environ, "LD_LIBRARY_PATH": str(server.parents[1])} if sys.platform == "linux" else None
     done = subprocess.run([str(server), "--version"], env=env, capture_output=True, text=True)
     if done.returncode:
