@@ -1,0 +1,204 @@
+"""The microphone, recognition and speech, without any of them."""
+import threading
+import time
+import shutil
+import types
+import unittest
+from unittest import mock
+import numpy as np
+from pet.voice import ear as voice_ear
+from pet.voice.audio import FfmpegMicrophone, SapiVoice, SayVoice, dshow_microphones, quality, sapi_rate
+from pet.cli import console
+from pet.core.ports import MicrophoneError, ModelError, Problem
+from pet.core.rules import Language
+
+
+class Quality(unittest.TestCase):
+    def test_silence_and_speech(self):
+        rng = np.random.default_rng(0)
+        quiet = rng.normal(0, 30, 32000)
+        self.assertEqual(quality(quiet.astype(np.int16))[0], 0)
+        loud = quiet.copy()
+        loud[10000:26000] += 5000 * np.sin(np.arange(16000) / 5)
+        seconds, snr = quality(loud.astype(np.int16))
+        self.assertAlmostEqual(seconds, 1.0, delta=0.1)
+        self.assertGreater(snr, 30)
+
+
+class Speech(unittest.TestCase):
+    """The microphone, the recogniser and the voice each may fail; a failure costs one answer or one line, no more."""
+
+    def ear(self, seconds=1.0, snr=40.0, heard="I agree.", ensure=None, start=None):
+        asked = []
+
+        def transcribe(samples, language=Language.ENGLISH):
+            asked.append(language)
+            if isinstance(heard, Exception):
+                raise heard
+            return heard
+
+        def fail(error):
+            def raising():
+                raise error
+            return raising
+        models = types.SimpleNamespace(ensure=fail(ensure) if ensure else lambda: None, transcribe=transcribe)
+        recording = types.SimpleNamespace(stop=lambda: np.zeros(16000, np.int16), cancel=lambda: None)
+        mic = types.SimpleNamespace(start=fail(start) if start else lambda: recording,
+                                    quality=lambda samples: (seconds, snr))
+        return voice_ear.Ear(models, mic), asked
+
+    def test_what_comes_of_a_recording(self):
+        table = [  # how it went: (text, problem, detail, noisy, languages asked)
+            ({}, ("I agree.", None, "", False, [Language.ENGLISH])),
+            ({"seconds": 0.2}, (None, Problem.NOT_HEARD, "", False, [])),  # too short to send
+            ({"heard": ""}, (None, Problem.NOT_HEARD, "", False, [Language.ENGLISH])),
+            ({"heard": ModelError("down")}, (None, Problem.NO_MODEL, "", False, [Language.ENGLISH])),
+            ({"snr": 10}, ("I agree.", None, "", True, [Language.ENGLISH])),
+            ({"ensure": ModelError("down")}, (None, Problem.NO_MODEL, "", False, [])),
+            ({"start": MicrophoneError("not allowed")}, (None, Problem.NO_MICROPHONE, "not allowed", False, [])),
+        ]
+        for how, expected in table:
+            ear, asked = self.ear(**how)
+            heard = ear.listen(lambda: None)
+            self.assertEqual((heard.text, heard.problem, heard.detail, heard.noisy, asked), expected, how)
+
+    def test_noise_is_told_once_and_chinese_is_asked_for(self):
+        ear, asked = self.ear(snr=10)
+        heard = [ear.listen(lambda: None, chinese=True) for _ in range(2)]
+        self.assertEqual([h.noisy for h in heard], [True, False])
+        self.assertEqual(asked, [Language.CHINESE, Language.CHINESE])
+        self.assertIsInstance(heard[0].asr_ms, int)
+        self.assertIsInstance(heard[0].released_at, float)
+
+    def test_a_recording_given_up_is_dropped(self):
+        ear, asked = self.ear()
+        cancelled = []
+        ear.mic.start = lambda: types.SimpleNamespace(cancel=lambda: cancelled.append(True))
+
+        def interrupted():
+            raise KeyboardInterrupt
+        with self.assertRaises(KeyboardInterrupt):
+            ear.listen(interrupted)
+        self.assertEqual((cancelled, asked), ([True], []))
+
+    def speaker(self, fail_first=False):
+        spoken, started = [], threading.Semaphore(0)
+
+        class Say:
+            def __init__(self, args, **kw):
+                if fail_first and not spoken:
+                    spoken.append(None)
+                    raise OSError("say: resource temporarily unavailable")
+                self.text, self.done = args[-1], threading.Event()
+                spoken.append(self.text)
+                started.release()
+
+            def wait(self):
+                self.done.wait(5)
+
+            def poll(self):
+                return 0 if self.done.is_set() else None
+
+            def kill(self):
+                self.done.set()
+        patch = mock.patch("pet.voice.audio.subprocess.Popen", Say)
+        patch.start()
+        self.addCleanup(patch.stop)
+        voice = SayVoice()
+        self.addCleanup(voice.stop)
+        return voice, spoken, started
+
+    def test_a_line_that_cannot_be_said_leaves_the_next_to_be_said(self):
+        voice, spoken, started = self.speaker(fail_first=True)
+        voice.say("lost")
+        voice.say("Hello there.")
+        self.assertTrue(started.acquire(timeout=5))
+        self.assertEqual(spoken, [None, "Hello there."])
+
+    def test_stop_cuts_the_line_and_drops_the_ones_waiting(self):
+        voice, spoken, started = self.speaker()
+        voice.say("One.")
+        voice.say("Two.")
+        self.assertTrue(started.acquire(timeout=5))
+        voice.stop()
+        voice.say("Three.")
+        self.assertTrue(started.acquire(timeout=5))
+        self.assertEqual(spoken, ["One.", "Three."])
+
+    def test_speaking_until_the_line_is_said_or_cut(self):
+        voice, spoken, started = self.speaker()
+        self.assertFalse(voice.speaking())
+        voice.say("One.")
+        self.assertTrue(voice.speaking())
+        self.assertTrue(started.acquire(timeout=5))
+        voice.stop()
+        for _ in range(100):
+            if not voice.speaking():
+                break
+            time.sleep(0.01)
+        self.assertFalse(voice.speaking())
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg is installed by ./setup")
+    def test_a_recording_is_read_from_ffmpeg_into_memory(self):
+        recording = FfmpegMicrophone("-re -f lavfi -i sine=frequency=440:sample_rate=16000").start()
+        time.sleep(0.3)
+        samples = recording.stop()
+        self.assertEqual(samples.dtype, np.int16)
+        self.assertGreater(len(samples), 16000 * 0.2)
+        self.assertGreater(int(np.abs(samples).max()), 1000)
+        with self.assertRaisesRegex(MicrophoneError, "nosuchsource"):
+            FfmpegMicrophone("-f lavfi -i nosuchsource").start()
+
+
+class Windows(unittest.TestCase):
+    """What runs only on Windows, tested here on its parts that do not need it."""
+
+    def test_the_microphones_ffmpeg_lists(self):
+        now = """[in#0 @ 000001] "Integrated Webcam" (video)
+[in#0 @ 000001]   Alternative name "@device_pnp_\\?\\usb#vid"
+[in#0 @ 000001] "Microphone Array (Realtek(R) Audio)" (audio)
+[in#0 @ 000001]   Alternative name "@device_cm_{33D9A762}\\wave_{6B2A}"
+[in#0 @ 000001] "Headset (Jabra)" (audio)"""
+        self.assertEqual(dshow_microphones(now), ["Microphone Array (Realtek(R) Audio)", "Headset (Jabra)"])
+        before_5 = """[dshow @ 0000] DirectShow video devices (some may be both video and audio devices)
+[dshow @ 0000]  "Integrated Webcam"
+[dshow @ 0000]     Alternative name "@device_pnp_x"
+[dshow @ 0000] DirectShow audio devices
+[dshow @ 0000]  "Microphone (USB Audio)"
+[dshow @ 0000]     Alternative name "@device_cm_y"
+"""
+        self.assertEqual(dshow_microphones(before_5), ["Microphone (USB Audio)"])
+        self.assertEqual(dshow_microphones("dummy: Immediate exit requested"), [])
+
+    def test_speech_rates_in_sapi_steps(self):
+        self.assertEqual([sapi_rate(w) for w in (130, 165, 195, 20, 2000)], [-2, 0, 2, -10, 10])
+
+    def test_console_text_joins_surrogate_pairs(self):
+        self.assertEqual(console.utf8("a\ud83d\ude00你"), "a😀你".encode())
+        self.assertEqual(console.utf8("\ud83d"), "\ufffd".encode())
+
+    def test_each_line_goes_to_a_powershell_already_started(self):
+        started, written = [], []
+
+        class Shell:
+            def __init__(self, args, **kw):
+                started.append(args[0])
+                self.stdin = types.SimpleNamespace(write=written.append, close=lambda: None)
+
+            def wait(self):
+                pass
+
+            def poll(self):
+                return 0
+        patch = mock.patch("pet.voice.audio.subprocess.Popen", Shell)
+        patch.start()
+        self.addCleanup(patch.stop)
+        voice = SapiVoice(rate=195)
+        voice.say("Hello\tthere,\n friend.")
+        voice._queue.join()
+        self.assertEqual(written, ["2\tHello there, friend.\n".encode()])
+        self.assertEqual(started, ["powershell", "powershell"])  # the line's, and the next one waiting
+
+
+if __name__ == "__main__":
+    unittest.main()

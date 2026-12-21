@@ -1,0 +1,168 @@
+"""What several test files share: a small library, records on it, and a learner who answers the drill."""
+import functools
+import datetime as dt
+import sqlite3
+import tempfile
+import types
+import unittest
+from zoneinfo import ZoneInfo
+from pathlib import Path
+from unittest import mock
+from pet.cli import drill, ui
+from pet.sessions import factory
+from pet.sessions.background import Inline
+from pet.sessions.views import Ahead
+from pet.cli import exercises
+from pet.voice.audio import SayVoice
+from pet.storage.store import Database
+from pet.storage.sql import CONTENT_SCHEMA
+from pet.core.ports import Heard, ModelError
+from pet.core.agenda import Agenda
+from pet.core.clock import FixedClock
+from pet.texts import Done, Exercises
+
+Sessions = functools.partial(factory.Sessions, background=Inline)  # model work in the background runs at once
+
+ui.TTY = False  # the tests read plain text, also when run from a terminal; a test that needs one patches it
+
+
+def spoken(text):
+    return Heard(text, asr_ms=1, released_at=0.0)
+
+
+class Book:
+    """A small library: 8 sentences, then 6 groups of 6 words, each group less common than the one before."""
+
+    def __init__(self, path):
+        self.en_zh, self.prompt_gap = {}, {}
+        db = sqlite3.connect(path)
+        db.executescript(CONTENT_SCHEMA)
+        db.execute("INSERT INTO deck VALUES ('daily', '日常', 0, '', '日常与专项'),"
+                   " ('cet4', '四级', 1, '', '国内考试')")
+        add = "INSERT INTO entry (id, kind, en, zh, rank) VALUES (?, ?, ?, ?, ?)"
+        example = "INSERT INTO example VALUES (?, ?, ?, ?, ?)"
+        for i in range(8):
+            en, zh = f"This is sentence{i}", f"句子{i}"
+            db.execute(add, (f"s:{en.lower()}", "sentence", en, zh, i))
+            db.execute(example, (f"s:{en.lower()}", 0, en, zh, f"sentence{i}"))  # a sentence is its own example
+            db.execute("INSERT INTO deck_entry VALUES ('daily', ?)", (f"s:{en.lower()}",))
+            self.en_zh[en], self.prompt_gap[zh] = zh, f"sentence{i}"
+        for n in range(6):
+            for i in range(6):
+                w = f"{'abcdef'[n]}term{i}"
+                db.execute(add, (f"w:{w}", "word", w, f"词{w}", n * 6 + i + 1))
+                db.execute("INSERT INTO deck_entry VALUES ('daily', ?)", (f"w:{w}",))
+                db.execute(example, (f"w:{w}", 0, f"use {w} well", f"好好用{w}", w))
+                db.execute(example, (f"w:{w}", 1, f"{w} again", f"再次{w}", w))
+                self.en_zh[w] = f"词{w}"
+                self.prompt_gap[f"好好用{w}"] = self.prompt_gap[f"再次{w}"] = w
+        db.commit()
+        db.close()
+        self.zh_en = {zh: en for en, zh in self.en_zh.items()}
+
+
+class StoreCase(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.content = Path(self.dir.name) / "content.db"
+        self.clock = FixedClock(dt.datetime(2026, 12, 19, 10, tzinfo=dt.timezone.utc), ZoneInfo("Asia/Shanghai"))
+        self.book = Book(self.content)
+        self.db = self.open()
+        self.records = self.db.records()
+        self.records.settings.save(deck="daily", new_per_day=3)
+        for patch in (mock.patch.object(exercises, "PAUSE_NOTE", 0),
+                      mock.patch("random.shuffle", lambda x: x.reverse())):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def open(self, name="user.db"):
+        return Database(Path(self.dir.name) / name, self.content, self.clock)
+
+    def player(self, **kw):
+        return Player(self.book, **kw)
+
+    def counts(self):
+        today = Agenda.of(self.records).today()
+        return {k: len(getattr(today, k)) for k in ("new", "untested", "recall_zh", "recall_en", "say")}
+
+    def practise(self, player, voice=None, item=None, silent=None):
+        """Run a drill where `player` answers each screen; it may override any step."""
+        ear = types.SimpleNamespace(listen=lambda: Heard(voice(), asr_ms=1))
+        models = types.SimpleNamespace(ask=lambda *a, **k: {"problem_zh": "", "verdict": "wrong", "better": ""})
+        d = drill.Drill(Sessions(self.records, models), ear, SayVoice(mute=True), silent)
+        with mock.patch.object(ui, "key", player.key), mock.patch.object(ui, "frame", player.see), \
+             mock.patch("builtins.print"):
+            if item:
+                return d.practise_one(item)
+            d.study(lambda: Ahead(None, False, None))  # no day around the drill: back to the menu
+            return d.test()
+
+    def q(self, sql, *args):
+        return [tuple(r) for r in self.db.conn.execute(sql, args)]
+
+    def failing_models(self):
+        def fail(*a, **k):
+            raise ModelError("down")
+        return types.SimpleNamespace(ask=fail, chat=fail, ensure=lambda: None)
+
+
+class Player:
+    """Answers the drill correctly by reading the screen, except where told otherwise."""
+
+    def __init__(self, book, wrong_fills=0, quit_at_fill=False, hints_only=False, more=0, forgot=0, wrong_choice=0):
+        self.book, self.wrong_fills, self.quit_at_fill, self.hints_only = book, wrong_fills, quit_at_fill, hints_only
+        self.more, self.forgot, self.wrong_choice = more, forgot, wrong_choice
+        self.screen, self.queued, self.title, self.fills, self.asked = "", [], None, [], None
+
+    def see(self, *parts):
+        title = "".join(parts[:2])
+        fresh, self.title = title != self.title, title
+        self.screen = "\n".join(parts)
+        if fresh:
+            self.asked = parts[1].strip() if len(parts) > 1 else ""
+
+    def typing(self, keys):
+        """The keys to type, read from the row of keys under a new question."""
+        prompt, self.asked = self.asked, None
+        if Exercises.order_how in keys:
+            self.queued = [w[0].lower() for w in self.book.zh_en[prompt].split()]
+        else:
+            gap = self.book.prompt_gap[prompt]
+            given = Exercises.type_it_given in keys  # the first letter of each word is already there
+            self.fills.append((prompt, given))
+            self.queued = ["esc"] if self.quit_at_fill else \
+                [c for i, c in enumerate(gap) if c.isalnum() and not (given and (i == 0 or not gap[i - 1].isalnum()))]
+            if self.wrong_fills:
+                self.wrong_fills -= 1
+                self.queued = ["z", "z", *self.queued[1:]]
+
+    def key(self, prompt="", timeout=None, echo=True, margin=True):
+        if timeout is not None:
+            self.title = None
+            return None
+        if self.hints_only:
+            return "enter"
+        if Done.title in self.screen and prompt:  # the end of a round of studying offers more
+            self.more -= 1
+            if self.more < 0:
+                return "esc"
+            return "enter"
+        if Exercises.type_it in prompt or Exercises.order_how in prompt:
+            if self.asked is not None:
+                self.typing(prompt)
+            return self.queued.pop(0)
+        lines = self.screen.split("\n")
+        if f"] {Exercises.pick}" in self.screen:
+            en = next(row.strip() for row in lines if row.strip() in self.book.en_zh)
+            right = next(row.split()[-2] for row in lines if row.endswith(self.book.en_zh[en]))
+            if self.wrong_choice:
+                self.wrong_choice -= 1
+                return "2" if right == "1" else "1"
+            return right
+        if Exercises.forgot in prompt:  # the back of a card: rate it
+            if self.forgot:
+                self.forgot -= 1
+                return "3"
+            return "enter"
+        return "enter"

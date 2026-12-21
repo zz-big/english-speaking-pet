@@ -29,7 +29,7 @@ from pet.sessions.stats import Stats
 from pet.sessions.desk import Desk
 from pet.sessions.rounds import Cards, Round, RoundKind
 from pet.sessions.translate import Verdict
-from test_core import Book
+from support import Book
 
 Sessions = functools.partial(factory.Sessions, background=Inline)  # model work in the background runs at once
 
