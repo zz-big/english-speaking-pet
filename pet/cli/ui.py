@@ -8,7 +8,7 @@ from ..texts import Common, Input
 from . import console
 from .view import Screen, width
 
-TTY = sys.stdin.isatty() and sys.stdout.isatty()
+TTY = all(stream is not None and stream.isatty() for stream in (sys.stdin, sys.stdout))
 if TTY:
     console.prepare()
 

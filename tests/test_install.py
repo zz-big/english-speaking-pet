@@ -37,6 +37,17 @@ class Name(unittest.TestCase):
             self.assertIn(use, (ROOT / path).read_text(encoding="utf-8"), path)
 
 
+class WindowedStartup(unittest.TestCase):
+    def test_terminal_module_imports_without_standard_streams(self):
+        result = subprocess.run([sys.executable, "-c", """
+import sys
+sys.stdin = sys.stdout = None
+from pet.cli import ui
+assert not ui.TTY
+"""], cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+
 @unittest.skipIf(sys.platform == "win32", "Windows ends them with a job")
 class Servers(unittest.TestCase):
     def run_app(self, then):
