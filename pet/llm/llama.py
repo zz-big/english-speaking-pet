@@ -1,7 +1,9 @@
 import http.client
 import json
+import shutil
 import socket
 import subprocess
+import sys
 import time
 import urllib.request
 import uuid
@@ -83,6 +85,15 @@ def pieces_of(reply, url=""):
 DETACHED = {"start_new_session": True, "creationflags": getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)}
 
 
+# The server's input is a pipe only the app holds: closed, by `stop` or by the app's end however it comes, killed too,
+# it ends the server. The shell becomes the server, so the process is the server itself. Windows has the job app.py
+# sets up instead.
+WITH_US = """exec 3<&0
+(read -r _ <&3
+case $(ps -o command= -p $$ || cat /proc/$$/cmdline) in *llama-server*) kill $$;; esac) >/dev/null 2>&1 &
+exec "$@" </dev/null 3<&-"""
+
+
 class LlamaServer:
     def __init__(self, *args, log_path, slots=1, context=4096):
         with socket.socket() as s:
@@ -93,18 +104,21 @@ class LlamaServer:
         self.base = f"http://127.0.0.1:{port}"
         with open(self.log_path, "w") as log:
             # Own session: Ctrl+C in the terminal must not kill the server mid-request; the app stops it on exit.
+            command = [] if sys.platform == "win32" else ["/bin/sh", "-c", WITH_US, "sh"]
             try:
+                if not shutil.which("llama-server"):
+                    raise FileNotFoundError("not found")
                 self.proc = subprocess.Popen(
-                    ["llama-server", "--host", "127.0.0.1", "--port", str(port), "--offline", "--no-ui",
+                    [*command, "llama-server", "--host", "127.0.0.1", "--port", str(port), "--offline", "--no-ui",
                      "-np", str(slots), "-c", str(context * slots), *map(str, args)],
-                    stdin=subprocess.DEVNULL, stdout=log, stderr=log, **DETACHED)
+                    stdin=subprocess.PIPE, stdout=log, stderr=log, **DETACHED)
             except OSError as e:  # not installed, or gone since setup
                 raise ModelError(f"llama-server: {e}") from e
 
     def ready(self, timeout=180):
-        deadline = time.time() + timeout
+        deadline = time.monotonic() + timeout
         while True:
-            if self.proc.poll() is not None or time.time() > deadline:
+            if self.proc.poll() is not None or time.monotonic() > deadline:
                 raise ModelError(f"llama-server did not start, see {self.log_path}")
             try:
                 with urllib.request.urlopen(self.base + "/health", timeout=2):
@@ -115,6 +129,7 @@ class LlamaServer:
     def stop(self):
         if self.proc.poll() is None:
             self.proc.terminate()
+            self.proc.stdin.close()
             try:
                 self.proc.wait(timeout=10)
             except subprocess.TimeoutExpired:
