@@ -3,14 +3,15 @@
 Offline English speaking partner for Chinese adults, in the terminal and a desktop window, on macOS and Windows;
 on Linux the terminal only, typed (no microphone or speech).
 Read `docs/` first: `product.md` (features, page designs), `architecture.md` (layers, modules, data, platforms;
-Windows support is written but not yet tried on Windows), `dictionary.md` (dictionary format).
+Windows support is written but not yet tried on Windows), `agent.md` (the models' tasks, context and memory), `pet.md`
+(the cat's poses and moves), `packaging.md` (the standalone app, installing, releases), `dictionary.md` (its format).
 
 ## Commands
 
 ```bash
 ./setup                                   # first time: packages, data/content.db (the app fetches its models itself)
-sh scripts/install.sh                     # make the standalone app and install or update it (Windows: scripts\windows\install.ps1)
-uv run --group package python scripts/package.py <folder>  # what a release holds, for this system only
+sh packaging/install.sh                   # make the standalone app and install or update it (Windows: packaging\install.ps1)
+uv run --group package python packaging/build.py <folder>  # what a release holds, for this system only
 sh tests/try_install.sh <folder>          # install, update and uninstall that, in a home folder of its own
 talk --uninstall                          # the installed app; also Uninstall in its settings
 uv run python scripts/icon.py             # redraw assets/ (app icon, menu bar) from the cat's pose
@@ -27,8 +28,8 @@ uv run python scripts/content/review.py   # confirm, edit or reject draft words
 
 On Windows: `.\setup.cmd`, `.\talk.cmd`, and `$env:PYTHONUTF8 = '1'` before running the tests or scripts.
 
-`PET_DB` points at another user database (backups then go beside it, not to `~/Taotao`), `PET_CONFIG` at another config file, `PET_MIC` replaces the ffmpeg input
-(e.g. a wav file).
+`PET_DB` points at another user database (backups then go beside it, not to `~/Taotao`), `PET_CONFIG` at another
+config file, `PET_MIC` replaces the ffmpeg input (e.g. a wav file).
 
 ## Structure
 
@@ -75,6 +76,6 @@ On Windows: `.\setup.cmd`, `.\talk.cmd`, and `$env:PYTHONUTF8 = '1'` before runn
 - A session's flow is tested without an interface in `tests/test_sessions.py`; every screen is a snapshot in
   `tests/snapshots/`, and so is what each desktop page sends the window (`tests/test_desktop.py`).
 - English in code, comments and commits. Chinese only in `texts.py`, `setup`, `README.zh-CN.md`, the dictionary,
-  test data and `docs/`.
+  test data, issue forms and `docs/`.
 - Ask before adding a dependency (`uv add`); prefer the standard library.
 - Keep `docs/` current with the code: conclusions, not history; each topic in one file.
