@@ -28,5 +28,5 @@ class Ear:
         elif heard.problem == Problem.NO_MICROPHONE:
             self.page.note(Input.no_microphone + (f"\n{heard.detail}" if heard.detail else ""), "bad")
         elif heard.problem == Problem.NOT_HEARD:
-            self.page.note(Input.not_heard)
+            self.page.note(Input.faint if heard.asr_ms is None else Input.not_heard)
         return heard

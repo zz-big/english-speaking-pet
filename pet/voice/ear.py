@@ -3,7 +3,7 @@ import time
 from ..core.ports import Heard, MicrophoneError, ModelError, Models, Microphone, Problem
 from ..core.rules import Language
 
-SHORTEST = 0.3  # seconds
+SHORTEST = 0.2  # seconds
 NOISY = 20  # dB, signal to noise
 
 
@@ -14,10 +14,6 @@ class Ear:
 
     def listen(self, wait, chinese=False) -> Heard:
         """Records until `wait` returns; if it raises, the recording is dropped."""
-        try:
-            self.models.ensure()  # before recording, so the answer is not kept waiting for a model to load
-        except ModelError:
-            return Heard(problem=Problem.NO_MODEL)
         try:
             recording = self.mic.start()
         except MicrophoneError as e:
@@ -39,6 +35,8 @@ class Ear:
         self.warned_noise = self.warned_noise or noisy
         t = time.perf_counter()
         try:
+            # Capture the whole answer even if the models are still warming up on the first press.
+            self.models.ensure()
             text = self.models.transcribe(samples, Language.CHINESE if chinese else Language.ENGLISH)
         except ModelError:
             return Heard(problem=Problem.NO_MODEL, noisy=noisy, released_at=released_at)

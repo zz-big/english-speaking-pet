@@ -62,7 +62,11 @@ const app = (() => {
 
   function send(name, value = null) {
     lastActive = Date.now();
-    if (name === "talk") asked = true;
+    if (name === "talk") {
+      if (asked || folded || inTray) return;
+      asked = true;
+      for (const mic of document.querySelectorAll(".mic")) mic.querySelector(".say").textContent = mic.dataset.start;
+    }
     if (api) api.act(name, value);
   }
 
@@ -357,11 +361,12 @@ const app = (() => {
   }
 
   // The microphone: hold it, or press it once (or Enter) to start and again to stop.
-  function mic({ label, on }) {
+  function mic({ label, on, start }) {
     let pressedAt = 0;
     let stopOnRelease = false;
     const button = el("button", { class: `mic${listening ? " on" : ""}` },
       el("span", { class: "say", text: listening ? on : label }), el("kbd", { text: keyName("enter") }));
+    button.dataset.start = start;
     button.dataset.label = label;
     button.dataset.on = on;
     button.addEventListener("pointerdown", () => {
@@ -393,6 +398,7 @@ const app = (() => {
     const toggle = v.mic ? el("button", { class: "switch" }) : null;
     const mode = (toTyping) => {
       typing = toTyping;
+      if (toTyping && (listening || asked)) send("stop");
       localStorage.setItem("typing", typing ? "1" : "0");
       toggle.replaceChildren(icon(typing ? "mic" : "keyboard"), el("kbd", { text: keyName(typing ? "up" : "e") }));
       toggle.title = typing ? v.mic.voice : v.mic.typing;
@@ -734,6 +740,10 @@ const app = (() => {
     if (e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
     const inField = e.target.matches("input, textarea");
     let key = KEYS[e.key] ?? (e.key.length === 1 ? e.key.toLowerCase() : null);
+    if (key === "enter" && e.repeat && !inField && (listening || asked || shown?.mic)) {
+      e.preventDefault();
+      return;
+    }
     if (folded) {
       if (quizzing && quizKey(key)) {
         e.preventDefault();

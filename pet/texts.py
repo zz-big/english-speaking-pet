@@ -32,7 +32,8 @@ class Common:
 class Input:
     switch_ime = "请切换到英文输入法再按键"
     listening = "正在听，说完按回车"
-    not_heard = "没听清，再说一次？"
+    faint = "录到的声音太轻或太短，请靠近麦克风再说一次。"
+    not_heard = "录到了声音，但没识别出内容，请再说一次。"
     noisy = "（周围有点吵，可能听错）"
     no_microphone = "录音没有启动。请检查：系统设置 → 隐私与安全性 → 麦克风。"
 
@@ -86,6 +87,7 @@ class App:
     read = "朗读"
     to_today = "回今日"
     talk = "按住说话"
+    preparing = "正在准备麦克风…"
     listening = "正在听"
     to_typing = "打字"
     to_voice = "说话"

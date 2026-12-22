@@ -93,10 +93,18 @@ def quality(samples):
         return 0.0, 0.0
     frames = samples[:len(samples) // n * n].reshape(-1, n).astype(np.float64) / 32768
     db = 10 * np.log10((frames ** 2).mean(axis=1) + 1e-9)
-    noise, speech = np.percentile(db, 10), np.percentile(db, 95)
-    if speech < -50:
+    noise = np.percentile(db, 10)
+    # A short answer can occupy less than 5% of a long recording.
+    speech = np.partition(db, -5)[-5]
+    if speech < -60:
         return 0.0, 0.0
-    return float((db > noise + 8).sum() * 0.02), float(speech - noise)
+    # Count softer syllables and bridge brief gaps within words, but ignore isolated clicks.
+    active = np.flatnonzero(db > max(noise + 4, -65))
+    if len(active) < 6:
+        return 0.0, 0.0
+    gaps = np.diff(active) - 1
+    frames_spoken = len(active) + gaps[gaps <= 5].sum()
+    return float(frames_spoken * 0.02), float(speech - noise)
 
 
 def first_dshow_microphone():

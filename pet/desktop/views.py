@@ -377,7 +377,8 @@ def exercise(title, progress, buttons=(), *, prompt, sub="", play=False, **parts
 
 def mic(label):
     """The microphone button: Enter or a press starts listening; it shows `on` while it listens."""
-    return {"label": label, "on": App.listening, "typing": App.to_typing, "voice": App.to_voice}
+    return {"label": label, "on": App.listening, "start": App.preparing,
+            "typing": App.to_typing, "voice": App.to_voice}
 
 
 def said(text, tone=""):

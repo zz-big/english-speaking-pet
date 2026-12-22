@@ -16,6 +16,16 @@ from pet.voice.audio import FfmpegMicrophone, SapiVoice, SayVoice, dshow_microph
 
 
 class Quality(unittest.TestCase):
+    def test_short_quiet_answer_over_background_noise(self):
+        rng = np.random.default_rng(2)
+        samples = rng.normal(0, 75, 16000 * 8)
+        self.assertEqual(quality(samples.astype(np.int16))[0], 0)
+        samples[500:520] = 12000
+        self.assertEqual(quality(samples.astype(np.int16))[0], 0)
+        for start in (32000, 34560):
+            samples[start:start + 1920] += 200 * np.sin(np.arange(1920) / 5)
+        self.assertGreaterEqual(quality(samples.astype(np.int16))[0], voice_ear.SHORTEST)
+
     def test_silence_and_speech(self):
         rng = np.random.default_rng(0)
         quiet = rng.normal(0, 30, 32000)
@@ -52,7 +62,7 @@ class Speech(unittest.TestCase):
     def test_what_comes_of_a_recording(self):
         table = [  # how it went: (text, problem, detail, noisy, languages asked)
             ({}, ("I agree.", None, "", False, [Language.ENGLISH])),
-            ({"seconds": 0.2}, (None, Problem.NOT_HEARD, "", False, [])),  # too short to send
+            ({"seconds": 0.18}, (None, Problem.NOT_HEARD, "", False, [])),  # too short to send
             ({"heard": ""}, (None, Problem.NOT_HEARD, "", False, [Language.ENGLISH])),
             ({"heard": ModelError("down")}, (None, Problem.NO_MODEL, "", False, [Language.ENGLISH])),
             ({"snr": 10}, ("I agree.", None, "", True, [Language.ENGLISH])),
@@ -63,6 +73,14 @@ class Speech(unittest.TestCase):
             ear, asked = self.ear(**how)
             heard = ear.listen(lambda: None)
             self.assertEqual((heard.text, heard.problem, heard.detail, heard.noisy, asked), expected, how)
+
+    def test_record_before_waiting_for_models_and_accept_a_short_word(self):
+        ear, asked = self.ear(seconds=0.2, heard="Yes")
+        events = []
+        ear.models.ensure = lambda: events.append("ensure")
+        answer = ear.listen(lambda: events.append("listening"))
+        self.assertEqual(events, ["listening", "ensure"])
+        self.assertEqual((answer.text, asked), ("Yes", [Language.ENGLISH]))
 
     def test_noise_is_told_once_and_chinese_is_asked_for(self):
         ear, asked = self.ear(snr=10)
@@ -150,6 +168,18 @@ class Speech(unittest.TestCase):
         self.assertGreater(int(np.abs(samples).max()), 1000)
         with self.assertRaisesRegex(MicrophoneError, "nosuchsource"):
             FfmpegMicrophone("-f lavfi -i nosuchsource").start()
+
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "ffmpeg is installed by ./setup")
+    def test_each_press_starts_a_separate_recording(self):
+        mic = FfmpegMicrophone("-re -f lavfi -i sine=frequency=440:sample_rate=16000")
+        first = mic.start()
+        self.assertGreater(len(first.stop()), 0)
+        self.assertIsNotNone(first._proc.poll())
+        second = mic.start()
+        second.cancel()
+        self.assertIsNot(first._proc, second._proc)
+        self.assertIsNotNone(second._proc.poll())
 
 
 class Windows(unittest.TestCase):

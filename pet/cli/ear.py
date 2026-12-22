@@ -21,5 +21,5 @@ def report(heard):
         if heard.detail:
             ui.note(heard.detail)
     elif heard.problem == Problem.NOT_HEARD:
-        ui.show(Input.not_heard)
+        ui.show(Input.faint if heard.asr_ms is None else Input.not_heard)
     return heard
