@@ -193,6 +193,14 @@ class Desktop(unittest.TestCase):
                 json.loads(line)
         return page
 
+    def test_loading_stands_until_every_wait_is_over(self):
+        sent = []
+        page = Page(sent.append)
+        for on in (True, True, False, False):
+            page.loading("loading", on)
+        self.assertEqual([m["loading"] for m in sent], ["loading", "loading", "loading", ""])
+        self.assertIn({"loading": ""}, page.replay())
+
     def test_talking_stops_speech_even_while_the_previous_reply_streams(self):
         page = Page(lambda message: None)
         page.speaker = speaker = mock.Mock()

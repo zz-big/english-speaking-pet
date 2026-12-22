@@ -35,6 +35,8 @@ class Page:
         self._interruption = None
         self.speaker = None
         self.framed = self.shown = self.pet_state = None
+        self._loads, self._loading = 0, threading.Lock()
+        self.waiting = ""  # for a model
         self.aside = {}  # actions taken on the way, whatever page waits, e.g. the folded pet's questions
 
     # The window's side.
@@ -53,9 +55,16 @@ class Page:
             if self._interruption is None:
                 speaker.say(text)
 
+    def loading(self, text, on):
+        """`text` stands in the header while any model is waited for, whichever threads wait."""
+        with self._loading:
+            self._loads += 1 if on else -1
+            self.waiting = text if self._loads else ""
+            self._send({"loading": self.waiting})
+
     def replay(self):
         """What a page loaded again needs to show where the learner is."""
-        return [{"frame": self.framed}, {"pet": self.pet_state}, {"view": self.shown}]
+        return [{"frame": self.framed}, {"pet": self.pet_state}, {"view": self.shown}, {"loading": self.waiting}]
 
     # The drivers' side.
 

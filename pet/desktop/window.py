@@ -51,8 +51,8 @@ class Desktop:
         self._mouse = None
         self._stops = self._take_signals()
 
-    def loading(self):
-        self.page.note(Common.loading)
+    def loading(self, on):
+        self.page.loading(Common.loading, on)
 
     def run(self, sessions: Sessions, ear, speaker, release, demand):
         self.page.speaker = speaker

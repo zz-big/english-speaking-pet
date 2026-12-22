@@ -110,6 +110,11 @@ const app = (() => {
     }
     if ("over" in message) document.body.classList.toggle("over", message.over);
     if ("front" in message) (message.front ? comeBack : leave)();
+    if ("loading" in message) {
+      const loading = document.getElementById("loading");
+      loading.textContent = message.loading;
+      loading.hidden = !message.loading;
+    }
     if ("busy" in message) document.body.classList.toggle("busy", message.busy);
   }
 

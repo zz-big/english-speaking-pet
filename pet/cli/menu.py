@@ -234,8 +234,9 @@ def menu(sessions: Sessions, silent):
     return rows[at] if k == "enter" else k
 
 
-def loading():
-    ui.show(Common.loading)
+def loading(on):
+    if on:
+        ui.show(Common.loading)
 
 
 def fetch(files: ModelFiles):

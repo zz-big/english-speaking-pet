@@ -115,6 +115,16 @@ input, textarea { user-select: text; font: inherit; color: inherit; }
   text-overflow: ellipsis;
 }
 
+/* A model that loads at once is not worth a flicker. */
+#loading {
+  flex: none;
+  color: var(--soft);
+  white-space: nowrap;
+  font-size: 12px;
+  opacity: 0;
+  animation: appear .2s .3s forwards;
+}
+@keyframes appear { to { opacity: 1; } }
 #where .aside { margin-left: auto; color: var(--soft); white-space: nowrap; font-size: 13px; }
 
 button.icon {

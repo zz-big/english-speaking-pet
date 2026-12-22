@@ -40,7 +40,8 @@ class Endpoint:
 class ServerModels:
     """Models on servers of our own start in the background, so the menu comes up at once."""
 
-    def __init__(self, specs, logs, on_load=lambda: None, *, folded=False):
+    def __init__(self, specs, logs, on_load=lambda on: None, *, folded=False):
+        """`on_load` hears True when the learner starts to wait for a model and False when that wait is over."""
         self.specs = dict(specs)  # by kind
         self.kinds = tuple(specs)  # the ones this app runs: only the chat model where nothing is heard
         self.logs, self.on_load = logs, on_load
@@ -147,18 +148,21 @@ class ServerModels:
         lock = self._opening[kind]
         if not lock.acquire(blocking=False):
             if not quiet:
-                self.on_load()
+                self.on_load(True)
                 told = True
             lock.acquire()
         try:
             if not self._endpoints[kind]:
                 spec = self.specs[kind]
                 if spec.file and not quiet and not told:
-                    self.on_load()
+                    self.on_load(True)
+                    told = True
                 self._endpoints[kind] = self._open(kind, spec)
             return self._endpoints[kind]
         finally:
             lock.release()
+            if told:
+                self.on_load(False)
 
     def _open(self, kind, spec):
         if not spec.file:

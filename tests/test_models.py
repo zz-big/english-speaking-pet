@@ -307,12 +307,22 @@ class ModelFailures(unittest.TestCase):
             def stop(self):
                 release.set()
         with mock.patch("pet.llm.models.LlamaServer", Slow), \
-             ServerModels(both(Model(), Model(file=Path("l"))), Path("logs"), on_load=lambda: told.append(1)) as models:
+             ServerModels(both(Model(), Model(file=Path("l"))), Path("logs"), on_load=told.append) as models:
             models.start()
             time.sleep(0.05)
             threading.Timer(0.05, release.set).start()
             models._endpoint("llm")
-        self.assertEqual(told, [1])
+            self.assertEqual(told, [True, False])
+            models._endpoint("llm")
+        self.assertEqual(told, [True, False])
+
+    def test_the_wait_ends_when_a_model_fails_to_load(self):
+        told = []
+        with mock.patch("pet.llm.models.LlamaServer", side_effect=ModelError("down")), \
+             ServerModels(both(Model(), Model(file=Path("l"))), Path("logs"), on_load=told.append) as models:
+            with self.assertRaises(ModelError):
+                models._endpoint("llm")
+        self.assertEqual(told, [True, False])
 
     def test_server_that_does_not_start_is_a_model_error(self):
         with mock.patch("pet.llm.llama.subprocess.Popen") as popen, self.assertRaises(ModelError):
