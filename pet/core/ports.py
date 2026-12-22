@@ -94,6 +94,11 @@ class Voice(Protocol):
     def speaking(self) -> bool:
         """Something is being said, or waits to be."""
 
+    def prepare(self, visible: bool, warm: bool) -> None:
+        """Whether the window shows, and whether something is likely to be said soon. Out of sight it is silent."""
+
+    def close(self) -> None: ...
+
 
 class Recording(Protocol):
     def stop(self): ...

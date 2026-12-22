@@ -29,7 +29,8 @@ from pet.sessions.exercises import say
 from pet.sessions.last_line import LastLine
 from pet.storage.store import stamp
 from pet.texts import in_chinese
-from pet.voice.audio import FfmpegMicrophone
+from pet.voice import dshow
+from pet.voice.audio import AVFOUNDATION, FfmpegMicrophone
 from support import to_translate
 
 
@@ -260,8 +261,9 @@ class ModelFailures(unittest.TestCase):
 
             def stop(self):
                 pass
-        with mock.patch("pet.llm.models.ONE_AT_A_TIME", True), mock.patch("pet.llm.models.LlamaServer", Slow), \
-                ServerModels(both(Model(file=Path("a")), Model(file=Path("l"))), Path("logs")) as models:
+        with mock.patch("pet.llm.models.LlamaServer", Slow), \
+                ServerModels(both(Model(file=Path("a")), Model(file=Path("l"))), Path("logs"),
+                             one_at_a_time=True) as models:
             models.start()
             self.wait_for(events, 1)
             threading.Timer(0.05, loaded.set).start()
@@ -333,9 +335,9 @@ class ModelFailures(unittest.TestCase):
         with mock.patch.dict(os.environ, {"PATH": tempfile.mkdtemp()}):
             with self.assertRaises(ModelError):
                 LlamaServer(log_path=Path(tempfile.mkdtemp()) / "x.log")
-            for given in ("-f avfoundation -i :default", ""):  # "": looked up first, on Windows
+            for find in (lambda: AVFOUNDATION, dshow.microphone):
                 with self.assertRaises(MicrophoneError):
-                    FfmpegMicrophone(given).start()
+                    FfmpegMicrophone(find=find).start()
 
     def test_a_structured_answer_cut_at_its_limit_is_truncated(self):
         models = ServerModels(both(Model(), Model()), Path("logs"))

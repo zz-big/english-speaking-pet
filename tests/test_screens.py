@@ -20,7 +20,7 @@ from unittest import mock
 
 from pet.cli import drill, menu, screens, stats, ui
 from pet.sessions.exercises.base import Typing
-from pet.voice.audio import SayVoice
+from pet.voice.say import SayVoice
 from pet.storage.store import Database
 from pet.sessions.settings import ModelChoice
 from pet.sessions import factory

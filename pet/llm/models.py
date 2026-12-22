@@ -2,7 +2,6 @@ import base64
 import contextlib
 import io
 import json
-import sys
 import threading
 import time
 import wave
@@ -16,9 +15,6 @@ from .llama import MALFORMED, LlamaServer, post, post_form, stream
 # Separate slots keep the chat prompt cached while corrections run (llama-server started here only).
 CHAT_SLOT, CHECK_SLOT = 0, 1
 LANGUAGE_NAMES = {Language.ENGLISH: "English", Language.CHINESE: "Chinese"}  # as the speech model writes them
-# llama-server fits a model in the video memory free as it starts, so two at once would count the same memory. A Mac
-# has one memory for everything, and room in it.
-ONE_AT_A_TIME = sys.platform == "win32"
 CHAT_TEMPERATURE = 0.7
 TRANSCRIPT_TOKENS = 300
 FOLDED_SECONDS = 2
@@ -40,11 +36,13 @@ class Endpoint:
 class ServerModels:
     """Models on servers of our own start in the background, so the menu comes up at once."""
 
-    def __init__(self, specs, logs, on_load=lambda on: None, *, folded=False):
-        """`on_load` hears True when the learner starts to wait for a model and False when that wait is over."""
+    def __init__(self, specs, logs, on_load=lambda on: None, *, folded=False, one_at_a_time=False):
+        """`on_load` hears True when the learner starts to wait for a model and False when that wait is over.
+        `one_at_a_time`: llama-server fits a model in the video memory free as it starts, so two at once would count
+        the same memory."""
         self.specs = dict(specs)  # by kind
         self.kinds = tuple(specs)  # the ones this app runs: only the chat model where nothing is heard
-        self.logs, self.on_load = logs, on_load
+        self.logs, self.on_load, self.one_at_a_time = logs, on_load, one_at_a_time
         self._endpoints = dict.fromkeys(ModelKind)
         self._opening = {kind: threading.Lock() for kind in ModelKind}
         self._servers = {}  # guarded by _guard so stopping never waits for a start
@@ -140,7 +138,7 @@ class ServerModels:
                     self._endpoint(kind)
 
     def _endpoint(self, kind, quiet=False):
-        if (ONE_AT_A_TIME and kind == ModelKind.ASR and ModelKind.LLM in self._wanted
+        if (self.one_at_a_time and kind == ModelKind.ASR and ModelKind.LLM in self._wanted
                 and not self._endpoints[kind]):
             with contextlib.suppress(ModelError), self._busy(ModelKind.LLM):
                 self._endpoint(ModelKind.LLM, quiet)

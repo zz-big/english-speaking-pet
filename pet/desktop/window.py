@@ -3,7 +3,6 @@ import math
 import os
 import queue
 import signal
-import sys
 import threading
 import webbrowser
 from pathlib import Path
@@ -16,6 +15,7 @@ from .login import Login
 from .menu import Sitting
 from .page import Closed, Page
 from .settings import App
+from .shell import of_system
 from ..sessions.factory import Sessions
 from ..texts import Common, Menu
 
@@ -23,8 +23,6 @@ WEB = Path(__file__).resolve().parent / "web"
 FOLDED = (108, 60)  # the cat alone, with room for its badge and for its ball to roll
 LARGEST = (480, 520)
 MARGIN = 24
-WINDOWS = sys.platform == "win32"
-TASKBAR = 48  # high on Windows, where it is not asked for
 
 
 class Desktop:
@@ -33,7 +31,7 @@ class Desktop:
     own, so the window stays responsive while a model works. The page asks for the size of what it shows; the window
     grows and shrinks from its bottom right corner, where the cat is, so the cat stays put."""
 
-    def __init__(self, installed=None):
+    def __init__(self, installed=None, shell=None):
         self.installed = installed
         self.page = Page(self._send)
         self.window = None
@@ -46,9 +44,7 @@ class Desktop:
         self._ready = self._shut = False
         self._waiting = []  # sent before the page could take it
         self._out = queue.SimpleQueue()
-        self.notification = None
-        self.tray = None  # macOS: the menu bar's cat, and what is done from there
-        self._mouse = None
+        self.shell = (shell or of_system())(self.page, self._send)
         self._stops = self._take_signals()
 
     def loading(self, on):
@@ -58,23 +54,14 @@ class Desktop:
         self.page.speaker = speaker
         self._demand = demand
         setting = sessions.setting()
-        if sys.platform == "darwin":
-            from .tray import Tray
-            _take_first_click()
-            chosen = setting.load()
-            self.tray = Tray(self.page, self._send, chosen.pet_hidden, chosen.in_dock)
+        self.shell.begin(setting.load())
         self.corner = self._on_screen(setting.pet_at())
         x, y = self.corner[0] - FOLDED[0], self.corner[1] - FOLDED[1]
-        if WINDOWS:
-            webview.settings["DRAG_REGION_SELECTOR"] = ".dragged-by-app"  # none: see `drag` in app.js
         self.window = webview.create_window(Menu.title, url=str(WEB / "index.html"), width=FOLDED[0],
                                             height=FOLDED[1], min_size=FOLDED, x=x, y=y, frameless=True,
                                             transparent=True, on_top=True, easy_drag=False, resizable=False,
-                                            hidden=bool(self.tray and self.tray.hidden))
-        if WINDOWS:
-            from . import windows
-            self.window.events.initialized += windows.require_webview
-            self.window.events.before_show += self._windows_shell
+                                            hidden=self.shell.hidden)
+        self.shell.attach(self.window)
         self.window.expose(self.act)
         self.window.events.closed += self._closed
         self.window.events.moved += self._moved
@@ -93,61 +80,31 @@ class Desktop:
             finally:
                 release()
 
-        self._terminated = terminated
+        def started():
+            self.shell.wait_ready()
+            driver.start()
+            self.shell.settle(terminated)
+
         threading.Thread(target=self._deliver, daemon=True).start()
-        webview.start(self._started, (driver,))
+        webview.start(started)
         finish()
 
-    def _windows_shell(self):
-        from . import windows
-        form = self.window.native
-        try:
-            icon = WEB.parents[2] / "assets" / "menubar.png"
-            self.notification = windows.Notification(form, icon, self.page, self._send)
-        finally:
-            windows.make_transparent(form)
-
-    def _started(self, driver):
-        if WINDOWS:
-            self.window.events.before_show.wait(10)
-        driver.start()
-        if self.tray:
-            self.tray.on_main(self._dress)
-
-    def _dress(self):
-        from . import macos
-        self.tray.start(self.window)
-        macos.before_terminating(self._terminated)
-        macos.watch_front(self.window.native, lambda front: self._send({"front": front}))
-        self._mouse = macos.watch_mouse(self.window.native, lambda over: self._send({"over": over}))
-
-    @staticmethod
-    def _on_screen(corner):
+    def _on_screen(self, corner):
         """`corner` when the cat would be seen there, otherwise near the bottom right of the main screen."""
         screens = webview.screens
         if corner and any(s.x + FOLDED[0] <= corner[0] <= s.x + s.width
                           and s.y + FOLDED[1] <= corner[1] <= s.y + s.height for s in screens):
             return corner
-        s, right, bottom = screens[0], 0, TASKBAR
-        if sys.platform == "darwin":
-            from . import macos
-            right, bottom = macos.dock_room()
+        s, (right, bottom) = screens[0], self.shell.room()
         return s.x + s.width - right - MARGIN, s.y + s.height - bottom - MARGIN
 
     def _moved(self, x, y):
         self.corner = (x + self.size[0], y + self.size[1])
 
-    def _drag(self, grip):
-        from . import windows
-        windows.drag(self.window.native, grip, self.window.move)
-
     def _fit(self, size):
         """The page's size for what it shows; near a screen's edge the window moves in to show all of it."""
         *size, ratio = size
-        scale = 1
-        if WINDOWS:
-            from . import windows
-            scale = windows.enlarged(self.window.native, ratio)
+        scale = self.shell.scale(ratio)
         w, h = (math.ceil(max(FOLDED[i], min(LARGEST[i], size[i])) * scale) for i in range(2))
         if (w, h) == self.size:
             return
@@ -157,8 +114,7 @@ class Desktop:
                  webview.screens[0])
         inside = max(right - w, s.x), max(bottom - h, s.y)
         moves = inside != (right - w, bottom - h)
-        if moves and WINDOWS:
-            windows.place(self.window.native, *inside, w, h)
+        if moves and self.shell.place(*inside, w, h):
             return
         self.window.resize(w, h, fix_point=FixPoint.SOUTH | FixPoint.EAST)
         if moves:
@@ -199,13 +155,11 @@ class Desktop:
         elif name == "fit":
             self._fit(value)
         elif name == "drag":
-            self._drag(value)
+            self.shell.drag(value)
         elif name == "quit":
             self.window.destroy()
-        elif name == "hide" and self.notification:
-            self.notification.hide()
-        elif name == "hide" and self.tray:
-            self.tray.on_main(self.tray.hide, True)
+        elif name == "hide" and self.shell.can_hide:
+            self.shell.hide()
         else:
             self.page.put(name, value)
 
@@ -217,14 +171,12 @@ class Desktop:
         self.page.put("closed")
 
     def _drive(self, sessions, ear, speaker):
-        tray = self.tray
         app = App(Login(self.installed and self.installed.app), install=self.installed, quit=self.window.destroy,
                   browse=webbrowser.open)
-        if tray:
-            app.dock = lambda on: tray.on_main(tray.dock, on)
-            app.hide = lambda: tray.on_main(tray.hide, True)
-        elif self.notification:
-            app.hide = self.notification.hide
+        if self.shell.can_dock:
+            app.dock = self.shell.dock
+        if self.shell.can_hide:
+            app.hide = self.shell.hide
         try:
             Sitting(self.page, sessions, Ear(ear, self.page), speaker, app.hide is not None, app).run()
         except Closed:
@@ -245,8 +197,7 @@ class Desktop:
                 self._out.put(message)
 
     def _send(self, message):
-        if self.tray:
-            self.tray.hear(message)
+        self.shell.hear(message)
         with self._lock:
             if self._ready:
                 self._out.put(message)
@@ -260,15 +211,3 @@ class Desktop:
             message = self._out.get()
             if self._ready:
                 self.window.evaluate_js(f"app.receive({json.dumps(message, ensure_ascii=False)})")
-
-
-def _take_first_click():
-    # On macOS a click on a window that is not in front only brings it forward, so the cat would need two clicks.
-    import objc
-    from webview.platforms.cocoa import BrowserView
-
-    def acceptsFirstMouse_(self, event):
-        return True
-
-    objc.classAddMethods(BrowserView.WebKitHost, [
-        objc.selector(acceptsFirstMouse_, selector=b"acceptsFirstMouse:", signature=b"Z@:@")])

@@ -31,6 +31,17 @@ def mark(picture=REST, lift=0):
     return image
 
 
+def take_first_click():
+    """A click on a window that is not in front only brings it forward, so the cat would need two clicks."""
+    from webview.platforms.cocoa import BrowserView
+
+    def acceptsFirstMouse_(self, event):
+        return True
+
+    objc.classAddMethods(BrowserView.WebKitHost, [
+        objc.selector(acceptsFirstMouse_, selector=b"acceptsFirstMouse:", signature=b"Z@:@")])
+
+
 def settle(window, in_dock):
     """On every desktop, off full screens; in the Dock only when the learner wants it there."""
     window.setCollectionBehavior_(window.collectionBehavior() | ALL_SPACES)

@@ -14,7 +14,10 @@ from pet.cli import console
 from pet.core.ports import MicrophoneError, ModelError, Problem
 from pet.core.rules import Language
 from pet.voice import ear as voice_ear
-from pet.voice.audio import FfmpegMicrophone, SapiVoice, SayVoice, dshow_microphones, quality, sapi_rate
+from pet.voice import dshow
+from pet.voice.audio import FfmpegMicrophone, quality
+from pet.voice.sapi import SapiVoice, sapi_rate
+from pet.voice.say import SayVoice
 
 
 class Quality(unittest.TestCase):
@@ -123,7 +126,7 @@ class Speech(unittest.TestCase):
 
             def kill(self):
                 self.done.set()
-        patch = mock.patch("pet.voice.audio.subprocess.Popen", Say)
+        patch = mock.patch("pet.voice.say.subprocess.Popen", Say)
         patch.start()
         self.addCleanup(patch.stop)
         voice = SayVoice()
@@ -193,7 +196,7 @@ class Windows(unittest.TestCase):
 [in#0 @ 000001] "Microphone Array (Realtek(R) Audio)" (audio)
 [in#0 @ 000001]   Alternative name "@device_cm_{33D9A762}\\wave_{6B2A}"
 [in#0 @ 000001] "Headset (Jabra)" (audio)"""
-        self.assertEqual(dshow_microphones(now), ["Microphone Array (Realtek(R) Audio)", "Headset (Jabra)"])
+        self.assertEqual(dshow.microphones(now), ["Microphone Array (Realtek(R) Audio)", "Headset (Jabra)"])
         before_5 = """[dshow @ 0000] DirectShow video devices (some may be both video and audio devices)
 [dshow @ 0000]  "Integrated Webcam"
 [dshow @ 0000]     Alternative name "@device_pnp_x"
@@ -201,13 +204,13 @@ class Windows(unittest.TestCase):
 [dshow @ 0000]  "Microphone (USB Audio)"
 [dshow @ 0000]     Alternative name "@device_cm_y"
 """
-        self.assertEqual(dshow_microphones(before_5), ["Microphone (USB Audio)"])
-        self.assertEqual(dshow_microphones("dummy: Immediate exit requested"), [])
+        self.assertEqual(dshow.microphones(before_5), ["Microphone (USB Audio)"])
+        self.assertEqual(dshow.microphones("dummy: Immediate exit requested"), [])
 
     def test_recording_starts_without_filling_the_devices_buffer(self):
-        with mock.patch("pet.voice.audio.first_dshow_microphone", return_value="Mic (USB)"), \
+        with mock.patch("pet.voice.dshow.first_microphone", return_value="Mic (USB)"), \
                 mock.patch("pet.voice.audio.Recording") as recording:
-            FfmpegMicrophone("").start()
+            FfmpegMicrophone(find=dshow.microphone).start()
         source = recording.call_args.args[0]
         self.assertLess(source.index("-audio_buffer_size"), source.index("-i"))
         self.assertEqual(source[-1], "audio=Mic (USB)")
@@ -223,8 +226,8 @@ class Windows(unittest.TestCase):
         pcm = np.array([100, 110, 120], dtype=np.int16).tobytes()
         proc = mock.Mock(stdin=io.BytesIO(), stdout=io.BytesIO((struct.pack("<I", len(pcm)) + pcm) * 2))
         proc.poll.return_value = None
-        with mock.patch("pet.voice.audio.subprocess.Popen", return_value=proc) as start, \
-                mock.patch("pet.voice.audio.WaveOut") as output:
+        with mock.patch("pet.voice.sapi.subprocess.Popen", return_value=proc) as start, \
+                mock.patch("pet.voice.sapi.WaveOut") as output:
             voice = SapiVoice(rate=195)
             self.addCleanup(voice.close)
             voice.say("Hello\tthere,\n friend.")
@@ -251,7 +254,7 @@ class Windows(unittest.TestCase):
 
         with mock.patch.object(SapiVoice, "_engine"), \
                 mock.patch.object(SapiVoice, "_synthesize", side_effect=synthesize) as synthesize_line, \
-                mock.patch("pet.voice.audio.WaveOut") as output:
+                mock.patch("pet.voice.sapi.WaveOut") as output:
             voice = SapiVoice()
             self.addCleanup(voice.close)
             voice.say("Old")
@@ -266,7 +269,7 @@ class Windows(unittest.TestCase):
             output.return_value.write.assert_called_once_with(b"New")
 
     def test_engine_only_starts_on_demand_and_exits_when_idle_or_folded(self):
-        with mock.patch("pet.voice.audio.subprocess.Popen") as start, mock.patch("pet.voice.audio.SPEECH_IDLE", 0.05):
+        with mock.patch("pet.voice.sapi.subprocess.Popen") as start, mock.patch("pet.voice.sapi.SPEECH_IDLE", 0.05):
             voice = SapiVoice()
             self.addCleanup(voice.close)
             start.assert_not_called()
@@ -286,7 +289,7 @@ class Windows(unittest.TestCase):
             self.assertIsNone(voice._proc)
 
     def test_silent_windows_does_not_start_an_engine(self):
-        with mock.patch("pet.voice.audio.subprocess.Popen") as start:
+        with mock.patch("pet.voice.sapi.subprocess.Popen") as start:
             voice = SapiVoice(mute=True)
             voice.say("Hello")
             self.assertFalse(voice.speaking())

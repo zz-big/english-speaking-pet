@@ -29,11 +29,13 @@ from pet.desktop import drill, login, menu, views, window, windows
 from pet.desktop.ear import Ear
 from pet.desktop.page import Closed, Page
 from pet.desktop.settings import App
+from pet.desktop.shell import Shell
+from pet.desktop.windows import WindowsShell
 from pet.sessions import factory
 from pet.sessions.background import Inline
 from pet.sessions.exercises import choose
 from pet.storage.store import Database
-from pet.voice.audio import SayVoice
+from pet.voice.say import SayVoice
 from support import answered, folder, to_translate, without_folder
 from test_screens import NOW, SNAPSHOTS, chat_models, library
 
@@ -523,7 +525,13 @@ class Window(unittest.TestCase):
 
     def setUp(self):
         with mock.patch.object(window.Desktop, "_take_signals"):
-            self.desktop = window.Desktop()
+            self.desktop = window.Desktop(shell=Shell)
+
+    def shell(self, kind, native=None):
+        self.desktop.window = mock.Mock(native=native)
+        self.desktop.shell = kind(self.desktop.page, self.desktop._send)
+        self.desktop.shell.window = self.desktop.window
+        return self.desktop.shell
 
     def test_sending_never_waits_for_the_page(self):
         """Sent from the main thread, which the page needs to answer, it would wait for ever."""
@@ -548,7 +556,9 @@ class Window(unittest.TestCase):
         self.assertEqual(calls, [(True, True, False), (False, False, False), (False, False, False)])
 
     def test_windows_tray_hides_restores_and_quits(self):
-        tray = self.desktop.notification = object.__new__(windows.Notification)
+        shell = self.shell(WindowsShell)
+        self.assertFalse(shell.can_hide)  # not until the window has its handle
+        tray = shell.notification = object.__new__(windows.Notification)
         tray.form = mock.Mock(InvokeRequired=False, Visible=True)
         tray.send = mock.Mock()
         with mock.patch.dict(sys.modules, {"System": mock.Mock()}):
@@ -580,10 +590,9 @@ class Window(unittest.TestCase):
                                                 (True, 1.25, 1.25, (364, 142)), (True, 1.5, 1.665, (405, 158)),
                                                 (True, 2, 2.5, (455, 178))):  # the last two with larger text
             with self.subTest(on_windows=on_windows, monitor=monitor, page=page), \
-                    mock.patch.object(window, "WINDOWS", on_windows), \
                     mock.patch.object(window.webview, "screens", screens):
                 self.desktop.corner, self.desktop.size = (1000, 800), window.FOLDED
-                self.desktop.window = mock.Mock(native=types.SimpleNamespace(_scale=monitor))
+                self.shell(WindowsShell if on_windows else Shell, types.SimpleNamespace(_scale=monitor))
                 self.desktop._fit([364, 142, page])
                 self.assertEqual(self.desktop.window.resize.call_args.args, size)
 
@@ -595,7 +604,7 @@ class Window(unittest.TestCase):
 
     def test_a_drag_keeps_the_mouse_where_it_took_the_window_until_let_go(self):
         form = types.SimpleNamespace(_scale=1.5, webview=types.SimpleNamespace(Top=-72))
-        self.desktop.window = mock.Mock(native=form)
+        self.shell(WindowsShell, form)
 
         def mouse(point):
             point._obj.x, point._obj.y = next(path)
@@ -614,11 +623,11 @@ class Window(unittest.TestCase):
     def test_grown_past_the_edge_the_window_moves_in(self):
         screens = [types.SimpleNamespace(x=0, y=0, width=1512, height=982)]
         for on_windows in (False, True):
-            with self.subTest(on_windows=on_windows), mock.patch.object(window, "WINDOWS", on_windows), \
+            with self.subTest(on_windows=on_windows), \
                     mock.patch.object(window.webview, "screens", screens):
                 user32 = self.user32()
                 form = types.SimpleNamespace(_scale=2, Handle=types.SimpleNamespace(ToInt64=lambda: 1))
-                self.desktop.window = mock.Mock(native=form)
+                self.shell(WindowsShell if on_windows else Shell, form)
                 self.desktop.corner, self.desktop.size = (200, 800), window.FOLDED
                 self.desktop._fit([364, 142, 2])
                 if on_windows:  # in one step, in the screen's pixels
@@ -629,6 +638,27 @@ class Window(unittest.TestCase):
                     self.desktop.window.resize.assert_called_once()
                     self.desktop.window.move.assert_called_once_with(0, 658)
 
+    def test_the_windows_shell_is_dressed_before_the_window_shows(self):
+        class Event(list):
+            def __iadd__(self, handler):
+                self.append(handler)
+                return self
+        shell = self.shell(WindowsShell)
+        made = mock.Mock(events=types.SimpleNamespace(initialized=Event(), before_show=Event()))
+        shell.attach(made)
+        self.assertEqual(made.events.initialized, [windows.require_webview])
+        dress, = made.events.before_show
+        with mock.patch.object(windows, "Notification", side_effect=OSError), \
+                mock.patch.object(windows, "make_transparent") as transparent, self.assertRaises(OSError):
+            dress()
+        transparent.assert_called_once_with(made.native)  # whether or not there is a tray
+        self.assertFalse(shell.can_hide)
+        with mock.patch.object(windows, "Notification") as tray, mock.patch.object(windows, "make_transparent"):
+            dress()
+        self.assertTrue(windows.ICON.is_file())
+        shell.hide()
+        tray.return_value.hide.assert_called_once()
+
     def test_without_webview2_the_app_says_so(self):
         windows.require_webview("edgechromium")
         with self.assertRaises(SystemExit):
@@ -636,13 +666,13 @@ class Window(unittest.TestCase):
 
     def test_first_seen_near_the_bottom_right_clear_of_the_dock(self):
         screens = [types.SimpleNamespace(x=0, y=0, width=1512, height=982)]
-        with mock.patch.object(window.webview, "screens", screens), \
-                mock.patch.object(window.sys, "platform", "darwin"), \
-                mock.patch.dict("sys.modules", {"pet.desktop.macos": mock.Mock(dock_room=lambda: (0, 120))}), \
-                mock.patch("pet.desktop.macos", mock.Mock(dock_room=lambda: (0, 120)), create=True):
-            self.assertEqual(window.Desktop._on_screen(None), (1488, 838))
-            self.assertEqual(window.Desktop._on_screen((700, 500)), (700, 500))
-            self.assertEqual(window.Desktop._on_screen((3000, 500)), (1488, 838))  # its screen is gone
+        with mock.patch.object(window.webview, "screens", screens):
+            with mock.patch.object(self.desktop.shell, "room", return_value=(0, 120)):
+                self.assertEqual(self.desktop._on_screen(None), (1488, 838))
+                self.assertEqual(self.desktop._on_screen((700, 500)), (700, 500))
+                self.assertEqual(self.desktop._on_screen((3000, 500)), (1488, 838))  # its screen is gone
+            self.shell(WindowsShell)
+            self.assertEqual(self.desktop._on_screen(None), (1488, 910))
 
 
 class MenuBar(unittest.TestCase):
@@ -656,9 +686,26 @@ class MenuBar(unittest.TestCase):
                 mock.patch("pet.desktop.macos", self.macos, create=True):
             sys.modules.pop("pet.desktop.tray", None)
             tray = importlib.import_module("pet.desktop.tray")
+            sys.modules.pop("pet.desktop.macos_shell", None)
+            self.mac = importlib.import_module("pet.desktop.macos_shell").MacShell
         self.sent = []
         self.tray = tray.Tray(Page(self.sent.append), self.sent.append, hidden=False, in_dock=False)
         self.tray.window, self.tray.bar = mock.Mock(), mock.Mock()
+
+    def test_the_shell_reaches_the_menu_bar(self):
+        shell = self.mac(Page(self.sent.append), self.sent.append)
+        shell.hear({"loading": "x"})  # before it is begun
+        shell.begin(types.SimpleNamespace(pet_hidden=False, in_dock=True))
+        self.macos.take_first_click.assert_called_once()
+        shell.attach(mock.Mock())
+        shell.settle(lambda: None)
+        self.assertIs(shell.tray.window, shell.window)
+        self.macos.before_terminating.assert_called_once()
+        shell.hide()
+        self.assertTrue(shell.tray.hidden)
+        shell.window.hide.assert_called_once()
+        shell.dock(False)
+        self.macos.show_in_dock.assert_called_with(False)
 
     def test_paused_the_cat_keeps_quiet_until_the_time_is_up(self):
         self.tray.pause(True)

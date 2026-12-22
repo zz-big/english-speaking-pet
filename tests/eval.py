@@ -207,7 +207,8 @@ def main(names):
     below = []
     # Loaded as the app loads them, speech too: it takes memory the chat model could use.
     kinds = (ModelKind.LLM,) if sys.platform.startswith("linux") else tuple(ModelKind)
-    with ServerModels({k: config.default(k).model for k in kinds}, config.logs) as models:
+    with ServerModels({k: config.default(k).model for k in kinds}, config.logs,
+                      one_at_a_time=sys.platform == "win32") as models:
         began = time.perf_counter()
         models.start()
         try:

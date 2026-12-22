@@ -24,7 +24,7 @@ from pet.storage.sql import CONTENT_SCHEMA
 from pet.storage.store import Database
 from pet.texts import Done, Exercises
 from pet.texts import Drill as DrillText
-from pet.voice.audio import SayVoice
+from pet.voice.say import SayVoice
 
 ui.TTY = False  # the tests read plain text, also when run from a terminal; a test that needs one patches it
 Sessions = functools.partial(factory.Sessions, background=Inline)  # model work in the background runs at once

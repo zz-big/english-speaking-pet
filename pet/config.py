@@ -65,7 +65,7 @@ class Config:
     backups: Path
     logs: Path
     choices: dict[ModelKind, tuple[Choice, ...]]  # the built-in one first
-    mic_input: str
+    mic_input: str  # ffmpeg's arguments; empty: the system's microphone
 
     def default(self, kind: ModelKind) -> Choice:
         """Without a choice saved in settings: the first model config.toml adds, else the built-in one."""
@@ -92,7 +92,7 @@ class Config:
             backups=Path(os.environ["PET_DB"]).parent / "backups" if "PET_DB" in os.environ else root / "backups",
             logs=root / LOGS,
             choices={kind: _choices(kind, table, model, root) for kind, model in builtin.items()},
-            mic_input=os.environ.get("PET_MIC", "" if sys.platform == "win32" else "-f avfoundation -i :default"))
+            mic_input=os.environ.get("PET_MIC", ""))
 
 
 def _read(path):

@@ -11,7 +11,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from pet.cli import ui  # noqa: E402
-from pet.voice.audio import Recording, SayVoice, quality  # noqa: E402
+from pet.voice.audio import Recording, quality  # noqa: E402
+from pet.voice.say import SayVoice  # noqa: E402
 from pet.llm.models import ServerModels  # noqa: E402
 from pet.storage.store import Database  # noqa: E402
 from pet.cli.chat import Chat  # noqa: E402

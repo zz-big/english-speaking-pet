@@ -20,7 +20,7 @@ from pet.sessions.conversation import Conversation
 from pet.sessions.desk import Desk
 from pet.sessions.exercises import EXERCISES, base, choose
 from pet.sessions.rounds import Round
-from pet.voice.audio import SayVoice
+from pet.voice.say import SayVoice
 from support import Sessions, StoreCase, answered, spoken, to_translate
 
 

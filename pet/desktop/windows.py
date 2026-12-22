@@ -1,12 +1,60 @@
 import ctypes
 import time
 from ctypes.wintypes import POINT
+from pathlib import Path
 
+import webview
+
+from .shell import Shell
 from ..texts import App, Menu, Tray, in_chinese
 
+ICON = Path(__file__).resolve().parents[2] / "assets" / "menubar.png"
+TASKBAR = 48  # high, where it is not asked for
 FRAME = 1 / 120  # seconds
 KEEP_ORDER, KEEP_FOCUS = 0x0004, 0x0010  # SWP_NOZORDER, SWP_NOACTIVATE
 LEFT, RIGHT, SWAPPED = 0x01, 0x02, 23  # VK_LBUTTON, VK_RBUTTON, SM_SWAPBUTTON
+
+
+class WindowsShell(Shell):
+    notification = None  # the cat by the clock, once the window has its handle
+
+    @property
+    def can_hide(self):
+        return self.notification is not None
+
+    def begin(self, chosen):
+        webview.settings["DRAG_REGION_SELECTOR"] = ".dragged-by-app"  # none: see `drag` in app.js
+
+    def attach(self, window):
+        super().attach(window)
+        window.events.initialized += require_webview
+        window.events.before_show += self._dress
+
+    def _dress(self):
+        form = self.window.native
+        try:
+            self.notification = Notification(form, ICON, self.page, self.send)
+        finally:
+            make_transparent(form)
+
+    def wait_ready(self):
+        self.window.events.before_show.wait(10)
+
+    def room(self):
+        return 0, TASKBAR
+
+    def scale(self, ratio):
+        return enlarged(self.window.native, ratio)
+
+    def place(self, x, y, width, height):
+        place(self.window.native, x, y, width, height)
+        return True
+
+    def drag(self, grip):
+        drag(self.window.native, grip, self.window.move)
+
+    def hide(self):
+        self.notification.hide()
 
 
 def require_webview(renderer):

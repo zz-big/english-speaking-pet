@@ -8,7 +8,7 @@ import unittest
 from unittest import mock
 
 from pet.cli import menu, ui, view
-from pet.voice.audio import SayVoice
+from pet.voice.say import SayVoice
 from support import Sessions, StoreCase
 
 

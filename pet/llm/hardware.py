@@ -3,7 +3,6 @@ import json
 import re
 import shutil
 import subprocess
-import sys
 import threading
 from dataclasses import dataclass
 from pathlib import Path
@@ -66,7 +65,7 @@ class Hardware:
             if not main:
                 raise ModelError("llama-server not found")
             servers = [main]
-            if sys.platform == "win32" and self.cuda.is_file():
+            if self.cuda and self.cuda.is_file():
                 servers.append(str(self.cuda))
             found = {}
             for server in servers:

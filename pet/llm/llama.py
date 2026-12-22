@@ -3,14 +3,13 @@ import json
 import shutil
 import socket
 import subprocess
-import sys
 import time
 import urllib.request
 import uuid
 from pathlib import Path
 
 from ..core.ports import ModelError, Truncated
-from ..core.process import DETACHED
+from ..core.process import DETACHED, ending_with_us
 
 
 # Only the request and the reading of the reply are guarded with these, so a bug of our own still shows as one.
@@ -83,15 +82,6 @@ def pieces_of(reply, url=""):
         raise Truncated(f"{url}: stopped at the token limit")
 
 
-# The server's input is a pipe only the app holds: closed, by `stop` or by the app's end however it comes, killed too,
-# it ends the server. The shell becomes the server, so the process is the server itself. Windows has the job app.py
-# sets up instead.
-WITH_US = """exec 3<&0
-(read -r _ <&3
-case $(ps -o command= -p $$ || cat /proc/$$/cmdline) in *llama-server*) kill $$;; esac) >/dev/null 2>&1 &
-exec "$@" </dev/null 3<&-"""
-
-
 class LlamaServer:
     def __init__(self, *args, log_path, slots=1, context=4096, executable="llama-server"):
         with socket.socket() as s:
@@ -102,13 +92,12 @@ class LlamaServer:
         self.base = f"http://127.0.0.1:{port}"
         with open(self.log_path, "w") as log:
             # Own session: Ctrl+C in the terminal must not kill the server mid-request; the app stops it on exit.
-            command = [] if sys.platform == "win32" else ["/bin/sh", "-c", WITH_US, "sh"]
             try:
                 if not shutil.which(executable):
                     raise FileNotFoundError("not found")
                 self.proc = subprocess.Popen(
-                    [*command, executable, "--host", "127.0.0.1", "--port", str(port), "--offline", "--no-ui",
-                     "-np", str(slots), "-c", str(context * slots), *map(str, args)],
+                    ending_with_us([executable, "--host", "127.0.0.1", "--port", str(port), "--offline", "--no-ui",
+                                    "-np", str(slots), "-c", str(context * slots), *map(str, args)]),
                     stdin=subprocess.PIPE, stdout=log, stderr=log, **DETACHED)
             except OSError as e:  # not installed, or gone since setup
                 raise ModelError(f"llama-server: {e}") from e

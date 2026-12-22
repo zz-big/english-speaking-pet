@@ -48,6 +48,8 @@ config file, `PET_MIC` replaces the ffmpeg input (e.g. a wav file).
   in `texts.py`, and lines both interfaces fill in the same way in `wording.py`; terminal
   layout in `cli/screens.py`; terminal output in `cli/ui.py`; the window's views in `desktop/views.py` (the page in
   `desktop/web/` lays them out and holds no wording).
+- Which system it runs on is asked in the few files `tests/test_layers.py` lists, each picking a whole implementation
+  (`architecture.md` section 8); everything else is handed the one picked.
 - Every model call can raise `ModelError`: degrade on the current screen, never exit. The prompts were measured on
   the built-in 4B; after changing one, try it on that model.
 

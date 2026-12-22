@@ -143,6 +143,14 @@ class Layers(unittest.TestCase):
                     self.assertEqual(str(f.relative_to(PET).as_posix()), homes[node.attr],
                                      f"{f.relative_to(PET)}:{node.lineno} uses {owner}.{node.attr}")
 
+    def test_which_system_it_is_is_asked_in_few_places(self):
+        """Each picks a whole implementation; everything else is handed the one picked and asks nothing."""
+        asking = {"app.py", "installed.py", "core/process.py", "cli/console.py", "desktop/shell.py", "desktop/login.py"}
+        found = {f.relative_to(PET).as_posix() for f in PET.rglob("*.py") for node in ast.walk(ast.parse(f.read_text()))
+                 if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name)
+                 and (node.value.id, node.attr) in {("sys", "platform"), ("os", "name"), ("platform", "system")}}
+        self.assertEqual(found, asking)
+
     def test_wording_needs_no_interface(self):
         self.check([PET / "texts.py"], set())
         self.check([PET / "wording.py"], {"core", "sessions", "texts"}, outside_ok=False)

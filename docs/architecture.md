@@ -83,7 +83,7 @@
 | `llm/llama.py` | llama-server 进程的启动、等待和停止，HTTP 请求和流式读取 |
 | `llm/models.py` | 模型端口的实现，后面是自己启动的 llama-server 或任何 OpenAI 兼容服务；结构化回答不合 schema、回答写满长度上限，各抛一种错误 |
 | `llm/download.py` | 内置模型的清单（路径、来源、大小、校验值，只写在这里）和下载 |
-| `voice/audio.py`、`voice/waveout.py` | 每次录音单独启动 ffmpeg，停止时读完尾部数据并退出，录音只在内存里。朗读可打断，单词卡评分时立即停止上一词，平台差别见第 8 节 |
+| `voice/audio.py`、`voice/speaker.py`、`voice/say.py`、`voice/sapi.py` | 每次录音单独启动 ffmpeg，停止时读完尾部数据并退出，录音只在内存里。朗读可打断，单词卡评分时立即停止上一词，平台差别见第 8 节 |
 | `voice/ear.py` | 一次录音到文字。总是返回结果：文字，或出了什么问题（没有模型、没有麦克风、没听到、环境太吵） |
 
 ### Agent（`pet/agent/`）
@@ -224,20 +224,20 @@ dictionary/ ──校验──► 生成 ──► data/content.db   只读，�
 
 ## 8. 平台
 
-macOS 和 Windows 的功能和数据一致，Linux 只有终端版。Windows 上由 CI 跑单元测试、打包和安装卸载；安装、窗口、麦克风启动与释放、连续朗读和打断在真机上试过。平台差别只出现在下表这几处；`core`、`storage`、`agent`、`sessions`、网页界面和词典不知道自己跑在哪个系统上。
+macOS 和 Windows 的功能和数据一致，Linux 只有终端版。Windows 上由 CI 跑单元测试、打包和安装卸载；安装、窗口、麦克风启动与释放、连续朗读和打断在真机上试过。平台差别只出现在下表这几处；`core`、`storage`、`agent`、`sessions`、网页界面和词典不知道自己跑在哪个系统上。判断系统的地方只有 `app.py`、`installed.py`、`core/process.py`、`cli/console.py`、`desktop/shell.py` 和 `desktop/login.py`（`tests/test_layers.py` 固定了这份名单）：在那里选好整个实现，其他代码拿到什么用什么。`voice/` 和 `llm/` 的选择由 `app.py` 做好传进去。
 
 | 差别 | macOS | Windows | 在哪 |
 |---|---|---|---|
 | 终端按键 | `termios` 进入 cbreak，`select` 等待超时 | ctypes 调 `SetConsoleMode`：关掉行输入和回显，打开 VT 输入，于是方向键和括号粘贴读到的序列和 macOS 相同，解析共用；用 `ReadConsoleW` 读（按字节读会受代码页影响，丢掉中文），超时靠 `msvcrt.kbhit` 轮询；旧的控制台宿主要打开 VT 输出才认颜色。需要 Windows Terminal（Windows 11 自带） | `cli/console.py`（只读原始按键），解析和显示仍在 `cli/ui.py` |
-| 录音 | ffmpeg `-f avfoundation -i :default` | ffmpeg `-f dshow -i audio=<设备名>`：dshow 没有"默认设备"，第一次录音时用 ffmpeg 列出的第一个音频输入（新旧两种列表格式都认）；要换就设 `PET_MIC`。设备自己的缓冲常有半秒，所以指定一个小的，开始录音更快 | `voice/audio.py`、`config.py` |
-| 朗读 | `say` | 进入语音输入页或首次朗读时启动 PowerShell，复用系统的 `System.Speech` 英语语音。播放当前句时提前合成后续句，裁短首尾静音后交给 waveOut 顺序播放。打断时清空播放队列，丢弃旧轮次的合成结果。空闲约 30 秒后退出，收起或隐藏小猫时直接释放 | `voice/audio.py`、`voice/waveout.py` |
+| 录音 | ffmpeg `-f avfoundation -i :default` | ffmpeg `-f dshow -i audio=<设备名>`：dshow 没有"默认设备"，第一次录音时用 ffmpeg 列出的第一个音频输入（新旧两种列表格式都认）；要换就设 `PET_MIC`。设备自己的缓冲常有半秒，所以指定一个小的，开始录音更快 | 录音共用 `voice/audio.py`，找麦克风在 `voice/dshow.py`，`app.py` 选 |
+| 朗读 | `say` | 进入语音输入页或首次朗读时启动 PowerShell，复用系统的 `System.Speech` 英语语音。播放当前句时提前合成后续句，裁短首尾静音后交给 waveOut 顺序播放。打断时清空播放队列，丢弃旧轮次的合成结果。空闲约 30 秒后退出，收起或隐藏小猫时直接释放 | `voice/say.py`；`voice/sapi.py`、`voice/waveout.py` |
 | 子进程 | `start_new_session`：终端里的 Ctrl+C 不会打断 llama-server、ffmpeg 和朗读 | `CREATE_NEW_PROCESS_GROUP`，作用相同；`CREATE_NO_WINDOW` 不弹出控制台窗口 | `core/process.py` 的 `DETACHED` |
-| 退出 | SIGHUP、SIGTERM 转成正常退出，走 `with models` 的清理。被强制结束时来不及清理，所以 llama-server 的输入接一根只有软件握着的管道，软件一没，管道关闭，它就跟着结束（`llm/llama.py` 的 `WITH_US`） | 没有 SIGHUP，关掉控制台时来不及清理：软件启动时把自己放进一个"最后一个句柄关闭就结束全部进程"的 Job Object，之后启动的子进程都在里面，软件不管怎么退出它们都跟着结束 | `app.py` |
+| 退出 | SIGHUP、SIGTERM 转成正常退出，走 `with models` 的清理。被强制结束时来不及清理，所以 llama-server 的输入接一根只有软件握着的管道，软件一没，管道关闭，它就跟着结束（`core/process.py` 的 `ending_with_us`） | 没有 SIGHUP，关掉控制台时来不及清理：软件启动时把自己放进一个"最后一个句柄关闭就结束全部进程"的 Job Object，之后启动的子进程都在里面，软件不管怎么退出它们都跟着结束 | `app.py` |
 | 文本编码 | 默认 UTF-8 | 默认是系统代码页（中文系统为 GBK），所以 `taotao.cmd` 用 `-X utf8` 启动 Python，打包的程序在 `taotao.spec` 里打开同一个选项，安装脚本设 `PYTHONUTF8=1`；在 Windows 上跑测试也要设它 | `taotao.cmd`、`scripts/setup.ps1` |
 | 从源码运行 | `setup`、`taotao`（sh），brew 装 uv、llama.cpp、ffmpeg | `.\setup.cmd`（调用 `scripts/setup.ps1`，带 BOM，Windows PowerShell 5.1 才读得对中文）、`.\taotao.cmd`；缺工具时列出 winget 命令，没有英文语音时提示去系统设置添加。`.cmd` 和 `.ps1` 在 git 里固定为 CRLF | 仓库根目录 |
-| 模型加速 | llama.cpp 用 Metal | Vulkan 版，N 卡、A 卡和核显都能用 | — |
+| 模型加速 | llama.cpp 用 Metal；内存共用，两个模型可以同时加载 | Vulkan 版，N 卡、A 卡和核显都能用，有 CUDA 版时也用；llama-server 按启动时的空闲显存分配，所以一次只加载一个 | `app.py` 决定后传给 `llm/models.py`、`llm/hardware.py` |
 | 词典审校的编辑器 | 没设 `EDITOR` 时用 `vi` | 用记事本 | `scripts/content/review.py` |
-| 桌面窗口 | pywebview → WKWebView | pywebview → WebView2（Windows 11 自带），缺了就提示安装 | `desktop/window.py`、`desktop/windows.py` |
+| 桌面窗口 | pywebview → WKWebView | pywebview → WebView2（Windows 11 自带），缺了就提示安装 | `desktop/window.py` 只管共用的部分；系统的差别（缩放、拖动、避开任务栏、收起小猫）都在 `desktop/shell.py` 的 `Shell` 接口后面，由 `desktop/macos_shell.py`、`desktop/windows.py` 实现 |
 | 麦克风权限 | 系统设置里允许 Taotao（从源码运行时是终端）使用麦克风。App 没有 Apple 签名，打包时让系统按名字（`local.taotao`）认它，更新后不用再问 | 设置 → 隐私和安全性 → 麦克风里允许桌面应用使用 | 安装说明 |
 
 Linux 的终端版只打字：不录音、不朗读，也不加载语音识别模型，也不下载语音模型；从源码运行时只要 uv 和 llama-server。`app.py` 按 `sys.platform` 选：`Speaker(mute=True)`、不建 `Ear`、只交给 `ServerModels` 聊天模型、`Sessions(hears=False)`；`--app` 直接提示用终端版。`Sessions.hears` 为假时 `silent()` 总为真，所以要出声的练习不出现、翻译按回车打字；CLI 再按它去掉主菜单的「本次出声」、设置里的出声和语音模型两行、首次运行问能否出声那一步，以及各处的「再听 / 朗读」键；没有 `ear` 的聊天按回车打字，没有「听错了」，总结写「你写的」。

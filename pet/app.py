@@ -5,7 +5,10 @@ import signal
 import sys
 from pathlib import Path
 
-from .voice.audio import FfmpegMicrophone, SapiVoice, SayVoice, Speaker
+from .voice import audio, dshow
+from .voice.sapi import SapiVoice
+from .voice.say import SayVoice
+from .voice.speaker import Speaker
 from .llm.hardware import Hardware
 from .llm.models import ServerModels
 from .storage.store import LibraryMissing, NewerDatabase, open_records
@@ -61,9 +64,10 @@ def main():
         desktop = Desktop(Installed.here())
     kinds = (ModelKind.LLM,) if TYPED else tuple(ModelKind)
     models = ServerModels({kind: config.default(kind).model for kind in kinds}, config.logs,
-                          on_load=desktop.loading if args.app else menu.loading, folded=args.app)
+                          on_load=desktop.loading if args.app else menu.loading, folded=args.app,
+                          one_at_a_time=WINDOWS)  # a Mac has one memory for everything, and room in it
     if args.app:
-        models.hardware = Hardware(config.root / "hardware.json", CUDA_SERVER, records.clock)
+        models.hardware = Hardware(config.root / "hardware.json", CUDA_SERVER if WINDOWS else None, records.clock)
     chosen = ModelChoice(config, records.settings, models)
     current = {kind: chosen.current(kind).model for kind in kinds}
     files = ModelDownload(config.root / MODELS, {p for m in current.values() for p in (m.file, m.projector)},
@@ -80,7 +84,7 @@ def main():
             models.start()
         sessions = Sessions(records, models, chosen, hears=not TYPED, files=files, about=about(),
                             acceleration=models if args.app else None)
-        mic = FfmpegMicrophone(config.mic_input)
+        mic = audio.FfmpegMicrophone(config.mic_input, *([dshow.microphone] if WINDOWS else []))
         listener = None if TYPED else ear.Ear(models, mic)
         if args.app:
             desktop.run(sessions, listener, voice, models.close, models.demand)
