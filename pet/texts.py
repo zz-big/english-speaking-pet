@@ -405,6 +405,7 @@ class Memory:
 
 class Summary:
     title = "总结"
+    working = "正在看你说过的话…"
     count = "你说了 {n} 次。"
     no_errors = "没发现明显的语法错误。"
     heard = "我听到：{text}"

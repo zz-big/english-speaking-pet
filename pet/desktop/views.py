@@ -41,6 +41,7 @@ def frame(chosen, back=True, hide=False):
     a way to put it away in the menu bar where there is one, how it looks and behaves, and its questions, every so
     many minutes (0: never)."""
     return {"title": Menu.title, "name": chosen.pet_name, "back": Common.back if back else None, "fold": App.fold,
+            "play": App.play,
             "menu": [*(button("go", App.home if p == "home" else getattr(Menu, p), value=p)
                        for p in ("home", "articles", "stats", "settings")),
                      *([button("hide", in_chinese(Tray.hide, chosen.pet_name), "mod+h")] if hide else []),
@@ -101,11 +102,11 @@ def option(value, label, detail="", text="", off=False):
     return {"value": value, "label": label, "detail": detail, "text": text, "off": off}
 
 
-def pick(title, groups, current=None, note="", facts=(), foot="", aside="", lead=""):
+def pick(title, groups, current=None, note="", facts=(), foot="", aside="", lead="", place=None):
     """A list to choose one from: groups are (heading, [option, ...]); above it `lead`, the page in a sentence, and
-    `facts`, (label, text) pairs. The top bar's arrow, or Esc, goes back."""
-    return view("pick", title, lead=lead, note=note, current=current, current_label=App.current, aside=aside,
-                facts=[{"label": label, "text": text} for label, text in facts], foot=foot,
+    `facts`, (label, text) pairs; `place` as in `article`. The top bar's arrow, or Esc, goes back."""
+    return view("pick", title, place=place, lead=lead, note=note, current=current, current_label=App.current,
+                aside=aside, facts=[{"label": label, "text": text} for label, text in facts], foot=foot,
                 groups=[{"heading": heading, "options": list(rows)} for heading, rows in groups])
 
 
@@ -310,7 +311,7 @@ def about(it):
 
 def uninstall(folder, forget):
     v = message(Uninstall.title, [Uninstall.ask],
-                [button("back", Common.cancel, "esc"), button("uninstall", Uninstall.title, primary=True)])
+                [button("back", Common.cancel, "esc", primary=True), button("uninstall", Uninstall.title)])
     return {**v, "check": {"action": "forget", "label": Uninstall.forget, "on": forget},
             "after": Uninstall.forgotten if forget else Uninstall.kept.format(folder=folder)}
 
@@ -351,7 +352,7 @@ def memory(facts, waiting, mistakes):
 
 def forget_ask(f: Fact):
     return message(Memory.title, [Memory.forget_ask.format(value=f.value)],
-                   [button("back", Common.cancel, "esc"), button("forget", Memory.forget, "enter", primary=True)])
+                   [button("back", Common.cancel, "esc", primary=True), button("forget", Memory.forget)])
 
 
 def confirm_change(p: Proposal):
@@ -380,7 +381,7 @@ def stats(s: StatsView, min_reviews, target, hard_after):
     if s.too_easy:
         groups.append(("", [option("too_easy", Stats.too_easy.format(n=s.too_easy))]))
     return pick(Stats.title, groups, lead=memory_in_short(s), facts=facts, foot=Stats.legend.format(n=hard_after),
-                aside=Stats.streak.format(n=s.streak) if s.streak else "")
+                aside=Stats.streak.format(n=s.streak) if s.streak else "", place="stats")
 
 
 def too_easy(items):
@@ -607,7 +608,7 @@ def articles(items: list[Article]):
     rows = [option(a.id, a.title, text=(a.read_at or a.created_at).astimezone().strftime("%m-%d") if a.done
                    else Articles.partly.format(done=a.translated, total=a.paragraphs)) for a in items]
     return pick(Articles.title, [("", [*rows, option("paste", Articles.paste)])],
-                note="" if items else Articles.none)
+                note="" if items else Articles.none, place="articles")
 
 
 def pasting():
@@ -636,8 +637,8 @@ def word(found: WordView | None, text):
 
 
 def article(a: Article, paragraphs: list[Paragraph], failed=(), translating=False, looked_up=None):
-    """The whole article, in the view the learner chose, and the word last looked up in it; `place` keeps the page
-    where it was scrolled when only the translation changes."""
+    """The whole article, in the view the learner chose, and the word last looked up in it; `place` names
+    a page that is drawn again, or gone back to, where it was."""
     def missing(p):
         return {"text": Articles.failed if p.n in failed else Articles.translating if translating
                 else Articles.untranslated, "missing": True}
@@ -667,4 +668,4 @@ def article(a: Article, paragraphs: list[Paragraph], failed=(), translating=Fals
 
 def delete_ask(title):
     return message(Articles.title, [Articles.delete_ask.format(title=title)],
-                   [button("back", Common.cancel, "esc"), button("delete", Articles.delete, "enter", primary=True)])
+                   [button("back", Common.cancel, "esc", primary=True), button("delete", Articles.delete)])

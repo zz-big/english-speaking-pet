@@ -40,8 +40,10 @@ def own(page: Page, title, prompt, now, read):
         a = page.wait("answer", "back")
         if a.name == "back" or not (a.value or "").strip():
             return None
-        if value := read(a.value.strip()):
+        now = a.value.strip()
+        if value := read(now):
             return value
+        page.note(prompt, "bad")
 
 
 def pick_model(page: Page, setting: Setting, kind):
@@ -96,9 +98,9 @@ def acceleration(page, control):
             page.note(Settings.scan_failed, "bad")
 
 
-def settings(page: Page, sessions: Sessions, speaker, app: App, frame, restored):
+def settings(page: Page, sessions: Sessions, speaker, app: App, frame, restoring, restored):
     """Most are changed where they stand; the others open a page. `frame` has the window show what was chosen,
-    `restored` is called once the learning records are a copy's."""
+    `restoring` is called before the learning records become a copy's, `restored` once they are."""
     setting = sessions.setting()
     while True:
         page.show(views.settings(setting.view(), (app.login.on, app.login.ready) if app.login else None,
@@ -120,7 +122,7 @@ def settings(page: Page, sessions: Sessions, speaker, app: App, frame, restored)
         elif a.value == "memory":
             memory(page, sessions.about_learner())
         elif a.value == "backups":
-            if backups(page, sessions.keeping()):
+            if backups(page, sessions.keeping(), restoring):
                 restored()
         elif a.value == "acceleration" and sessions.acceleration:
             acceleration(page, sessions.acceleration)
@@ -128,7 +130,7 @@ def settings(page: Page, sessions: Sessions, speaker, app: App, frame, restored)
             about(page, app, sessions.about)
         elif a.value == "uninstall":
             uninstall(page, app, sessions.keeping())
-        else:
+        elif a.value in tuple(ModelKind):
             pick_model(page, setting, a.value)
         speaker.rate = setting.speech_rate()
 
@@ -189,7 +191,7 @@ def uninstall(page: Page, app: App, keeping: Keeping):
     app.quit()
 
 
-def backups(page: Page, keeping: Keeping):
+def backups(page: Page, keeping: Keeping, restoring):
     """True once the records are a copy's."""
     while True:
         copies = keeping.all()
@@ -204,6 +206,8 @@ def backups(page: Page, keeping: Keeping):
             copy = next(b for b in copies if views.copy_value(b) == a.value)
             page.show(views.restore_ask(copy))
             if page.wait("restore", "back").name == "restore":
+                page.busy()
+                restoring()
                 keeping.restore(copy.name)
                 page.note(Backups.restored, "good")
                 return True
@@ -229,7 +233,9 @@ def confirm(page: Page, answer, waiting):
     """Yes or no for each change; Esc leaves the rest for later."""
     for p in waiting:
         page.show(views.confirm_change(p))
-        if (a := page.wait("answer", "back")).name == "back":
+        while (a := page.wait("answer", "back")).name != "back" and not isinstance(a.value, bool):
+            pass  # a line typed in the chat before
+        if a.name == "back":
             return
         answer(p, a.value)
 

@@ -22,7 +22,7 @@ class Chat:
         self.session = sessions.chatting()
         self.lines, self.used = [], []  # used: the targets said
         self.before = []  # how many lines and which targets there were before each turn, for taking one back
-        self.opened = self.over = False
+        self.opened = self.ended = self.over = False
 
     def draw(self):
         self.page.show(views.chat(self.session.view(), self.lines, self.used, self.silent))
@@ -34,6 +34,8 @@ class Chat:
         """Returns the day's next step when the learner goes on to it."""
         s = self.session
         try:
+            if self.opened:
+                s.resume()
             self.draw()
             if not self.opened:
                 try:
@@ -46,10 +48,13 @@ class Chat:
                 self.close()
                 return None
             self.talk()
+            self.ended = True
             self.speaker.stop()
             self.summary()
         except Leave:
             self.speaker.stop()
+            if self.ended:
+                self.close()
             raise
         except BaseException:
             self.close()
@@ -163,6 +168,9 @@ class Chat:
 
     def summary(self):
         s = self.session
+        if s.view().said:
+            self.page.show(views.message(Summary.title, [Summary.working], []))
+        self.page.busy()
         if r := s.review():
             if not r.found:
                 self.page.note(Summary.no_errors, "good")
@@ -173,6 +181,7 @@ class Chat:
                     added = s.vote(c, Vote(a.value))
                     if a.value == Vote.USEFUL:
                         self.page.note(Summary.added if added else Summary.exists, "good")
+                self.page.busy()
             if r.more:
                 self.page.note(Summary.more.format(n=r.more))
         if r := s.remembered():

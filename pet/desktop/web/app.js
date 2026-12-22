@@ -79,6 +79,8 @@ const app = (() => {
 
   function send(name, value = null) {
     lastActive = Date.now();
+    // Taken, though a model may still be at work before the page changes.
+    if ((name === "back" || name === "go") && framed?.back) document.body.classList.add("busy");
     if (name === "talk") {
       if (asked || folded || putAway) return;
       asked = true;
@@ -172,18 +174,28 @@ const app = (() => {
     else send("back");
   }
 
+  // Where each page was left, for going back to it from a page of its own; forgotten at home.
+  const places = new Map();
+
   function draw(view) {
     const main = document.getElementById("main");
-    const again = shown && view.place && view.place === shown.place; // the same page, something changed on it
     const typing = shown && (view.order || view.gap) && view.prompt === shown.prompt; // the same question, a letter on
-    const stay = again || typing ? main.scrollTop : 0;
-    const reached = again && ringMoved ? ringAt : -1;
+    if (shown?.place && !folded) {
+      places.set(shown.place, { top: main.scrollTop, ring: ringMoved ? ringAt : -1, lit: litAt });
+    }
+    if (view.place === "home") {
+      for (const place of [...places.keys()]) if (place !== "home" || shown?.place !== "home") places.delete(place);
+    }
+    const left = places.get(view.place);
+    const stay = left ? left.top : typing ? main.scrollTop : 0;
+    const reached = left ? left.ring : -1;
+    litAt = left ? left.lit : null;
     const draft = shown?.kind === "chat" && view.kind === "chat" && document.querySelector("#view .field input")?.value;
     shown = view;
     keyHandler = eventHandler = null;
     here = {};
     listening = asked = false;
-    document.body.classList.remove("busy");
+    document.body.classList.remove("busy", "listening");
     mood();
     const body = VIEWS[view.kind](view);
     updateDemand();
@@ -200,6 +212,7 @@ const app = (() => {
     held = false;
     reveal();
     refocus();
+    if (folded && view.soon) stayBehind(); // drawn after it was folded
   }
 
   // In the strip what does not fit scrolls behind the buttons: the line being typed is brought into sight, and a
@@ -230,7 +243,8 @@ const app = (() => {
   }
 
   function readOn(down) {
-    if (!document.body.classList.contains("strip") || main.scrollHeight - main.clientHeight <= 2) return false;
+    const reads = document.body.classList.contains("strip") || shown.kind === "detail"; // elsewhere they move the ring
+    if (!reads || main.scrollHeight - main.clientHeight <= 2) return false;
     main.scrollBy({ top: down ? 60 : -60 });
     hold();
     return true;
@@ -250,6 +264,7 @@ const app = (() => {
     if (event.kind === "listening") {
       listening = event.on;
       asked = false;
+      document.body.classList.toggle("listening", listening); // see `press`
       if (listening && (putAway || folded)) send("stop");
       mood();
       for (const mic of document.querySelectorAll(".mic")) {
@@ -375,7 +390,7 @@ const app = (() => {
 
   // A button marked "field" sends what was typed in the view's field.
   function press(b) {
-    if (b.disabled) return;
+    if (b.disabled || ((listening || asked) && b.action !== "back")) return; // the answer first
     if (here[b.action]) {
       here[b.action]();
       setTimeout(refocus);
@@ -392,6 +407,11 @@ const app = (() => {
   function keyName(key) {
     if (key.startsWith("mod+")) return (MAC ? "\u2318" : "Ctrl ") + keyName(key.slice(4));
     return { enter: "\u21b5", esc: "Esc", tab: "Tab", up: "\u2191", down: "\u2193" }[key] ?? key.toUpperCase();
+  }
+
+  // WebKit ends a composition before the key that ended it: that Enter only took what the input method offered.
+  function composing(e) {
+    return e.isComposing || e.keyCode === 229;
   }
 
   const ENDS = ["pointerup", "pointercancel"]; // of a press
@@ -450,7 +470,7 @@ const app = (() => {
       row.append(box);
     }
     field.addEventListener("keydown", (e) => {
-      if (e.isComposing) return;
+      if (composing(e)) return;
       if (e.key === "Enter") {
         if (field.value.trim() && !field.readOnly) { // once: the next page has a field of its own
           send("answer", field.value);
@@ -571,15 +591,18 @@ const app = (() => {
     away = false;
     if (folded) return;
     if (listening || asked) send("stop");
-    // A step's end counts down into the next one: folded away, the learner is not going on.
-    const home = shown && shown.soon && shown.buttons.find((b) => b.action === "back");
-    if (home) press(home);
+    if (shown?.soon) stayBehind();
     folded = true;
     updateDemand();
     document.body.classList.add("folded");
     showAll();
     mood();
     fit();
+  }
+
+  // A step's end counts down into the next one: folded away, the learner is not going on.
+  function stayBehind() {
+    press(shown.buttons.find((b) => b.action === "back"));
   }
 
   function takePet(state) {
@@ -708,7 +731,7 @@ const app = (() => {
       q.note && el("div", { class: "said " + (q.picked === q.right ? "good" : "bad"), text: q.note }),
       q.buttons.map((b) => el("button", { class: "act primary", onclick: () => quizPress(b) },
         el("span", { text: b.label }), el("kbd", { text: keyName(b.key) }))),
-      el("button", { class: "close", title: keyName("esc"), onclick: () => dropQuiz(), text: "×" })].flat().filter(Boolean));
+      el("button", { class: "close", title: framed.fold, onclick: () => dropQuiz(), text: "×" })].flat().filter(Boolean));
     document.getElementById("quiz").hidden = false;
     if (answered) {
       ignored = 0;
@@ -773,7 +796,7 @@ const app = (() => {
       e.preventDefault();
       return;
     }
-    if (e.altKey && !e.isComposing && !e.metaKey && !e.ctrlKey && !folded && e.target.matches(".talk input")) {
+    if (e.altKey && !composing(e) && !e.metaKey && !e.ctrlKey && !folded && e.target.matches(".talk input")) {
       const letter = /^Key([A-Z])$/.exec(e.code)?.[1].toLowerCase(); // e.key is what Option makes of it, such as ®
       const b = letter && shown.buttons.find((x) => x.key === letter);
       if (b) {
@@ -782,10 +805,15 @@ const app = (() => {
       }
       return;
     }
-    if (e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (composing(e) || e.metaKey || e.ctrlKey || e.altKey) return;
     const inField = e.target.matches("input, textarea");
     let key = KEYS[e.key] ?? (e.key.length === 1 ? e.key.toLowerCase() : null);
     if (e.repeat && !inField && !e.key.startsWith("Arrow")) { // held: it would answer the next question too
+      e.preventDefault();
+      return;
+    }
+    if (key === "esc" && !document.getElementById("menu").hidden) {
+      hideMenu();
       e.preventDefault();
       return;
     }
@@ -840,9 +868,11 @@ const app = (() => {
 
   // Lists moved through with the arrow keys and picked with Enter.
   // One highlight only: the mouse moves it too, and the arrow keys' ring hides it while that is showing.
+  let litAt = null; // the row lit, to come back to
   function lit(items, onPick, start = 0) {
-    let at = Math.max(0, Math.min(start, items.length - 1));
+    let at = Math.max(0, Math.min(litAt ?? start, items.length - 1));
     const light = () => {
+      litAt = at;
       items.forEach((item, n) => item.classList.toggle("lit", n === at));
       ringMoved = false;
       lightRing();
@@ -970,7 +1000,7 @@ const app = (() => {
     ask(v) {
       const field = el("input", { type: "text", value: v.value, autofocus: true, spellcheck: "false" });
       field.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" && !e.isComposing) {
+        if (e.key === "Enter" && !composing(e)) {
           press(v.buttons.find((b) => b.field));
           e.preventDefault();
         }
@@ -980,7 +1010,7 @@ const app = (() => {
 
     card(v) {
       const front = [el("div", { class: `en${v.front.en.length > 18 ? " long" : ""}` }, v.front.en, " ",
-        el("button", { class: "play", onclick: () => send("again") }, icon("speaker"))),
+        el("button", { class: "play", title: framed.play, onclick: () => send("again") }, icon("speaker"))),
       v.front.ipa ? el("div", { class: "ipa", text: v.front.ipa }) : null];
       // Laid out unseen until the card is turned, so nothing moves when it is.
       const ex = v.back.example;
@@ -1019,7 +1049,7 @@ const app = (() => {
     exercise(v) {
       const parts = [el("div", { class: "prompt" }, v.prompt,
         v.sub ? el("span", { class: "ipa", text: v.sub }) : null,
-        v.play ? el("button", { class: "play", onclick: () => send("again") }, icon("speaker")) : null)];
+        v.play ? el("button", { class: "play", title: framed.play, onclick: () => send("again") }, icon("speaker")) : null)];
       if (v.choices) {
         const open = v.choices.every((c) => !c.mark);
         const items = v.choices.map((c, n) => el(open ? "button" : "div",
@@ -1040,7 +1070,7 @@ const app = (() => {
         }
       }
       const cursor = (t) => (t.done ? el("span", { class: "good", text: " \u2713" })
-        : el("span", { class: t.missed ? "cursor bad" : "cursor", text: t.missed ? "\u2717" : "_" }));
+        : el("span", { class: t.missed ? "bad" : "", text: t.missed ? "\u2717" : "_" }));
       const how = (t) => (t.how ? el("p", { class: "faint", text: t.how }) : null);
       if (v.order) {
         const o = v.order;
@@ -1139,7 +1169,7 @@ const app = (() => {
 
     article(v) {
       const paragraphs = v.paragraphs.map((p) => el("div", { class: "paragraph" },
-        p.english ? el("button", { class: "play", onclick: () => send("read", p.n) }, icon("speaker")) : null,
+        p.english ? el("button", { class: "play", title: framed.play, onclick: () => send("read", p.n) }, icon("speaker")) : null,
         el("div", {}, p.parts.map((part, n) => el("p", {
           class: `${part.missing ? "faint" : ""}${n ? " second" : ""}` },
         part.words ? words(part.text) : part.text)))));
@@ -1185,6 +1215,7 @@ const app = (() => {
   // about to be: the system's question about it takes the focus.
   // On macOS the page is not always told, so the window says so itself (`front`).
   function leave() {
+    hideMenu();
     if (folded || listening || asked) return;
     foldUp();
     away = true;
@@ -1207,10 +1238,12 @@ const app = (() => {
   });
   // The second click of a double click may land on the next question's button.
   let clickedAt = 0;
-  viewed.addEventListener("click", (e) => {
-    if (e.detail > 1 && Date.now() - clickedAt < DOUBLE) e.stopPropagation();
-    clickedAt = Date.now();
-  }, true);
+  for (const asks of [viewed, document.getElementById("quiz")]) {
+    asks.addEventListener("click", (e) => {
+      if (e.detail > 1 && Date.now() - clickedAt < DOUBLE) e.stopPropagation();
+      clickedAt = Date.now();
+    }, true);
+  }
 
   window.addEventListener("pywebviewready", () => {
     api = window.pywebview.api;

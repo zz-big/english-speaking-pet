@@ -40,8 +40,7 @@ class Sitting:
                     to = e.to
         finally:
             self.speaker.stop()
-            if self.talking and not self.talking.over:
-                self.talking.close()
+            self.leave_chat()
 
     def start(self):
         self.page.starting = True
@@ -54,12 +53,19 @@ class Sitting:
         for w in setting.leaving():  # before anything is sent
             self.page.note(wording.leaving(w))
         if self.sessions.first_run():
-            pick_deck(self.page, setting, first=True)
+            self.choose_deck()
             pick_voice(self.page, setting)
             self.silent = self.sessions.silent()
         self.speaker.rate = setting.speech_rate()
         self.page.starting = False
         self.frame()
+
+    def choose_deck(self):
+        """No page can do without one, so none can be gone to before."""
+        before, self.page.starting = self.page.starting, True
+        self.frame(back=False)
+        pick_deck(self.page, self.sessions.setting(), first=True)
+        self.page.starting = before
 
     def frame(self, back=True):
         frame = views.frame(self.sessions.setting().load(), back, self.app.hide is not None)
@@ -124,20 +130,24 @@ class Sitting:
 
     def settings(self):
         try:
-            settings(self.page, self.sessions, self.speaker, self.app, self.frame, self.restored)
+            settings(self.page, self.sessions, self.speaker, self.app, self.frame, self.leave_chat,
+                     self.restored)
         finally:
             self.silent = self.sessions.silent()
             self.frame()
 
-    def restored(self):
-        """The records are another day's now: nothing begun before goes on."""
+    def leave_chat(self):
+        """For good: what it still works on in the background is done with the records it was about."""
         if self.talking and not self.talking.over:
             self.talking.close()
         self.talking = None
+
+    def restored(self):
+        """The records are another day's now: nothing begun before goes on."""
         self.silent = self.sessions.silent()
         self.quizzing = self.sessions.quizzing()
         if self.sessions.first_run():
-            pick_deck(self.page, self.sessions.setting(), first=True)
+            self.choose_deck()
 
     def test(self):
         return self.drill().test(lambda: self.after(DayStep.TEST))

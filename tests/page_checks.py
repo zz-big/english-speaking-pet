@@ -4,14 +4,15 @@ import os
 import sys
 import threading
 import time
+import types
 import unittest
 from pathlib import Path
 
 import webview
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from pet.core.model import Item  # noqa: E402
-from pet.core.rules import EntryKind  # noqa: E402
+from pet.core.model import Item, Settings  # noqa: E402
+from pet.core.rules import DayStep, EntryKind  # noqa: E402
 from pet.desktop import views  # noqa: E402
 from pet.desktop.window import WEB  # noqa: E402
 from pet.sessions.chat import ChatView  # noqa: E402
@@ -28,6 +29,7 @@ class Checks(unittest.TestCase):
 
     def setUp(self):
         self.receive(putAway=False)
+        self.receive(frame=views.frame(Settings()))
         self.receive(view=views.message("", [], []))
         self.receive(open=True)
         self.chat()
@@ -160,6 +162,54 @@ class Checks(unittest.TestCase):
                 time.sleep(0.3)
                 press(first)
                 self.expect("pick", "pick")
+
+    def key(self, name, **more):
+        event = json.dumps({"key": name, "bubbles": True, "cancelable": True, **more})
+        self.js(f"document.body.dispatchEvent(new KeyboardEvent('keydown', {event}))")
+
+    def test_an_input_methods_enter_does_not_send(self):
+        self.js("document.querySelector('.switch').click()")
+        self.js(f"{FIELD}.value = 'wo xiang'")
+        for code in (229, 13):
+            self.expect()
+            self.js(f"{FIELD}.dispatchEvent(new KeyboardEvent('keydown', "
+                    f"{{key: 'Enter', keyCode: {code}, bubbles: true}}))")
+        self.expect("answer")
+
+    def test_a_steps_end_drawn_while_folded_goes_no_further(self):
+        self.receive(front=False)
+        self.sent.clear()
+        ahead = types.SimpleNamespace(day_done=False, step=DayStep.CHAT, day=None)
+        self.receive(view=views.onward("", [], ahead, "", 3))
+        self.expect("back")
+
+    def test_a_page_gone_back_to_is_where_it_was_left(self):
+        rows = [views.option(str(n), f"row {n}") for n in range(40)]
+
+        def listed():
+            self.receive(view=views.pick("", [("", rows)], place="stats"))
+            return self.js("[document.getElementById('main').scrollTop, "
+                           "[...document.querySelectorAll('#view .option')].findIndex((o) => o.matches('.lit'))]")
+        self.receive(view=views.message("", [], []) | {"place": "home"})
+        self.assertEqual(listed(), [0, 0])
+        for _ in range(30):
+            self.key("ArrowDown")
+        self.receive(view=views.message("", [], []))
+        top, row = listed()
+        self.assertGreater(top, 0)
+        self.assertEqual(row, 30)
+        self.receive(view=views.message("", [], []) | {"place": "home"})
+        self.assertEqual(listed(), [0, 0])
+
+    def test_the_cats_menu_closes_with_esc_and_when_the_learner_turns_away(self):
+        shown = "!document.getElementById('menu').hidden"
+        self.receive(front=False)
+        for close in (lambda: self.key("Escape"), lambda: self.receive(front=False)):
+            self.js("document.getElementById('pet').dispatchEvent(new MouseEvent('contextmenu', {bubbles: true}))")
+            self.assertTrue(self.js(shown))
+            close()
+            self.assertFalse(self.js(shown))
+            self.assertTrue(self.folded())
 
     def test_it_folds_when_the_learner_turns_away_unless_it_is_listening(self):
         self.receive(front=False)

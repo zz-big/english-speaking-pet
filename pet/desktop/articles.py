@@ -90,7 +90,8 @@ class Reader:
             self.look_up(a.value)
         elif a.name == "want":
             self.reading.add_word(a.value)
-            self.look_up(self.word["en"])
+            if self.word:  # not closed meanwhile
+                self.look_up(self.word["en"])
         elif a.name == "look_up":
             self.page.show(views.ask(T.look_up, T.look_up_ask))
             if (a := self.page.wait("answer", "back")).name == "answer":

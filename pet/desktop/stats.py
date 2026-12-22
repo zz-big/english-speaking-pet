@@ -1,5 +1,5 @@
 from . import views
-from .page import Page
+from .page import Leave, Page
 from ..core.rules import HARD_AFTER
 from ..sessions.factory import Sessions
 from ..sessions.stats import MIN_REVIEWS, TARGET
@@ -27,4 +27,8 @@ def detail(page: Page, sessions: Sessions, entry_id, practise_one):
     item, confusions, skills = sessions.detail(entry_id)
     page.show(views.detail(item, confusions, skills))
     if page.wait("practise", "back").name == "practise":
-        practise_one(item)
+        try:
+            practise_one(item)
+        except Leave as e:
+            if not e.up:
+                raise

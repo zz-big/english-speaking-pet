@@ -8,14 +8,18 @@ from dataclasses import dataclass
 class Action:
     name: str
     value: object = None
+    view: int = 0  # shown when it was taken
 
 
 class Leave(Exception):
     """The learner went to another page, or pressed Esc where nothing else takes it."""
 
-    def __init__(self, to):
+    def __init__(self, to, up=False):
         super().__init__(to)
-        self.to = to
+        self.to, self.up = to, up  # up: by going back, not to this page by name
+
+
+OF_ITS_VIEW = ("pick", "vote")  # mean nothing, or something else, on the view after
 
 
 class Closed(Exception):
@@ -35,6 +39,7 @@ class Page:
         self._interruption = None
         self.speaker = None
         self.framed = self.shown = self.pet_state = None
+        self._views = 0
         self._loads, self._loading = 0, threading.Lock()
         self.waiting = ""  # for a model
         self.aside = {}  # actions taken on the way, whatever page waits, e.g. the folded pet's questions
@@ -42,7 +47,7 @@ class Page:
     # The window's side.
 
     def put(self, name, value=None):
-        action = Action(name, value)
+        action = Action(name, value, self._views)
         if self.speaker and name in ("talk", "answer", "go", "back", "end", "closed"):
             with self._speech:
                 self._interruption = action
@@ -83,6 +88,7 @@ class Page:
 
     def show(self, view):
         self.shown = view
+        self._views += 1
         self._send({"view": view})
 
     def add(self, event):
@@ -113,6 +119,8 @@ class Page:
                     self._interruption = None
             if action.name == "closed":
                 raise Closed
+            if action.name in OF_ITS_VIEW and action.view != self._views:
+                continue
             if action.name in self.aside:
                 self.aside[action.name](action.value)
                 continue
@@ -121,7 +129,7 @@ class Page:
             if action.name == "go":
                 raise Leave(action.value)
             if action.name == "back" and "back" not in names:
-                raise Leave("home")
+                raise Leave("home", up=True)
             if not names or action.name in names:
                 return action
 

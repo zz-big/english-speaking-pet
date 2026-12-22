@@ -25,7 +25,9 @@ from pet.core.clock import FixedClock
 from pet.core.model import About
 from pet.core.ports import BackupError, DownloadError, Heard, ModelError
 from pet.core.rules import Backend, ModelKind
+from pet.desktop import chat as chat_page
 from pet.desktop import drill, login, menu, views, window, windows
+from pet.desktop import settings as settings_page
 from pet.desktop.ear import Ear
 from pet.desktop.page import Closed, Page
 from pet.desktop.settings import App
@@ -599,6 +601,50 @@ class Leaving(Playing):
         self.play(None, records, [("go", "translate"), ("show", None), ("back", None)], chat_models())
         self.assertEqual([r[1] for r in self.rows()], ["translate"])
 
+    def test_a_pick_meant_for_the_view_before_is_dropped(self):
+        page = Page(lambda message: None)
+        page.show({})
+        page.put("pick", "big")
+        page.show({})
+        page.put("pick", "speed")
+        self.assertEqual(page.wait("pick").value, "speed")
+
+    def test_only_yes_or_no_answers_a_change_to_what_is_known(self):
+        page, answered_with = Page(lambda message: None), []
+        ask = types.SimpleNamespace()
+        for value in ("see you", False):
+            page.put("answer", value)
+        with mock.patch.object(views, "confirm_change", return_value={}):
+            settings_page.confirm(page, lambda p, yes: answered_with.append(yes), [ask])
+        self.assertEqual(answered_with, [False])
+
+    def test_a_number_out_of_range_stays_with_the_rule_told(self):
+        page = Played([("answer", "500"), ("back", None)])
+        self.assertIsNone(settings_page.own(page, "", "1-99", 10, lambda text: None))
+        sent = [json.loads(line) for line in page.lines if not line.startswith(">")]
+        self.assertEqual([m["note"]["text"] for m in sent if "note" in m], ["1-99"])
+        self.assertEqual([m["view"]["value"] for m in sent if "view" in m], ["10", "500"])
+
+    def test_practice_from_a_word_goes_back_to_the_list_it_was_picked_from(self):
+        records = self.records()
+        records.settings.save(deck="daily")
+        for _ in range(2):
+            records.progress.log("w:a1word0", answered("choose", 3, skill="recall_zh"))
+        page = self.play(None, records, [("go", "stats"), nth(0), ("practise", None), ("back", None)])
+        self.assertEqual(page.shown["place"], "stats")
+
+    def test_a_chat_is_over_before_the_records_become_a_copys(self):
+        order = []
+        records = self.records()
+        records.settings.save(deck="daily")
+        moves = [("go", "chat"), ("go", "settings"), ("pick", "backups"), nth(0), nth(1), ("restore", None)]
+        close, restore = chat_page.Chat.close, type(records.backups).restore
+        with mock.patch.object(chat_page.Chat, "close", lambda c: (order.append("closed"), close(c))), \
+                mock.patch.object(type(records.backups), "restore",
+                                  lambda b, name: (order.append("restored"), restore(b, name))):
+            self.play(None, records, moves, chat_models())
+        self.assertEqual(order, ["closed", "restored"])
+
 
 class Window(unittest.TestCase):
     """The window's own logic, without a window."""
@@ -624,6 +670,29 @@ class Window(unittest.TestCase):
         self.assertTrue(asked.wait(5))
         self.desktop._send({"open": True})  # the page still has not answered
         self.assertFalse(answer.is_set())
+
+    def test_a_message_the_page_cannot_take_does_not_stop_the_next(self):
+        taken, done = [], threading.Event()
+
+        def evaluate(js):
+            taken.append(js)
+            if len(taken) == 1:
+                raise window.JavascriptException({"message": "no"})
+            done.set()
+        self.desktop.window = types.SimpleNamespace(evaluate_js=evaluate)
+        self.desktop._loaded()
+        with mock.patch("traceback.print_exc"):
+            threading.Thread(target=self.desktop._deliver, daemon=True).start()
+            for _ in range(2):
+                self.desktop._send({"open": True})
+            self.assertTrue(done.wait(5))
+
+    def test_an_error_of_the_pages_is_kept_to_be_told(self):
+        self.desktop.window = mock.Mock()
+        with mock.patch.object(window, "Sitting", side_effect=KeyError("big")):
+            self.desktop._drive(None, None, None)
+        self.assertIsInstance(self.desktop._error, KeyError)
+        self.desktop.window.destroy.assert_called_once()
 
     def test_a_late_page_event_cannot_reload_models(self):
         calls = []

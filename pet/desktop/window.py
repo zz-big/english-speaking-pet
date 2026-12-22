@@ -4,10 +4,12 @@ import os
 import queue
 import signal
 import threading
+import traceback
 import webbrowser
 from pathlib import Path
 
 import webview
+from webview.errors import JavascriptException
 from webview.window import FixPoint
 
 from .ear import Ear
@@ -42,6 +44,7 @@ class Desktop:
         self._demand = lambda visible, language, speech: None
         self._lock = threading.Lock()  # the drivers' thread and the window's threads both send
         self._ready = self._shut = False
+        self._error = None  # what ended the drivers
         self._waiting = []  # sent before the page could take it
         self._out = queue.SimpleQueue()
         self.shell = (shell or of_system())(self.page, self._send)
@@ -71,7 +74,7 @@ class Desktop:
 
         def finish():
             driver.join(timeout=10)  # its clean-up: the chat's background work, the voice
-            setting.place_pet(*self.corner)  # here, on the thread the database was opened on
+            setting.place_pet(*self.corner)  # once the drivers have ended
 
         def terminated():
             self._closed()
@@ -88,6 +91,8 @@ class Desktop:
         threading.Thread(target=self._deliver, daemon=True).start()
         webview.start(started)
         finish()
+        if self._error:
+            raise self._error
 
     def _on_screen(self, corner):
         """`corner` when the cat would be seen there, otherwise near the bottom right of the main screen."""
@@ -148,6 +153,8 @@ class Desktop:
                 if not self._shut and sequence > self._demand_change:
                     self._demand_change = sequence
                     self._demand(visible, language, speech)
+                    if not visible:
+                        self.page.put("folded")
                     if self.page.speaker:
                         self.page.speaker.prepare(visible, speech)
         elif name == "ready":
@@ -181,6 +188,8 @@ class Desktop:
             Sitting(self.page, sessions, Ear(ear, self.page), speaker, app).run()
         except Closed:
             pass
+        except Exception as e:  # told once the window has closed, by whoever runs the app
+            self._error = e
         finally:
             if not self._shut:  # the drivers stopped on their own, by an error: the app ends with them
                 self.window.destroy()
@@ -210,4 +219,7 @@ class Desktop:
         while True:
             message = self._out.get()
             if self._ready:
-                self.window.evaluate_js(f"app.receive({json.dumps(message, ensure_ascii=False)})")
+                try:
+                    self.window.evaluate_js(f"app.receive({json.dumps(message, ensure_ascii=False)})")
+                except JavascriptException:  # one message the page could not take: the next ones still go
+                    traceback.print_exc()
