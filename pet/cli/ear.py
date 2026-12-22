@@ -1,5 +1,6 @@
 from . import screens, ui
 from ..core.ports import Heard, Problem
+from ..sessions.pacing import LONGEST
 from ..texts import Common, Input
 
 
@@ -8,7 +9,11 @@ class Ear:
         self.ear = ear
 
     def listen(self, chinese=False) -> Heard:
-        return report(self.ear.listen(lambda: ui.key(screens.listening()), chinese))
+        def wait():
+            if ui.key(screens.listening(), timeout=LONGEST) is None:
+                ui.transcript()  # the line the key would have ended
+                ui.note(Input.longest.format(n=LONGEST))
+        return report(self.ear.listen(wait, chinese))
 
 
 def report(heard):

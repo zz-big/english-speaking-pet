@@ -1,11 +1,12 @@
 from ..core.ports import Heard, Problem
+from ..sessions.pacing import LONGEST
 from ..texts import Common, Input
 from .page import Page
 
 
 class Ear:
     """Listening from the page's microphone button: recording runs until the learner lets go of it or presses it again
-    (the page sends "stop"); the view shown hears "listening" on and off."""
+    (the page sends "stop"), or for as long as an answer may be; the view shown hears "listening" on and off."""
 
     def __init__(self, ear, page: Page):
         self.ear, self.page = ear, page
@@ -13,7 +14,8 @@ class Ear:
     def listen(self, chinese=False) -> Heard:
         def wait():
             self.page.add({"kind": "listening", "on": True})
-            self.page.wait("stop")
+            if self.page.wait("stop", timeout=LONGEST) is None:
+                self.page.note(Input.longest.format(n=LONGEST))
         try:
             heard = self.ear.listen(wait, chinese)
         finally:

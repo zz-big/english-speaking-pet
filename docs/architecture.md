@@ -218,7 +218,8 @@ dictionary/ ──校验──► 生成 ──► data/content.db   只读，�
 | `test_sessions` | 不经界面直接驱动会话 |
 | `test_layers`、`test_layout` | 第 2 节的导入规则；文案、排版、输出各在自己的模块里，`texts.py` 之外的代码不出现中文 |
 | `test_specs` | 枚举的取值和各项规则的表格 |
-| `test_screens`、`test_desktop` | 终端的每个界面、发给网页的每条消息，和 `tests/snapshots/` 比对。网页本身用浏览器手动检查 |
+| `test_screens`、`test_desktop` | 终端的每个界面、发给网页的每条消息，和 `tests/snapshots/` 比对。样子用浏览器手动检查 |
+| `test_page` | 网页自己做的事（收起、录音按钮、没发出的字），在 macOS 上用看不见的真实网页窗口跑，检查写在 `tests/page_checks.py` |
 | `tests/e2e.py` | 用真实模型完整跑一遍 |
 | CI | 在三个系统上跑单元测试和 `ruff`，再打出独立 App，走一遍安装、更新、卸载（不带模型） |
 

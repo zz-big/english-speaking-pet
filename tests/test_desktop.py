@@ -35,6 +35,7 @@ from pet.sessions import factory
 from pet.sessions.background import Inline
 from pet.sessions.exercises import choose
 from pet.storage.store import Database
+from pet.texts import Common, Input
 from pet.voice.say import SayVoice
 from support import answered, folder, to_translate, without_folder
 from test_screens import NOW, SNAPSHOTS, chat_models, library
@@ -508,6 +509,37 @@ class Desktop(unittest.TestCase):
         self.assertEqual(records.articles.all(), [])
 
 
+    def test_a_chat_that_cannot_open_goes_home_with_nothing_but_the_reason(self):
+        def fail(*_, **__):
+            raise ModelError("no model")
+        for part in ("ensure", "chat"):  # before the opening, or as it comes
+            with self.subTest(part=part):
+                models = chat_models()
+                setattr(models, part, fail)
+                records = self.records()
+                records.settings.save(deck="daily")
+                page = self.play(None, records, [("go", "chat"), ("go", "settings")], models)
+                after = page.lines[page.lines.index('> go "chat"'):page.lines.index('> go "settings"')]
+                sent = [json.loads(line) for line in after if not line.startswith(">")]
+                self.assertEqual([m["note"]["text"] for m in sent if "note" in m], [Common.no_model])
+                self.assertEqual([m["view"]["kind"] for m in sent if "view" in m], ["chat", "home"])
+
+
+class Listening(unittest.TestCase):
+    def test_a_forgotten_microphone_stops_by_itself_and_what_was_said_counts(self):
+        sent = []
+        page = Page(sent.append)
+
+        def listen(wait, chinese):
+            wait()
+            return Heard("I like tea.", asr_ms=5)
+        with mock.patch("pet.desktop.ear.LONGEST", 0.01):
+            heard = Ear(types.SimpleNamespace(listen=listen), page).listen()
+        self.assertEqual(heard.text, "I like tea.")
+        self.assertEqual([m["event"]["on"] for m in sent if "event" in m], [True, False])
+        self.assertEqual([m["note"]["text"] for m in sent if "note" in m], [Input.longest.format(n=0.01)])
+
+
 class Resting(unittest.TestCase):
     def test_an_answer_being_read_stays(self):
         page = Page(lambda message: None)
@@ -710,9 +742,15 @@ class MenuBar(unittest.TestCase):
     def test_paused_the_cat_keeps_quiet_until_the_time_is_up(self):
         self.tray.pause(True)
         self.addCleanup(self.tray._unpause.cancel)
-        self.assertEqual(self.sent, [{"quiet": True}])
+        self.assertEqual(self.sent, [{"quiet": True, "putAway": False}])
         self.tray._unpause.function(*self.tray._unpause.args)
-        self.assertEqual((self.sent[-1], self.tray.paused), ({"quiet": False}, False))
+        self.assertEqual((self.sent[-1], self.tray.paused), ({"quiet": False, "putAway": False}, False))
+
+    def test_put_away_the_page_folds_and_stops_listening(self):
+        self.tray.hide(True)
+        self.assertIn({"quiet": True, "putAway": True}, self.sent)
+        self.tray.hide(False)
+        self.assertEqual(self.sent[-1], {"quiet": False, "putAway": False})
 
     def test_the_menu_goes_nowhere_before_a_deck_is_chosen(self):
         def enabled():

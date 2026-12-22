@@ -8,6 +8,10 @@ import unittest
 from unittest import mock
 
 from pet.cli import menu, ui, view
+from pet.cli.ear import Ear
+from pet.core.ports import Heard
+from pet.sessions.pacing import LONGEST
+from pet.texts import Input
 from pet.voice.say import SayVoice
 from support import Sessions, StoreCase
 
@@ -98,6 +102,16 @@ class KeyRow(unittest.TestCase):
         asked = ui.fitted({"esc": "取消", "y": "删除"}, "esc", "删除《Why We Sleep》？  ", 20)
         self.assertTrue(asked.startswith("删除《") and asked.endswith("…‹ 取消 ›"), asked)
         self.assertLess(view.width(asked), 20)
+
+
+class Listening(unittest.TestCase):
+    def test_a_forgotten_microphone_stops_by_itself(self):
+        for key, notes in (("enter", []), (None, [Input.longest.format(n=LONGEST)])):
+            with self.subTest(key=key), mock.patch.object(ui, "key", return_value=key) as pressed, \
+                    mock.patch.object(ui, "note") as note, mock.patch.object(ui, "transcript"):
+                heard = Ear(types.SimpleNamespace(listen=lambda wait, _: wait() or Heard("Hi.", asr_ms=5))).listen()
+                self.assertEqual(pressed.call_args.kwargs["timeout"], LONGEST)
+                self.assertEqual((heard.text, [c.args[0] for c in note.call_args_list]), ("Hi.", notes))
 
 
 class Lines(unittest.TestCase):

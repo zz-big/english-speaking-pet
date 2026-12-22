@@ -72,7 +72,7 @@ class Tray:
         self._quiet()
 
     def _quiet(self):
-        self.send({"quiet": self.hidden or self.paused})
+        self.send({"quiet": self.hidden or self.paused, "putAway": self.hidden})
         self._time_beckoning()
 
     def _come_out_if_lost(self):

@@ -48,7 +48,7 @@ def script(tmp, steps):
     steps, pending = iter(steps), []
 
     def fake(prompt="", timeout=None, echo=True, margin=True):
-        if timeout is not None:
+        if timeout is not None and not pending:  # nothing is being said: the time is up
             return None
         prompt = (ui.indent(prompt) + " " if margin else prompt) if prompt else ""
         if pending:

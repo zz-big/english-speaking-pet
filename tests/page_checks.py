@@ -1,0 +1,140 @@
+"""Run by test_page.py. The page is shown real views; what it sends back is kept instead of acted on."""
+import json
+import os
+import sys
+import threading
+import time
+import unittest
+from pathlib import Path
+
+import webview
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from pet.desktop import views  # noqa: E402
+from pet.desktop.window import WEB  # noqa: E402
+from pet.sessions.chat import ChatView  # noqa: E402
+
+FIELD = "document.querySelector('#view .field input')"
+MIC = "document.querySelector('#view .mic')"
+SOON = 5  # seconds
+
+
+class Checks(unittest.TestCase):
+    page = None  # the window
+    sent = []
+
+    def setUp(self):
+        self.receive(putAway=False)
+        self.receive(view=views.message("", [], []))
+        self.receive(open=True)
+        self.chat()
+        self.js("document.querySelector('.switch .glyph') && document.querySelector('#view .field') "
+                "&& document.querySelector('.switch').click()")  # talking, not typing
+        self.sent.clear()
+
+    def js(self, code):
+        return self.page.evaluate_js(code)
+
+    def receive(self, **message):
+        self.js(f"app.receive({json.dumps(message)})")
+
+    def chat(self, *said):
+        view = ChatView((), None, None, 0, 0, "Hi!", "Taotao")
+        self.receive(view=views.chat(view, [views.line("pet", "Hi!"), *(views.line("", s) for s in said)], [], False))
+
+    def names(self):
+        return [name for name, _ in self.sent if name not in ("fit", "demand")]
+
+    def expect(self, *names):
+        end = time.monotonic() + SOON
+        while self.names() != list(names) and time.monotonic() < end:
+            time.sleep(0.02)
+        time.sleep(0.1)  # and nothing after them
+        self.assertEqual(self.names(), list(names))
+
+    def pointer(self, target, kind):
+        self.js(f"{target}.dispatchEvent(new PointerEvent('{kind}', {{bubbles: true}}))")
+
+    def listening(self, on=True):
+        self.receive(event={"kind": "listening", "on": on})
+
+    def folded(self):
+        return self.js("document.body.classList.contains('folded')")
+
+    def test_a_draft_outlives_a_hint_but_not_being_sent(self):
+        self.js("document.querySelector('.switch').click()")
+        self.js(f"{FIELD}.value = 'I think that'")
+        self.chat("a hint")
+        self.assertEqual(self.js(f"{FIELD}.value"), "I think that")
+        self.js(f"{FIELD}.dispatchEvent(new KeyboardEvent('keydown', {{key: 'Enter', bubbles: true}}))")
+        self.expect("answer")
+        self.chat("a reply")
+        self.assertEqual(self.js(f"{FIELD}.value"), "")
+
+    def test_put_away_it_folds_and_the_microphone_stops(self):
+        self.pointer(MIC, "pointerdown")
+        self.listening()
+        self.receive(quiet=True, putAway=True)
+        self.expect("talk", "stop")
+        self.assertTrue(self.folded())
+        self.assertFalse([value for name, value in self.sent if name == "demand"][-1][1])  # the models may go
+        self.receive(quiet=False, putAway=False)
+        self.assertTrue(self.folded())  # the cat alone comes back
+        self.receive(open=True)
+        self.assertFalse(self.folded())
+
+    def test_a_held_microphone_stops_wherever_it_is_let_go(self):
+        for where in (MIC, "document.body"):
+            with self.subTest(where=where):
+                self.sent.clear()
+                self.pointer(MIC, "pointerdown")
+                self.listening()
+                time.sleep(0.5)
+                self.pointer(where, "pointerup")
+                self.expect("talk", "stop")
+                self.listening(False)
+                self.pointer(where, "pointerup")  # of some other press
+                self.expect("talk", "stop")
+
+    def test_a_pressed_microphone_stops_at_the_next_press(self):
+        for _ in range(2):
+            self.pointer(MIC, "pointerdown")
+            self.listening()
+            self.pointer(MIC, "pointerup")
+        self.expect("talk", "stop")
+
+    def test_it_folds_when_the_learner_turns_away_unless_it_is_listening(self):
+        self.receive(front=False)
+        self.assertTrue(self.folded())
+        self.receive(front=True)
+        self.assertFalse(self.folded())
+        self.listening()
+        self.receive(front=False)
+        self.assertFalse(self.folded())
+
+
+def act(name, value=None):
+    Checks.sent.append((name, value))
+
+
+def run():
+    code = 1
+    try:
+        Checks.page.events.loaded.wait(20)
+        end = time.monotonic() + SOON
+        while ("ready", None) not in Checks.sent and time.monotonic() < end:
+            time.sleep(0.02)
+        result = unittest.TextTestRunner().run(unittest.defaultTestLoader.loadTestsFromTestCase(Checks))
+        code = 0 if result.wasSuccessful() and result.testsRun else 1
+    finally:
+        sys.stderr.flush()
+        os._exit(code)
+
+
+if __name__ == "__main__":
+    Checks.page = webview.create_window("", url=str(WEB / "index.html"), hidden=True, width=480, height=520)
+    Checks.page.expose(act)
+    giving_up = threading.Timer(60, os._exit, (2,))
+    giving_up.daemon = True
+    giving_up.start()
+    webview.start(run)

@@ -179,6 +179,7 @@ const app = (() => {
     const typing = shown && (view.order || view.gap) && view.prompt === shown.prompt; // the same question, a letter on
     const stay = again || typing ? main.scrollTop : 0;
     const reached = again && ringMoved ? ringAt : -1;
+    const draft = shown?.kind === "chat" && view.kind === "chat" && document.querySelector("#view .field input")?.value;
     shown = view;
     keyHandler = eventHandler = null;
     here = {};
@@ -194,6 +195,8 @@ const app = (() => {
     shape(view);
     makeRing();
     if (reached >= 0) moveRing(0, (b, n) => n === reached);
+    const field = draft && document.querySelector("#view .field input"); // none while it is the microphone's turn
+    if (field) field.value = draft;
     main.scrollTop = stay;
     held = false;
     reveal();
@@ -384,10 +387,10 @@ const app = (() => {
     return { enter: "\u21b5", esc: "Esc", tab: "Tab", up: "\u2191", down: "\u2193" }[key] ?? key.toUpperCase();
   }
 
+  const ENDS = ["pointerup", "pointercancel"]; // of a press
+
   // The microphone: hold it, or press it once (or Enter) to start and again to stop.
   function mic({ label, on, start }) {
-    let pressedAt = 0;
-    let stopOnRelease = false;
     const button = el("button", { class: `mic${listening ? " on" : ""}` },
       el("span", { class: "say", text: listening ? on : label }), el("kbd", { text: keyName("enter") }));
     button.dataset.start = start;
@@ -396,16 +399,15 @@ const app = (() => {
     button.addEventListener("pointerdown", () => {
       if (listening) {
         send("stop");
-        stopOnRelease = false;
-      } else {
-        send("talk");
-        pressedAt = Date.now();
-        stopOnRelease = true;
+        return;
       }
-    });
-    button.addEventListener("pointerup", () => {
-      if (stopOnRelease && Date.now() - pressedAt > 400) send("stop");
-      stopOnRelease = false;
+      send("talk");
+      const pressedAt = Date.now();
+      const release = () => { // wherever the pointer has gone meanwhile
+        for (const end of ENDS) document.removeEventListener(end, release);
+        if ((listening || asked) && Date.now() - pressedAt > 400) send("stop");
+      };
+      for (const end of ENDS) document.addEventListener(end, release);
     });
     return button;
   }
@@ -644,7 +646,7 @@ const app = (() => {
     if (api) api.act("drag", [grip.clientX, grip.clientY].map((n) => n * window.devicePixelRatio));
     grip = null; // once: it follows until the button is let go
   });
-  for (const end of ["pointerup", "pointercancel"]) document.addEventListener(end, () => { grip = null; });
+  for (const end of ENDS) document.addEventListener(end, () => { grip = null; });
 
   pet.addEventListener("mousedown", (e) => {
     pressedAt = [e.screenX, e.screenY];

@@ -42,8 +42,10 @@ class Chat:
                     self.page.note(Common.no_model, "bad")
                 if self.opened:
                     self.draw()
-            if self.opened:
-                self.talk()
+            if not self.opened:  # no talk to sum up or to go on from
+                self.close()
+                return None
+            self.talk()
             self.speaker.stop()
             self.summary()
         except Leave:
