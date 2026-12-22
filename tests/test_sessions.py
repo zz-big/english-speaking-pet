@@ -145,7 +145,8 @@ class Chatting(SessionCase):
         s = self.chat(sent=sent)
         list(s.open())
         for text in ("What's your mean?", "What do you mean?", "Sorry, could you repeat that?",
-                     "I don't know what you say. Please speak Chinese."):
+                     "I don't know what you say. Please speak Chinese.", "I don't understand the question.",
+                     "Can you say it again slowly?"):
             list(s.turn(text, voice=False))
             self.assertEqual(sent[-1], friend.EASIER, text)
         for text in ("I don't understand math.", "I speak Chinese.", "What do you mean by sad?",

@@ -22,8 +22,10 @@ STOP = {"quit", "please quit", "stop", "please stop", "exit", "bye", "goodbye", 
 LOST = re.compile(
     r"(?:sorry )?(?:(?:can|could|would) you )?(?:please )?"
     r"(?:pardon(?: me)?|sorry|what|what do you mean(?: by that)?|what is your mean|"
-    r"say (?:that|it) again|repeat (?:that|it)|(?:say (?:that|it) )?in chinese|speak chinese|"
-    r"i (?:do|did|can) not (?:really )?(?:understand(?: (?:that|you|it|what you (?:said|mean)))?"
+    r"(?:say (?:that|it) again|repeat (?:that|it|(?:the|your) question))(?: (?:more )?slowly| slower)?|"
+    r"(?:say (?:that|it) )?in chinese|speak chinese|"
+    r"i (?:do|did|can) not (?:really )?"
+    r"(?:understand(?: (?:that|you|it|(?:the|your) question|what you (?:said|mean)))?"
     r"|get it|catch that|know what you (?:say|said|mean)))"
     r"(?: please)?(?: speak chinese)?")
 

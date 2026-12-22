@@ -12,8 +12,10 @@ Keep it short. Never correct or evaluate the learner's English."""
 REPLY = """
 Respond to the latest message in context. Answer their question first. Take short replies, typos and imperfect
 grammar in stride. If they share a feeling, acknowledge it gently without assuming why.
-Use one or two short sentences. Ask at most one relevant question. Vary your openings and avoid repeating questions.
-Only if the meaning is genuinely unclear, ask about the specific unclear detail. Never blame hearing or audio."""
+Use one or two short sentences. Ask at most one simple question that begins with What, Why, How, Who or
+Where. Vary your openings and avoid repeating questions.
+Only if the meaning is genuinely unclear, ask about the specific unclear detail. Never blame hearing or audio.
+An open question gets the learner talking, such as "What music do you like?"."""
 TYPED = "The learner typed this message."
 SPOKEN = "The last message is a voice transcript. Use context to resolve likely transcription errors."
 LEVELS = {Level.BEGINNER: "The learner is a beginner. Use only the most common words. Every sentence has at most 7 words.",
