@@ -1,4 +1,5 @@
 """Answers are logged, but no memory is graded: a misjudged answer must not move a review."""
+import contextlib
 import time
 from dataclasses import dataclass
 
@@ -57,6 +58,15 @@ class Translating:
     def can_object(self, v: Verdict, said):
         """Only to a verdict on words said: the learner may say they were misheard or are right after all."""
         return bool(said) and v.verdict != Judged.RIGHT
+
+    @contextlib.contextmanager
+    def kept(self, q: Question, v: Verdict, said):
+        """While the verdict shows: the answer counts even when the learner leaves from there."""
+        try:
+            yield
+        except BaseException:
+            self.record(q, v, said, None)
+            raise
 
     def record(self, q: Question, v: Verdict, said, objection):
         seconds = time.perf_counter() - self.started

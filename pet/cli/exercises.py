@@ -1,3 +1,4 @@
+import contextlib
 import time
 from functools import partial
 
@@ -25,7 +26,8 @@ def card(p: Practice, item):
     p.speaker.stop()
     if RATINGS[k] == Rating.KNOWN:
         ui.good(T.too_easy_note)
-        p.rest(PAUSE)
+        with p.round.kept(item, lambda: p.round.grade(item, Rating.KNOWN)):
+            p.rest(PAUSE)
     return p.round.grade(item, RATINGS[k])
 
 
@@ -46,11 +48,13 @@ def pick_meaning(p: Practice, item):
     if not score.clean:
         ui.draw(screens.choice(p.title, p.progress, item, shown, picked))
         p.after_wrong(item)
-        p.key(screens.KEYS["continue"], item, phrase=True)
+        with p.round.kept(item, lambda: score):
+            p.key(screens.KEYS["continue"], item, phrase=True)
     return score
 
 
-def type_out(p: Practice, item, task, prompt, answer, render, labels):
+def type_out(p: Practice, item, task, prompt, answer, render, labels, counts=lambda result: True):
+    """`counts`: whether the result is the item's grade."""
     shown = time.monotonic()
     while not task.finished:
         ui.draw(screens.typing(p.title, p.progress, prompt, render(task.done, task.misses > 0)))
@@ -64,21 +68,22 @@ def type_out(p: Practice, item, task, prompt, answer, render, labels):
     result = task.result()
     ui.draw(screens.typed_result(p.title, p.progress, item, prompt, answer, result.clean))
     p.play(item, phrase=True)
-    p.rest(PAUSE if result.clean else PAUSE_NOTE)
+    with p.round.kept(item, lambda: result) if counts(result) else contextlib.nullcontext():
+        p.rest(PAUSE if result.clean else PAUSE_NOTE)
     return p.round.grade(item, result)
 
 
-def order(p: Practice, item, task=None):
+def order(p: Practice, item, task=None, **rest):
     task = task or p.round.present(item)
     return type_out(p, item, task, item.zh, item.en,
                     lambda done, missed: screens.order_line(task.parts, task.shuffled, done, missed),
-                    screens.KEYS["order"])
+                    screens.KEYS["order"], **rest)
 
 
 def fill(p: Practice, item):
     fill_in = p.round.present(item)
     if fill_in.rebuild is not None:
-        rebuilt = order(p, item, fill_in.rebuild)
+        rebuilt = order(p, item, fill_in.rebuild, counts=lambda result: not fill_in.goes_on(result))
         if not fill_in.goes_on(rebuilt):
             return rebuilt
     task = fill_in.filling
@@ -103,18 +108,21 @@ def speak(p: Practice, item):
         ui.bad(T.unjudged)
     if said.verdict == Judged.RIGHT:
         ui.good(T.right)
-        p.rest(PAUSE)
+        with p.round.kept(item, lambda: p.round.grade(item, said)):
+            p.rest(PAUSE)
         return p.round.grade(item, said)
     if said.verdict == Judged.ALSO_RIGHT:
         ui.good(T.also_right.format(answer=item.use_en))
         if said.better:
             ui.show(screens.better_line(said.better, said.changed))
-        p.key(screens.KEYS["next"], item, phrase=True)
+        with p.round.kept(item, lambda: p.round.grade(item, said)):
+            p.key(screens.KEYS["next"], item, phrase=True)
         return p.round.grade(item, said)
     p.after_wrong(item)
     if said.unheard:
         ui.note(T.not_heard.format(words=T.word_joiner.join(said.unheard)))
-    k = p.key(screens.KEYS["said" if answer else "next"], item, phrase=True)
+    with p.round.kept(item, lambda: p.round.grade(item, said)):
+        k = p.key(screens.KEYS["said" if answer else "next"], item, phrase=True)
     return p.round.grade(item, said, answers.OBJECTIONS.get(k))
 
 

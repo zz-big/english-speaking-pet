@@ -69,6 +69,7 @@ class Translation:
         read = self.reader(session.english(q, v))
         if read and to_english and not self.silent and (v.better or v.verdict != Judged.RIGHT):
             read()  # the other way, it was heard with the question
-        k = answer.key(labels, read)
+        with session.kept(q, v, said):
+            k = answer.key(labels, read)
         self.speaker.stop()
         session.record(q, v, said, answer.OBJECTIONS.get(k))

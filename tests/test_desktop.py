@@ -89,12 +89,12 @@ class Learner:
             self.answers = [("pick", (right + 1) % len(shown) if self.slip("choose") else right)]
             return shown
 
-        def type_out(p, item, task, *rest):
+        def type_out(p, item, task, *rest, **counts):
             self.answers = [("letter", next(c for c in self.LETTERS if task.accept(c, i)))
                             for i in range(len(task.units))]
             if self.slip("type"):
                 self.answers.insert(0, ("letter", "z" if not task.accept("z", 0) else "q"))
-            return real_type_out(p, item, task, *rest)
+            return real_type_out(p, item, task, *rest, **counts)
         return [mock.patch.object(choose, "options", options), mock.patch.object(drill, "type_out", type_out)]
 
     def move(self, view):
@@ -150,7 +150,7 @@ class Played(Page):
                 return action
 
 
-class Desktop(unittest.TestCase):
+class Playing(unittest.TestCase):
     def setUp(self):
         self.dir = folder(self)
         library(self.dir / "content.db")
@@ -196,6 +196,8 @@ class Desktop(unittest.TestCase):
                 json.loads(line)
         return page
 
+
+class Desktop(Playing):
     def test_loading_stands_until_every_wait_is_over(self):
         sent = []
         page = Page(sent.append)
@@ -553,13 +555,49 @@ class Counting(unittest.TestCase):
 class Resting(unittest.TestCase):
     def test_an_answer_being_read_stays(self):
         page = Page(lambda message: None)
-        practice = drill.Practice(page, None, None, True)
+        practice = drill.Practice(page, None, mock.Mock(), True)
         for actions, left in ((["hold", "next", "pick"], 1), (["next", "pick"], 1)):
             for name in actions:
                 page.put(name)
-            practice.rest(5)
+            practice.rest(5, "item")
             self.assertEqual(page._inputs.qsize(), left)
             page.poll()
+
+    def test_a_result_is_heard_again_and_stays_when_folded(self):
+        page, speaker = Page(lambda message: None), mock.Mock()
+        practice = drill.Practice(page, None, speaker, False)
+        item = types.SimpleNamespace(kind="word", en="lend", use_en="Lend me a pen.")
+        for name in ("folded", "again", "next", "pick"):
+            page.put(name)
+        practice.rest(0.01, item)
+        self.assertEqual(page._inputs.qsize(), 1)
+        self.assertEqual(speaker.method_calls[-2:], [mock.call.say("Lend me a pen."), mock.call.stop()])
+
+
+class Leaving(Playing):
+    """What the learner did before leaving a page stands, and nothing pressed late reaches another page."""
+
+    def rows(self):
+        return [tuple(r) for r in self.conn.execute("SELECT entry_id, exercise, grade FROM review")]
+
+    def test_an_answer_counts_though_its_result_was_left(self):
+        for leave in ([("go", "home")], [("go", "stats")], []):  # none: the window closes
+            with self.subTest(leave=leave):
+                self.dir = folder(self)
+                library(self.dir / "content.db")
+                records = self.records()
+                records.settings.save(deck="daily")
+                records.progress.set_step("s:i agree with you.", "choose")
+                learner = Learner()
+                self.play(None, records, [("go", "test"), *leave], learner=learner)
+                self.assertEqual(self.rows(), [("s:i agree with you.", "choose", "again")])
+                self.assertEqual([c.n for c in records.progress.confusions("s:i agree with you.")], [1])
+
+    def test_a_translation_counts_though_its_verdict_was_left(self):
+        records = self.records()
+        records.settings.save(deck="daily")
+        self.play(None, records, [("go", "translate"), ("show", None), ("back", None)], chat_models())
+        self.assertEqual([r[1] for r in self.rows()], ["translate"])
 
 
 class Window(unittest.TestCase):

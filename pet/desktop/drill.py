@@ -1,3 +1,4 @@
+import contextlib
 import time
 from dataclasses import dataclass
 
@@ -46,10 +47,17 @@ class Practice:
             if self.page.wait(timeout=LISTEN_STEP) is not None:
                 break
 
-    def rest(self, seconds):
-        """A moment to see the result; Enter goes on at once, and scrolling through a long one keeps it until then."""
-        if (a := self.page.wait("next", "hold", timeout=seconds)) and a.name == "hold":
-            self.page.wait("next")
+    def rest(self, seconds, item=None):
+        """A moment to see the result, of `item` when it shows more than a note. Enter goes on at once; scrolled
+        through, heard again or folded away, it stays until then."""
+        names = ("next", "hold", "again", "folded") if item else ("next",)
+        while a := self.page.wait(*names, timeout=seconds):
+            if a.name == "next":
+                self.speaker.stop()
+                return
+            if a.name == "again":
+                self.play(item, asked=True, phrase=True)
+            seconds = None
 
 
 def card(p: Practice, item):
@@ -76,13 +84,14 @@ def pick_meaning(p: Practice, item):
     if not score.clean:
         p.page.show(views.choice(p.title, p.progress, item, shown, picked, p.round.confusions(item)))
         p.play(item, phrase=True)
-        p.rest(PAUSE_NOTE)
+        with p.round.kept(item, lambda: score):
+            p.rest(PAUSE_NOTE, item)
     return score
 
 
-def type_out(p: Practice, item, task, answer, draw):
+def type_out(p: Practice, item, task, answer, draw, counts=lambda result: True):
     """Letters typed one by one; Enter gives one away, though not straight after the question shows, when it is
-    most likely meant to go on from the last one."""
+    most likely meant to go on from the last one. `counts`: whether the result is the item's grade."""
     shown = time.monotonic()
     while not task.finished:
         p.page.show(draw())
@@ -95,19 +104,20 @@ def type_out(p: Practice, item, task, answer, draw):
     result = task.result()
     p.page.show(views.typed_result(draw(), item, answer, result.clean))
     p.play(item, phrase=True)
-    p.rest(PAUSE if result.clean else PAUSE_NOTE)
+    with p.round.kept(item, lambda: result) if counts(result) else contextlib.nullcontext():
+        p.rest(PAUSE if result.clean else PAUSE_NOTE, item)
     return p.round.grade(item, result)
 
 
-def order(p: Practice, item, task=None):
+def order(p: Practice, item, task=None, **rest):
     task = task or p.round.present(item)
-    return type_out(p, item, task, item.en, lambda: views.ordering(p.title, p.progress, item.zh, task))
+    return type_out(p, item, task, item.en, lambda: views.ordering(p.title, p.progress, item.zh, task), **rest)
 
 
 def fill(p: Practice, item):
     fill_in = p.round.present(item)
     if fill_in.rebuild is not None:
-        rebuilt = order(p, item, fill_in.rebuild)
+        rebuilt = order(p, item, fill_in.rebuild, counts=lambda result: not fill_in.goes_on(result))
         if not fill_in.goes_on(rebuilt):
             return rebuilt
     task = fill_in.filling
@@ -134,12 +144,14 @@ def speak(p: Practice, item):
     said = p.round.judge(item, answer)
     if said.verdict == Judged.RIGHT:
         p.page.note(Exercises.right, "good")
-        p.rest(PAUSE)
+        with p.round.kept(item, lambda: p.round.grade(item, said)):
+            p.rest(PAUSE)
         return p.round.grade(item, said)
     p.page.show(views.spoken(p.title, p.progress, item, answer, said, p.round.confusions(item)))
     if said.verdict != Judged.ALSO_RIGHT:
         p.play(item, phrase=True)
-    a = p.wait("next", "object", item=item, phrase=True)
+    with p.round.kept(item, lambda: p.round.grade(item, said)):
+        a = p.wait("next", "object", item=item, phrase=True)
     return p.round.grade(item, said, Objection(a.value) if a.name == "object" else None)
 
 

@@ -1,3 +1,4 @@
+import contextlib
 import time
 from dataclasses import dataclass
 from enum import StrEnum
@@ -65,6 +66,15 @@ class Round:
     def grade(self, item, given, objection=None):
         self.spoken.settle(objection)
         return self.exercise.grade(item, given, objection)
+
+    @contextlib.contextmanager
+    def kept(self, item, grade):
+        """While the result of an answer shows: it counts even when the learner leaves from there, as `grade()`."""
+        try:
+            yield
+        except BaseException:
+            self.record(item, grade())
+            raise
 
     def record(self, item, outcome: Outcome):
         progress, exercise, seconds = self.desk.progress, self.exercise, self._seconds()

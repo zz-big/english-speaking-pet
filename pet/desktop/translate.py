@@ -62,15 +62,17 @@ class Translation:
         if v.verdict == Judged.RIGHT and not v.better:  # nothing to read or object to: straight on
             self.page.busy(False)
             self.page.note(T.right, "good")
-            self.practice.rest(PAUSE)
+            with session.kept(q, v, said):
+                self.practice.rest(PAUSE)
             session.record(q, v, said, None)
             return True
         self.page.show(views.translated(q.source, session.progress, to_english, said, spoken, v, q.reference,
                                         session.can_object(v, said)))
         if to_english and not silent:  # the other way, it was heard with the question
             self.read(session.english(q, v))
-        while (a := self.page.wait("next", "object", "again")).name == "again":
-            self.read(session.english(q, v))
+        with session.kept(q, v, said):
+            while (a := self.page.wait("next", "object", "again")).name == "again":
+                self.read(session.english(q, v))
         self.practice.speaker.stop()
         session.record(q, v, said, Objection(a.value) if a.name == "object" else None)
         return True

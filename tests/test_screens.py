@@ -3,8 +3,8 @@
 A change to any wording or layout shows up here as a diff. When the change is meant,
 rewrite the snapshots and review them: UPDATE_SNAPSHOTS=1 uv run python -m unittest tests.test_screens
 """
-import functools
 import contextlib
+import functools
 import datetime as dt
 import io
 import itertools
@@ -100,12 +100,12 @@ class Keys:
             self.answers = [self.slip("choose", str(right % len(shown) + 1)) or str(right)]
             return shown
 
-        def type_out(practice, item, task, prompt, answer, render, hint):
+        def type_out(practice, item, task, prompt, answer, render, hint, **counts):
             accept, units = task.accept, task.units
             self.answers = [next(c for c in self.LETTERS if accept(c, i)) for i in range(len(units))]
             if wrong := self.slip("type", "z" if not accept("z", 0) else "q"):
                 self.answers.insert(0, wrong)
-            return real_type_out(practice, item, task, prompt, answer, render, hint)
+            return real_type_out(practice, item, task, prompt, answer, render, hint, **counts)
 
         def finish(drill_, done, ahead):
             self.finished = True
@@ -511,7 +511,8 @@ class TypingKeys(unittest.TestCase):
             at[0], k = next(keys)
             return k
         p = types.SimpleNamespace(title="", progress=(0, 1), key=key, play=lambda *a, **k: None,
-                                  rest=lambda seconds: None, round=types.SimpleNamespace(grade=lambda item, r: r))
+                                  rest=lambda seconds: None, round=types.SimpleNamespace(
+                                      grade=lambda item, r: r, kept=lambda *_: contextlib.nullcontext()))
         with mock.patch.object(ui, "draw"), mock.patch.object(exercises.screens, "typed_result"), \
                 mock.patch.object(exercises.time, "monotonic", lambda: at[0]):
             return exercises.type_out(p, None, task, "", "", lambda done, missed: "", {})
