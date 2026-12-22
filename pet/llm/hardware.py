@@ -120,7 +120,6 @@ class Hardware:
         self.recommended = None
         self.checked = ""
         self.cacheable = False
-        self.upgrade_pending = False
         self.read()
 
     def read(self):
@@ -160,33 +159,23 @@ class Hardware:
             pool.append(found[Backend.CPU])
             self.pool = tuple(sorted(pool, key=lambda d: (list(Backend).index(d.backend),
                                                           not self._rank(d)[0], -d.memory, d.id, d.executable)))
-            machine = machine_info()
             models = [[str(k), s.device, s.api, [[str(p), self._stamp(p)] for p in (s.file, s.projector) if p]]
                       for k, s in sorted(specs.items()) if s.file]
-            self.signature = [CACHE_VERSION, machine, [[d.key, d.name, d.memory] for d in self.pool], models]
-            self.legacy_signature = [3, machine,
-                                     [[d.key, d.name, d.memory, self._stamp(d.executable)] for d in self.pool], models]
+            self.signature = [CACHE_VERSION, machine_info(), [[d.key, d.name, d.memory] for d in self.pool], models]
             self.cacheable = True
             for server in servers:
-                version = server_version(server)
                 hashes = runtime_hashes(server)
                 self.cacheable &= hashes is not None
-                self.signature.append([server, version, hashes])
-                if version is not None:
-                    self.legacy_signature.append([server, version])
+                self.signature.append([server, server_version(server), hashes])
             if any("NVIDIA" in d.name.upper() for d in self.pool) and (smi := shutil.which("nvidia-smi")):
                 with contextlib.suppress(OSError, subprocess.TimeoutExpired):
                     driver = subprocess.run([smi, "--query-gpu=driver_version", "--format=csv,noheader"],
                                             capture_output=True, timeout=4, **DETACHED)
-                    version = driver.stdout.decode("ascii", "replace").strip()
-                    self.signature.append(version)
-                    self.legacy_signature.append(version)
+                    self.signature.append(driver.stdout.decode("ascii", "replace").strip())
             self._restore(specs)
 
     def _restore(self, specs):
-        saved_signature = self.saved.get("signature")
-        self.upgrade_pending = self.cacheable and saved_signature == self.legacy_signature
-        data = self.saved if self.cacheable and (saved_signature == self.signature or self.upgrade_pending) else {}
+        data = self.saved if self.cacheable and self.saved.get("signature") == self.signature else {}
         today = self.clock.now().astimezone(self.clock.zone()).date().isoformat()
         self.checked = str(data.get("checked", today))
         self.plans = self._restore_plans(data.get("plans"), specs)
@@ -254,7 +243,6 @@ class Hardware:
                 json.dump(data, file, ensure_ascii=False, indent=2)
             tmp.replace(self.path)
             self.saved = data
-            self.upgrade_pending = False
         except OSError as e:
             raise ModelError(str(e)) from e
         finally:

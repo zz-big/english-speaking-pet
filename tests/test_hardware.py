@@ -14,7 +14,7 @@ from pet.core.ports import ModelError
 from pet.core.rules import Backend, ModelKind
 from pet.llm.hardware import CalibrationBusy, Device, Hardware, devices
 from pet.llm.models import ServerModels
-from pet.llm.tuning import allocation_groups, benchmark, calibrate
+from pet.llm.tuning import allocation_groups, benchmark
 
 
 class RuntimeFingerprint(unittest.TestCase):
@@ -64,21 +64,6 @@ class RuntimeFingerprint(unittest.TestCase):
     def test_version_change_invalidates_cache(self):
         self.version.return_value = "version 2"
         self.assertFalse(self.scan().plans)
-
-    def test_matching_legacy_cache_is_upgraded_without_measuring(self):
-        data = json.loads(self.path.read_text(encoding="utf-8"))
-        data["signature"] = self.hw.legacy_signature
-        self.path.write_text(json.dumps(data), encoding="utf-8")
-        hw = self.scan()
-        measure, progress = Mock(), Mock()
-        self.assertTrue(hw.upgrade_pending)
-        list(calibrate(hw, self.specs, measure, lambda: (), progress, threading.Event(), force=False))
-        measure.assert_not_called()
-        progress.assert_not_called()
-        restored = self.scan()
-        self.assertFalse(restored.upgrade_pending)
-        self.assertEqual(restored.plans, self.plan)
-        self.assertEqual(restored.trials, self.hw.trials)
 
 
 class Acceleration(unittest.TestCase):

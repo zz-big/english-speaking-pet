@@ -54,8 +54,6 @@ def calibrate(hw, specs, measure, audio, progress, cancel, *, force):
                 if hw.retry_after > hw.clock.now().timestamp():
                     return
                 if not hw.partial and all(hw.plans.get(n) in plans for n, plans in groups.items()):
-                    if hw.upgrade_pending:
-                        hw.save()
                     return
             baseline = hw.free_memory()
 
