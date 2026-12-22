@@ -39,6 +39,9 @@ class Desktop:
         self.window = None
         self.size = FOLDED
         self.corner = None  # the window's bottom right corner on the screen, kept as it moves
+        self._demand_lock = threading.Lock()
+        self._demand_change = 0
+        self._demand = lambda visible, language, speech: None
         self._lock = threading.Lock()  # the drivers' thread and the window's threads both send
         self._ready = self._shut = False
         self._waiting = []  # sent before the page could take it
@@ -51,8 +54,9 @@ class Desktop:
     def loading(self):
         self.page.note(Common.loading)
 
-    def run(self, sessions: Sessions, ear, speaker, release):
+    def run(self, sessions: Sessions, ear, speaker, release, demand):
         self.page.speaker = speaker
+        self._demand = demand
         setting = sessions.setting()
         if sys.platform == "darwin":
             from .tray import Tray
@@ -182,7 +186,15 @@ class Desktop:
 
     def act(self, name, value=None):
         """Called by the page: "ready" once it has loaded, otherwise an action for the drivers."""
-        if name == "ready":
+        if name == "demand":
+            sequence, visible, language, speech = value
+            with self._demand_lock:
+                if not self._shut and sequence > self._demand_change:
+                    self._demand_change = sequence
+                    self._demand(visible, language, speech)
+                    if self.page.speaker:
+                        self.page.speaker.prepare(visible, speech)
+        elif name == "ready":
             self._loaded()
         elif name == "fit":
             self._fit(value)
@@ -200,6 +212,8 @@ class Desktop:
     def _closed(self):
         with self._lock:
             self._ready, self._shut = False, True
+        with self._demand_lock:
+            self._demand(False, False, False)
         self.page.put("closed")
 
     def _drive(self, sessions, ear, speaker):
@@ -220,6 +234,10 @@ class Desktop:
                 self.window.destroy()
 
     def _loaded(self):
+        with self._demand_lock:
+            if self._demand_change:
+                self._demand(False, False, False)
+                self._demand_change = 0
         with self._lock:
             waiting, self._waiting = self._waiting, []
             self._ready = True

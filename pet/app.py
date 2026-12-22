@@ -6,11 +6,12 @@ import sys
 from pathlib import Path
 
 from .voice.audio import FfmpegMicrophone, SapiVoice, SayVoice, Speaker
+from .llm.hardware import Hardware
 from .llm.models import ServerModels
 from .storage.store import LibraryMissing, NewerDatabase, open_records
 from .cli import menu, stats, uninstall
 from .cli.ear import Ear
-from .config import MODELS, Config, ConfigError, about
+from .config import CUDA_SERVER, MODELS, Config, ConfigError, about
 from .core.rules import ModelKind
 from .installed import Installed
 from .llm.download import ModelDownload
@@ -60,7 +61,9 @@ def main():
         desktop = Desktop(Installed.here())
     kinds = (ModelKind.LLM,) if TYPED else tuple(ModelKind)
     models = ServerModels({kind: config.default(kind).model for kind in kinds}, config.logs,
-                          on_load=desktop.loading if args.app else menu.loading)
+                          on_load=desktop.loading if args.app else menu.loading, folded=args.app)
+    if args.app:
+        models.hardware = Hardware(config.root / "hardware.json", CUDA_SERVER, records.clock)
     chosen = ModelChoice(config, records.settings, models)
     current = {kind: chosen.current(kind).model for kind in kinds}
     files = ModelDownload(config.root / MODELS, {p for m in current.values() for p in (m.file, m.projector)},
@@ -75,10 +78,12 @@ def main():
     with models, closing(voice):
         if not files.missing():
             models.start()
-        sessions = Sessions(records, models, chosen, hears=not TYPED, files=files, about=about())
-        listener = None if TYPED else ear.Ear(models, FfmpegMicrophone(config.mic_input))
+        sessions = Sessions(records, models, chosen, hears=not TYPED, files=files, about=about(),
+                            acceleration=models if args.app else None)
+        mic = FfmpegMicrophone(config.mic_input)
+        listener = None if TYPED else ear.Ear(models, mic)
         if args.app:
-            desktop.run(sessions, listener, voice, models.close)
+            desktop.run(sessions, listener, voice, models.close, models.demand)
         else:
             menu.run(sessions, Ear(listener) if listener else None, voice)
 

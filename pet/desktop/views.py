@@ -1,7 +1,7 @@
 from ..core.model import Article, Item, Paragraph
 from ..core.profile import Fact, Proposal
-from ..core.rules import (ArticleView, DayStep, EntryKind, Grade, Judged, Language, ModelKind, Objection, Strength,
-                          Vote)
+from ..core.rules import (ArticleView, Backend, DayStep, EntryKind, Grade, Judged, Language, ModelKind, Objection,
+                          Strength, Vote)
 from ..sessions.articles import chinese, english
 from ..sessions.chat import ChatView
 from ..sessions.checking import Correction
@@ -197,7 +197,43 @@ def with_own(options, value):
     return [*options, (OWN, Settings.own_value.format(n=value) if own else Settings.own)], OWN if own else value
 
 
-def settings(v: SettingsView, login=None, dock=None, can_hide=False, installed=False, about=None):
+def backend_name(mode):
+    return Settings.automatic if mode == Backend.AUTO else mode
+
+
+def acceleration(v):
+    def status(kind):
+        if kind in v.remote:
+            return Settings.remote_model
+        if kind in v.overrides:
+            return Settings.fixed_device.format(device=v.overrides[kind])
+        return v.running.get(kind, Settings.inactive)
+
+    facts = []
+    if v.device:
+        name = Settings.device_memory.format(name=v.device, size=v.memory) if v.memory else v.device
+        facts.append((Settings.current_device, name))
+    facts += [(Settings.llm, status(ModelKind.LLM)), (Settings.asr, status(ModelKind.ASR))]
+    if v.checked:
+        facts.append((Settings.last_scan, v.checked))
+    if v.recommended:
+        facts.append((Settings.recommended, v.recommended))
+    locked = len(v.remote) + len(v.overrides) == len(ModelKind)
+    rows = [option("mode", Settings.mode, text=backend_name(v.mode), off=locked or v.busy)]
+    note = Settings.no_local if locked else Settings.scan_busy if v.busy else ""
+    if v.mode != Backend.AUTO and any(b != v.mode for b in v.running.values()):
+        note = Settings.fallback
+    panel = pick(Settings.acceleration, [("", rows)], facts=facts, note=note,
+                 foot="" if locked else Settings.scan_detail)
+    label = Settings.scan_wait if v.busy and not locked else Settings.scan
+    scan = button("pick", label, value="scan", primary=True)
+    if locked or v.busy:
+        scan["disabled"] = True
+    panel["buttons"].append(scan)
+    return panel
+
+
+def settings(v: SettingsView, login=None, dock=None, can_hide=False, installed=False, about=None, speed=None):
     """`login` is (on, ready) and `dock` whether the app is in the Dock, where there are such things."""
     chosen = v.chosen
     per_day, days = with_own([(int(n), n) for n in PER_DAY], chosen.new_per_day)
@@ -216,6 +252,11 @@ def settings(v: SettingsView, login=None, dock=None, can_hide=False, installed=F
     if v.models:
         data += [link(ModelKind.LLM, Settings.llm, model_label(ModelKind.LLM, v.models[ModelKind.LLM])),
                  link(ModelKind.ASR, Settings.asr, model_label(ModelKind.ASR, v.models[ModelKind.ASR]))]
+    if speed:
+        label = backend_name(speed.mode)
+        if speed.mode == Backend.AUTO and speed.running:
+            label = Settings.auto_running.format(backend=next(iter(speed.running.values())))
+        data.append(link("acceleration", Settings.acceleration, label))
     if about:
         data.append(link("about", About.title, about.version))
     if installed:
@@ -372,7 +413,8 @@ def exercise(title, progress, buttons=(), *, prompt, sub="", play=False, **parts
     choices, order, gap, mic, field, feedback and answer. `tall`: its answer takes more room, kept from the start."""
     return view("exercise", title, progress, buttons, prompt=prompt, sub=sub, play=play,
                 **{name: parts.get(name) for name in ("choices", "order", "gap", "mic", "field", "answer")},
-                feedback=parts.get("feedback", []), tall=parts.get("tall", False))
+                feedback=parts.get("feedback", []), tall=parts.get("tall", False),
+                **({"keepModels": True} if parts.get("keep_models") else {}))
 
 
 def mic(label):
@@ -498,7 +540,8 @@ def answered(answer, spoken):
 
 def translating(source, progress, to_english, answer, spoken):
     """The learner's answer, while it is judged."""
-    return exercise(Translate.title, progress, prompt=source, play=not to_english, feedback=[answered(answer, spoken)])
+    return exercise(Translate.title, progress, prompt=source, play=not to_english,
+                    feedback=[answered(answer, spoken)], keep_models=True)
 
 
 def translated(source, progress, to_english, answer, spoken, v: Verdict, reference, can_object):
@@ -515,7 +558,7 @@ def translated(source, progress, to_english, answer, spoken, v: Verdict, referen
         lines.append(said(Translate.reference.format(text=reference)))
     return exercise(Translate.title, progress, [*objections(can_object, spoken),
                                                 again()],
-                    prompt=source, play=not to_english, feedback=lines)
+                    prompt=source, play=not to_english, feedback=lines, keep_models=True)
 
 
 # Chat

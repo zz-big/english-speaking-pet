@@ -2,7 +2,7 @@ import re
 from dataclasses import dataclass
 
 from ..core.ports import WORDS_A_MINUTE, Library, SettingsStore
-from ..core.rules import CHAT_LEVELS, Coat, Liveliness, ModelKind, PetSize, Speed, Theme, Timing
+from ..core.rules import CHAT_LEVELS, Backend, Coat, Liveliness, ModelKind, PetSize, Speed, Theme, Timing
 from .about_learner import AboutLearner
 from .views import SettingsView
 
@@ -73,6 +73,40 @@ class ModelChoice:
         self.settings.save(**{f"{kind}_model": id})
         self.models.use(kind, choice.model)
         return Switched(leaving=self.leaving(kind, choice.model))
+
+
+@dataclass(frozen=True)
+class AccelerationView:
+    mode: Backend
+    options: tuple
+    running: dict
+    overrides: dict
+    remote: tuple
+    device: str
+    memory: int
+    checked: str
+    recommended: Backend | None
+    busy: bool
+
+
+class Acceleration:
+    def __init__(self, runtime):
+        self.runtime = runtime
+
+    def view(self):
+        runtime = self.runtime
+        hw = runtime.hardware
+        current = hw.selected.copy()
+        device = current.get(ModelKind.LLM) or current.get(ModelKind.ASR)
+        return AccelerationView(hw.mode, (Backend.AUTO, *hw.available),
+                                {kind: d.backend for kind, d in current.items()},
+                                {k: s.device for k, s in runtime.specs.items() if s.device},
+                                tuple(k for k, s in runtime.specs.items() if not s.file),
+                                device.name if device else "", device.memory if device else 0,
+                                hw.checked, hw.recommended, runtime.busy)
+
+    def apply(self, mode=None):
+        yield from self.runtime.configure(mode)
 
 
 class Setting:

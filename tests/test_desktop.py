@@ -24,7 +24,8 @@ from pet.core import profile
 from pet.core.clock import FixedClock
 from pet.core.model import About
 from pet.core.ports import BackupError, DownloadError, Heard, ModelError
-from pet.desktop import drill, login, menu, window, windows
+from pet.core.rules import Backend, ModelKind
+from pet.desktop import drill, login, menu, views, window, windows
 from pet.desktop.ear import Ear
 from pet.desktop.page import Closed, Page
 from pet.desktop.settings import App
@@ -161,7 +162,7 @@ class Desktop(unittest.TestCase):
         return db.records()
 
     def play(self, name, records, moves, models=None, heard=(), learner=None, app=None,
-             files=None, about=None):
+             files=None, about=None, acceleration=None):
         page = Played(moves, learner)
         said = iter(heard)
 
@@ -175,7 +176,8 @@ class Desktop(unittest.TestCase):
             for patch in learner.patches() if learner else ():
                 patches.enter_context(patch)
             try:
-                menu.Sitting(page, Sessions(records, models, files=files, about=about),
+                sessions = Sessions(records, models, files=files, about=about, acceleration=acceleration)
+                menu.Sitting(page, sessions,
                              Ear(ear, page), SayVoice(mute=True),
                              app=app).run()
             except AssertionError as e:  # the script and the pages went different ways: show where
@@ -281,6 +283,35 @@ class Desktop(unittest.TestCase):
         records.backups.make = mock.Mock(side_effect=BackupError("full"))
         self.play(None, records, moves, app=App(install=install, quit=lambda: quit.append(True)))
         self.assertEqual((removed, len(quit)), ([True, False], 2))  # no copy: nothing goes
+
+    def test_acceleration(self):
+        records = self.records()
+        records.settings.save(deck="daily")
+        device = types.SimpleNamespace(backend=Backend.VULKAN, name="Test GPU", memory=8192)
+        hw = types.SimpleNamespace(mode=Backend.AUTO, selected=dict.fromkeys(ModelKind, device),
+                                   available=(Backend.VULKAN, Backend.CPU), checked="2026-12-22", recommended=None)
+
+        def configure(mode):
+            if mode is None:
+                yield from hw.available
+                hw.recommended = Backend.VULKAN
+            else:
+                hw.mode = device.backend = mode
+                device.name, device.memory = "CPU", 0
+
+        runtime = types.SimpleNamespace(hardware=hw, busy=False, configure=configure,
+                                        specs=dict.fromkeys(ModelKind, types.SimpleNamespace(file=True, device="")))
+        control = factory.Acceleration(runtime)
+        runtime.busy = True
+        loading = views.acceleration(control.view())["buttons"][0]
+        self.assertTrue(loading["disabled"])
+        runtime.busy = False
+        ready = views.acceleration(control.view())["buttons"][0]
+        self.assertNotEqual(loading["label"], ready["label"])
+        self.assertFalse(ready.get("disabled"))
+        self.play("acceleration", records, [("go", "settings"), ("pick", "acceleration"), ("pick", "mode"),
+                                            ("pick", "CPU"), ("pick", "scan"), ("back", None)], acceleration=runtime)
+        self.assertEqual(hw.mode, Backend.CPU)
 
     def test_about_opens_the_newest_release_and_the_repository(self):
         records = self.records()
@@ -497,6 +528,16 @@ class Window(unittest.TestCase):
         self.assertTrue(asked.wait(5))
         self.desktop._send({"open": True})  # the page still has not answered
         self.assertFalse(answer.is_set())
+
+    def test_a_late_page_event_cannot_reload_models(self):
+        calls = []
+        self.desktop._demand = lambda *args: calls.append(args)
+        self.desktop.act("demand", [1, True, True, False])
+        self.desktop.act("demand", [3, False, False, False])
+        self.desktop.act("demand", [2, True, True, True])
+        self.desktop._closed()
+        self.desktop.act("demand", [4, True, True, True])
+        self.assertEqual(calls, [(True, True, False), (False, False, False), (False, False, False)])
 
     def test_windows_tray_hides_restores_and_quits(self):
         tray = self.desktop.notification = object.__new__(windows.Notification)

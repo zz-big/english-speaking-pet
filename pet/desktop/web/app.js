@@ -60,6 +60,23 @@ const app = (() => {
     return node;
   }
 
+  let demandChange = 0;
+  let demand = "";
+  let voiceMode = false;
+  function updateDemand() {
+    const visible = !folded && !inTray;
+    const language = Boolean(visible && shown && (shown.kind === "chat" ||
+      (shown.kind === "exercise" && (shown.field || shown.mic || shown.keepModels))));
+    if (!shown?.keepModels) {
+      voiceMode = Boolean(shown?.mic && (!shown.field || localStorage.getItem("typing") !== "1"));
+    }
+    const speech = language && voiceMode;
+    const state = [visible, language, speech];
+    if (!api || demand === state.join()) return;
+    demand = state.join();
+    api.act("demand", [++demandChange, ...state]);
+  }
+
   function send(name, value = null) {
     lastActive = Date.now();
     if (name === "talk") {
@@ -164,6 +181,7 @@ const app = (() => {
     document.body.classList.remove("busy");
     mood();
     const body = VIEWS[view.kind](view);
+    updateDemand();
     document.getElementById("where").replaceChildren(...head(view));
     showBack(view);
     document.getElementById("view").replaceChildren(body, buttons(view.buttons));
@@ -273,8 +291,8 @@ const app = (() => {
   }
 
   function action(b) {
-    return el("button", { class: `act${b.primary ? " primary" : ""}`, onclick: () => press(b) },
-      b.label, b.key ? el("kbd", { class: b.key === "tab" ? "tab" : "", text: keyName(b.key) }) : null);
+    return el("button", { class: `act${b.primary ? " primary" : ""}`, disabled: !!b.disabled,
+      onclick: () => press(b) }, b.label, b.key ? el("kbd", { class: b.key === "tab" ? "tab" : "", text: keyName(b.key) }) : null);
   }
 
   function minor(b) {
@@ -345,6 +363,7 @@ const app = (() => {
 
   // A button marked "field" sends what was typed in the view's field.
   function press(b) {
+    if (b.disabled) return;
     if (here[b.action]) {
       here[b.action]();
       setTimeout(refocus);
@@ -400,6 +419,7 @@ const app = (() => {
       typing = toTyping;
       if (toTyping && (listening || asked)) send("stop");
       localStorage.setItem("typing", typing ? "1" : "0");
+      updateDemand();
       toggle.replaceChildren(icon(typing ? "mic" : "keyboard"), el("kbd", { text: keyName(typing ? "up" : "e") }));
       toggle.title = typing ? v.mic.voice : v.mic.typing;
       field.autofocus = typing;
@@ -525,6 +545,7 @@ const app = (() => {
     hideMenu();
     if (!folded) return;
     folded = false;
+    updateDemand();
     document.body.classList.remove("folded");
     mood();
     fit();
@@ -540,6 +561,7 @@ const app = (() => {
     const home = shown && shown.soon && shown.buttons.find((b) => b.action === "back");
     if (home) press(home);
     folded = true;
+    updateDemand();
     document.body.classList.add("folded");
     showAll();
     mood();

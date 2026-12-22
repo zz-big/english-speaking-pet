@@ -2,8 +2,8 @@ from . import views
 from .page import Page
 from .. import wording
 from ..core.model import About
-from ..core.ports import BackupError
-from ..core.rules import ModelKind
+from ..core.ports import BackupError, ModelError
+from ..core.rules import Backend, ModelKind
 from ..sessions.about_learner import AboutLearner
 from ..sessions.backups import Keeping
 from ..sessions.factory import Sessions
@@ -68,6 +68,42 @@ class App:
         self.browse = browse
 
 
+def acceleration(page, control):
+    last = None
+    while True:
+        state = control.view()
+        if state != last:
+            page.show(views.acceleration(state))
+            last = state
+        a = page.wait("pick", "back", timeout=0.5 if state.busy else None)
+        if not a:
+            continue
+        if a.name == "back":
+            return
+        if state.busy:
+            page.note(Settings.scan_busy)
+            continue
+        mode = None
+        last = None
+        if a.value == "mode":
+            mode = choose(page, Settings.mode, [(b, views.backend_name(b)) for b in state.options], state.mode)
+            if mode is None or mode == state.mode:
+                continue
+            if mode not in state.options:
+                continue
+            mode = Backend(mode)
+        elif a.value != "scan":
+            continue
+        try:
+            page.show(views.message(Settings.acceleration, [Settings.scanning], []))
+            for backend in control.apply(mode):
+                page.show(views.message(Settings.acceleration, [Settings.measuring.format(backend=backend)], []))
+            if mode is None:
+                page.note(Settings.scan_ready, "good")
+        except ModelError:
+            page.note(Settings.scan_failed, "bad")
+
+
 def settings(page: Page, sessions: Sessions, speaker, app: App, frame, restored):
     """Most are changed where they stand; the others open a page. `frame` has the window show what was chosen,
     `restored` is called once the learning records are a copy's."""
@@ -75,7 +111,8 @@ def settings(page: Page, sessions: Sessions, speaker, app: App, frame, restored)
     while True:
         page.show(views.settings(setting.view(), (app.login.on, app.login.ready) if app.login else None,
                                  setting.load().in_dock if app.dock else None, app.hide is not None,
-                                 app.install is not None, sessions.about))
+                                 app.install is not None, sessions.about,
+                                 sessions.acceleration.view() if sessions.acceleration else None))
         a = page.wait("pick", "change")
         if a.name == "change":
             change(page, setting, app, *a.value)
@@ -93,6 +130,8 @@ def settings(page: Page, sessions: Sessions, speaker, app: App, frame, restored)
         elif a.value == "backups":
             if backups(page, sessions.keeping()):
                 restored()
+        elif a.value == "acceleration" and sessions.acceleration:
+            acceleration(page, sessions.acceleration)
         elif a.value == "about":
             about(page, app, sessions.about)
         elif a.value == "uninstall":

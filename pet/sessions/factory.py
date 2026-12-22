@@ -10,7 +10,7 @@ from .backups import Keeping
 from .chat import Chatting
 from .desk import Desk
 from .quiz import Quizzing
-from .settings import Setting
+from .settings import Acceleration, Setting
 from .stats import Stats
 from .study import Studying
 from .test import Testing
@@ -21,7 +21,8 @@ class Sessions:
     """Where each session gets only the parts of the learning records it uses."""
 
     def __init__(self, records: Records, models=None, chosen=None, background=Background, hears=True, files=None,
-                 about=None):
+                 about=None, acceleration=None):
+        self.acceleration = Acceleration(acceleration) if acceleration else None
         self._records, self._chosen, self._background = records, chosen, background
         self._files = files
         self.about = about  # core.model.About

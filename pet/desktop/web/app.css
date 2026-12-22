@@ -222,7 +222,8 @@ button.act {
 
 button.act:hover { border-color: var(--faint); }
 button.act.primary { background: var(--ink); border-color: var(--ink); color: var(--bg); }
-button.act.primary:hover { filter: brightness(1.06); }
+button.act.primary:disabled { opacity: .45; cursor: default; }
+button.act.primary:hover:not(:disabled) { filter: brightness(1.06); }
 button.act:disabled { opacity: .45; cursor: default; }
 
 kbd {
