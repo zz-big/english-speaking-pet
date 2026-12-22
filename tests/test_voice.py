@@ -1,5 +1,7 @@
 """The microphone, recognition and speech, without any of them."""
+import io
 import shutil
+import struct
 import threading
 import time
 import types
@@ -217,28 +219,79 @@ class Windows(unittest.TestCase):
         self.assertEqual(console.utf8("a\ud83d\ude00你"), "a😀你".encode())
         self.assertEqual(console.utf8("\ud83d"), "\ufffd".encode())
 
-    def test_each_line_goes_to_a_powershell_already_started(self):
-        started, written = [], []
+    def test_windows_engine_queues_the_next_line_before_playback_finishes(self):
+        pcm = np.array([100, 110, 120], dtype=np.int16).tobytes()
+        proc = mock.Mock(stdin=io.BytesIO(), stdout=io.BytesIO((struct.pack("<I", len(pcm)) + pcm) * 2))
+        proc.poll.return_value = None
+        with mock.patch("pet.voice.audio.subprocess.Popen", return_value=proc) as start, \
+                mock.patch("pet.voice.audio.WaveOut") as output:
+            voice = SapiVoice(rate=195)
+            self.addCleanup(voice.close)
+            voice.say("Hello\tthere,\n friend.")
+            voice.say("Next.")
+            voice._queue.join()
+            start.assert_called_once()
+            self.assertEqual(proc.stdin.getvalue(), b"2\tHello there, friend.\n2\tNext.\n")
+            self.assertEqual(output.return_value.write.call_args_list, [mock.call(pcm), mock.call(pcm)])
+            self.assertTrue(voice.speaking())
+            voice.stop()
+            output.return_value.stop.assert_called_once()
+            output.return_value.playing.return_value = False
+            self.assertFalse(voice.speaking())
+            voice.close()
+            self.assertFalse(voice._worker.is_alive())
 
-        class Shell:
-            def __init__(self, args, **kw):
-                started.append(args[0])
-                self.stdin = types.SimpleNamespace(write=written.append, close=lambda: None)
+    def test_stop_discards_both_in_flight_and_waiting_speech(self):
+        started, release = threading.Event(), threading.Event()
 
-            def wait(self):
-                pass
+        def synthesize(rate, text):
+            started.set()
+            release.wait(3)
+            return text.encode()
 
-            def poll(self):
-                return 0
-        patch = mock.patch("pet.voice.audio.subprocess.Popen", Shell)
-        patch.start()
-        self.addCleanup(patch.stop)
-        voice = SapiVoice(rate=195)
-        self.assertEqual(started, ["powershell"])  # before there is anything to say
-        voice.say("Hello\tthere,\n friend.")
-        voice._queue.join()
-        self.assertEqual(written, ["2\tHello there, friend.\n".encode()])
-        self.assertEqual(started, ["powershell", "powershell"])  # the line's, and the next one waiting
+        with mock.patch.object(SapiVoice, "_engine"), \
+                mock.patch.object(SapiVoice, "_synthesize", side_effect=synthesize) as synthesize_line, \
+                mock.patch("pet.voice.audio.WaveOut") as output:
+            voice = SapiVoice()
+            self.addCleanup(voice.close)
+            voice.say("Old")
+            voice.say("Queued")
+            self.assertTrue(started.wait(2))
+            voice.stop()
+            self.assertFalse(voice.speaking())
+            voice.say("New")
+            release.set()
+            voice._queue.join()
+            self.assertEqual(synthesize_line.call_count, 2)
+            output.return_value.write.assert_called_once_with(b"New")
+
+    def test_engine_only_starts_on_demand_and_exits_when_idle_or_folded(self):
+        with mock.patch("pet.voice.audio.subprocess.Popen") as start, mock.patch("pet.voice.audio.SPEECH_IDLE", 0.05):
+            voice = SapiVoice()
+            self.addCleanup(voice.close)
+            start.assert_not_called()
+            voice.prepare(True)
+            voice._queue.join()
+            start.assert_called_once()
+            for _ in range(100):
+                if voice._proc is None:
+                    break
+                time.sleep(0.01)
+            self.assertIsNone(voice._proc)
+            voice.prepare(True)
+            voice.prepare(False)
+            voice.say("Late reply")
+            voice._queue.join()
+            self.assertEqual(start.call_count, 2)
+            self.assertIsNone(voice._proc)
+
+    def test_silent_windows_does_not_start_an_engine(self):
+        with mock.patch("pet.voice.audio.subprocess.Popen") as start:
+            voice = SapiVoice(mute=True)
+            voice.say("Hello")
+            self.assertFalse(voice.speaking())
+            voice.close()
+            start.assert_not_called()
 
 
 if __name__ == "__main__":

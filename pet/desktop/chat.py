@@ -132,11 +132,11 @@ class Chat:
                 case Sentence(text):
                     self.lines[-1]["text"] = f"{self.lines[-1]['text']} {text}".strip()
                     self.page.add({"kind": "sentence", "text": text})
-                    self.speaker.say(text)
+                    self.page.narrate(self.speaker, text)
                 case Done(instead):
                     if instead:
                         self.note(instead)
-                        self.speaker.say(instead)
+                        self.page.narrate(self.speaker, instead)
                 case Failed():
                     self.speaker.stop()
                     if self.before:  # not the opening: the session took the turn back

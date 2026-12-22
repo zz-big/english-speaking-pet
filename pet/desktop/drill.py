@@ -60,6 +60,7 @@ def card(p: Practice, item):
     if a.name == "turn":
         p.page.show(views.card(p.title, p.progress, item, back, turned=True))
         a = p.wait("rate", "known", "report", item=item, phrase=True)
+    p.speaker.stop()
     rating = Rating(a.value) if a.name == "rate" else Rating.KNOWN if a.name == "known" else Rating.REPORTED
     if rating == Rating.KNOWN:
         p.page.note(Exercises.too_easy_note, "good")

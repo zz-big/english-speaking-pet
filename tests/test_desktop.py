@@ -191,6 +191,28 @@ class Desktop(unittest.TestCase):
                 json.loads(line)
         return page
 
+    def test_talking_stops_speech_even_while_the_previous_reply_streams(self):
+        page = Page(lambda message: None)
+        page.speaker = speaker = mock.Mock()
+        page.narrate(speaker, "First.")
+        page.put("talk")
+        speaker.stop.assert_called_once()
+        page.narrate(speaker, "Late.")
+        page.wait("talk")
+        page.narrate(speaker, "Next.")
+        self.assertEqual(speaker.say.call_args_list, [mock.call("First."), mock.call("Next.")])
+
+    def test_rating_a_card_stops_the_old_word_before_waiting_for_the_next(self):
+        records = self.records()
+        records.settings.save(deck="daily", new_per_day=2)
+        page = Played([("turn", None), ("rate", "knew")])
+        speaker = mock.Mock()
+        practice = drill.Practice(page, None, speaker, False)
+        practice.round = list(factory.Sessions(records).studying().rounds())[-1]
+        item = practice.round.next()
+        drill.card(practice, item)
+        self.assertEqual(speaker.method_calls, [mock.call.stop(), mock.call.say(item.en), mock.call.stop()])
+
     def test_first_run_and_studying(self):
         records = self.records()
         records.settings.save(deck="gone", new_per_day=2)  # a deck no longer in the library: chosen again

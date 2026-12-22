@@ -1,5 +1,6 @@
 """Offline English speaking partner. The one place that picks concrete implementations and wires them up."""
 import argparse
+from contextlib import closing
 import signal
 import sys
 from pathlib import Path
@@ -54,8 +55,6 @@ def main():
         return stats.tech(Sessions(records))
     if args.uninstall:
         return uninstall.run(Sessions(records).keeping(), Installed.here(), not args.keep_records)
-    voice = Speaker(mute=True) if TYPED else SapiVoice(mute=args.mute) if WINDOWS else \
-        SayVoice(mute=args.mute)
     if args.app:
         from .desktop.window import Desktop  # only the app needs the window toolkit
         desktop = Desktop(Installed.here())
@@ -71,7 +70,9 @@ def main():
         raise SystemExit(Errors.no_models.format(files="\n".join(missing)))
     for kind, model in current.items():
         models.use(kind, model)
-    with models:
+    voice = Speaker(mute=True) if TYPED else SapiVoice(mute=args.mute) if WINDOWS else \
+        SayVoice(mute=args.mute)
+    with models, closing(voice):
         if not files.missing():
             models.start()
         sessions = Sessions(records, models, chosen, hears=not TYPED, files=files, about=about())

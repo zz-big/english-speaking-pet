@@ -1,4 +1,5 @@
 import queue
+import threading
 import time
 from dataclasses import dataclass
 
@@ -30,13 +31,27 @@ class Page:
         self._send = send
         self.starting = False
         self._inputs = queue.Queue()
+        self._speech = threading.Lock()
+        self._interruption = None
+        self.speaker = None
         self.framed = self.shown = self.pet_state = None
         self.aside = {}  # actions taken on the way, whatever page waits, e.g. the folded pet's questions
 
     # The window's side.
 
     def put(self, name, value=None):
-        self._inputs.put(Action(name, value))
+        action = Action(name, value)
+        if self.speaker and name in ("talk", "answer", "go", "back", "end", "closed"):
+            with self._speech:
+                self._interruption = action
+                self.speaker.stop()
+        self._inputs.put(action)
+
+    def narrate(self, speaker, text):
+        # Replies can still be streaming while the next turn waits in the input queue.
+        with self._speech:
+            if self._interruption is None:
+                speaker.say(text)
 
     def replay(self):
         """What a page loaded again needs to show where the learner is."""
@@ -84,6 +99,9 @@ class Page:
                 action = self._inputs.get(timeout=None if end is None else max(0.0, end - time.monotonic()))
             except queue.Empty:
                 return None
+            with self._speech:
+                if action is self._interruption:
+                    self._interruption = None
             if action.name == "closed":
                 raise Closed
             if action.name in self.aside:

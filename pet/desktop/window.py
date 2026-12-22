@@ -52,6 +52,7 @@ class Desktop:
         self.page.note(Common.loading)
 
     def run(self, sessions: Sessions, ear, speaker, release):
+        self.page.speaker = speaker
         setting = sessions.setting()
         if sys.platform == "darwin":
             from .tray import Tray

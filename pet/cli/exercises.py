@@ -22,6 +22,7 @@ def card(p: Practice, item):
         ui.draw(p.screen(*front, *screens.card_back(item, c.senses, c.sentences)))
         while (k := p.key(screens.KEYS["back"], item=item, phrase=True)) not in RATINGS:
             pass
+    p.speaker.stop()
     if RATINGS[k] == Rating.KNOWN:
         ui.good(T.too_easy_note)
         p.rest(PAUSE)
