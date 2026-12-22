@@ -14,3 +14,21 @@
 {"source": "她有两个兄弟。", "reference": "She has two brothers.", "answer": "She has two brother.", "expect": "fix"}
 {"source": "她有两个兄弟。", "reference": "She has two brothers.", "answer": "She has two sisters.", "expect": "wrong"}
 {"source": "会议推迟到下周了。", "reference": "The meeting has been put off until next week.", "answer": "The meeting was moved to next week.", "expect": "right"}
+{"source": "他昨天去了公园。", "reference": "He went to the park yesterday.", "answer": "He goes to the park yesterday.", "expect": "fix"}
+{"source": "他昨天去了公园。", "reference": "He went to the park yesterday.", "answer": "He has gone to the park yesterday.", "expect": "fix"}
+{"source": "我住在这里三年了。", "reference": "I have lived here for three years.", "answer": "I live here for three years.", "expect": "fix"}
+{"source": "我住在这里三年了。", "reference": "I have lived here for three years.", "answer": "I have lived here since three years.", "expect": "fix"}
+{"source": "她对音乐很感兴趣。", "reference": "She is very interested in music.", "answer": "She is very interesting in music.", "expect": "fix"}
+{"source": "她对音乐很感兴趣。", "reference": "She is very interested in music.", "answer": "She is very interested on music.", "expect": "fix"}
+{"source": "我想买一本书。", "reference": "I want to buy a book.", "answer": "I want buy a book.", "expect": "fix"}
+{"source": "我想买一本书。", "reference": "I want to buy a book.", "answer": "I want to buy book.", "expect": "fix"}
+{"source": "他不喜欢咖啡。", "reference": "He doesn't like coffee.", "answer": "He don't like coffee.", "expect": "fix"}
+{"source": "我们明天要去北京。", "reference": "We are going to Beijing tomorrow.", "answer": "We will going to Beijing tomorrow.", "expect": "fix"}
+{"source": "这些苹果很贵。", "reference": "These apples are expensive.", "answer": "This apples are expensive.", "expect": "fix"}
+{"source": "他昨天买了三本书。", "reference": "He bought three books yesterday.", "answer": "He bought a book yesterday.", "expect": "wrong"}
+{"source": "会议推迟到下周了。", "reference": "The meeting has been put off until next week.", "answer": "The meeting was postponed to next week.", "expect": "right"}
+{"source": "会议推迟到下周了。", "reference": "The meeting has been put off until next week.", "answer": "The meeting was cancelled next week.", "expect": "wrong"}
+{"source": "我吃过午饭了。", "reference": "I have had lunch.", "answer": "I already ate lunch.", "expect": "right"}
+{"source": "我喜欢看电影。", "reference": "I like watching movies.", "answer": "I enjoy films.", "expect": "right"}
+{"source": "她每天走路上班。", "reference": "She walks to work every day.", "answer": "She goes to work on foot every day.", "expect": "right"}
+{"source": "他明天会来。", "reference": "He will come tomorrow.", "answer": "He came yesterday.", "expect": "wrong"}

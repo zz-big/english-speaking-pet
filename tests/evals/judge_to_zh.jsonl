@@ -6,3 +6,7 @@
 {"source": "I can't afford such an expensive car.", "reference": "我买不起这么贵的车。", "answer": "我不想买这么贵的车", "expect": "wrong"}
 {"source": "What are your plans for this weekend?", "reference": "这个周末你有什么计划？", "answer": "你周末打算做什么", "expect": "right"}
 {"source": "She has two brothers.", "reference": "她有两个兄弟。", "answer": "她有三个兄弟", "expect": "wrong"}
+{"source": "I'm looking forward to the trip.", "reference": "我很期待这次旅行。", "answer": "我正在向前看这次旅行。", "expect": "wrong"}
+{"source": "She walks to work every day.", "reference": "她每天走路上班。", "answer": "她每天步行去上班", "expect": "right"}
+{"source": "I like this book very much.", "reference": "我非常喜欢这本书。", "answer": "我喜欢这本书非常", "expect": "fix"}
+{"source": "The meeting was put off until next week.", "reference": "会议推迟到下周了。", "answer": "会议改到下周了", "expect": "right"}
