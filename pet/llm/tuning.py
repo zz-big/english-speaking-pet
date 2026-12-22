@@ -1,12 +1,14 @@
 import math
+import statistics
 import time
+from array import array
 from itertools import product, zip_longest
 
-from ..core.ports import ModelError
+from ..core.ports import SAMPLE_RATE, ModelError
 from ..core.process import calibration_lock
 from ..core.rules import Backend, ModelKind
 from .hardware import CalibrationBusy, device_keys, profile
-
+from .llama import post
 
 TIME_LIMIT = 240
 RETRY_SECONDS = 24 * 60 * 60
@@ -138,3 +140,39 @@ def benchmark(groups, measure, audio, progress, cancelled, previous=(), checkpoi
     finally:
         progress(len(trials) - resumed, total, None)
     return winners, trials
+
+
+def measure(chat, transcribe, audio, remaining):
+    """Median seconds for each model that runs: `chat` is its address, `transcribe` hears one sample, None if not run.
+    `remaining` caps a request's time by what the whole calibration has left."""
+    text, speech = [], []
+    if chat:
+        _measure_text(chat, 2, remaining(30))
+    real_audio = len(audio) >= 4
+    if transcribe:
+        if not real_audio:
+            audio = tuple(array("h", [0]) * (SAMPLE_RATE * n) for n in (2, 3, 4, 5))
+        transcribe(audio[0], timeout=remaining(30))
+    for index in (1, 2, 3):
+        if chat:
+            text.append(_measure_text(chat, 32, remaining(30)))
+        if transcribe:
+            start = time.perf_counter()
+            answer = transcribe(audio[index], timeout=remaining(30))
+            if real_audio and not answer:
+                raise ModelError("calibration speech was not recognized")
+            speech.append(time.perf_counter() - start)
+    return {kind: statistics.median(times) for kind, times in
+            ((ModelKind.LLM, text), (ModelKind.ASR, speech)) if times}
+
+
+def _measure_text(chat, tokens, timeout):
+    start = time.perf_counter()
+    response = post(chat.removesuffix("/v1") + "/completion", {
+        "prompt": "The learner takes the bus to work every day. The conversation is about daily life. " * 12,
+        "n_predict": tokens, "ignore_eos": True, "temperature": 0, "cache_prompt": False,
+    }, timeout=timeout)
+    if not isinstance(response, dict) or not isinstance(response.get("tokens_predicted"), int) \
+            or response["tokens_predicted"] < tokens:
+        raise ModelError("incomplete calibration generation")
+    return time.perf_counter() - start

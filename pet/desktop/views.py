@@ -228,11 +228,11 @@ def acceleration(v):
     if v.checked:
         facts.append((Settings.last_scan, v.checked))
     if v.allocations:
-        if plan := v.allocations.get("llm"):
+        if plan := v.allocations.get(frozenset({ModelKind.LLM})):
             facts.append((Settings.text_plan, plan[ModelKind.LLM]))
-        if plan := v.allocations.get("asr"):
+        if plan := v.allocations.get(frozenset({ModelKind.ASR})):
             facts.append((Settings.speech_plan, plan[ModelKind.ASR]))
-        if plan := v.allocations.get("asr+llm"):
+        if plan := v.allocations.get(frozenset(ModelKind)):
             facts.append((Settings.voice_plan, Settings.voice_allocation.format(llm=plan[ModelKind.LLM],
                                                                                 asr=plan[ModelKind.ASR])))
     elif v.recommended:

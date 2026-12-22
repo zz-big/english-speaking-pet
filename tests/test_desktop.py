@@ -304,7 +304,8 @@ class Desktop(Playing):
         records.settings.save(deck="daily")
         device = types.SimpleNamespace(backend=Backend.VULKAN, name="Test GPU", memory=8192)
         hw = types.SimpleNamespace(mode=Backend.AUTO, selected=dict.fromkeys(ModelKind, device),
-                                   available=(Backend.VULKAN, Backend.CPU), checked="2026-12-22", recommended=None)
+                                   available=(Backend.VULKAN, Backend.CPU), checked="2026-12-22", recommended=None,
+                                   plans={})
 
         def configure(mode):
             if mode is None:

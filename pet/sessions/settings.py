@@ -87,7 +87,7 @@ class AccelerationView:
     checked: str
     recommended: Backend | None
     busy: bool
-    allocations: dict
+    allocations: dict  # by the models that run together
 
 
 class Acceleration:
@@ -99,8 +99,8 @@ class Acceleration:
         hw = runtime.hardware
         current = hw.selected.copy()
         device = current.get(ModelKind.LLM) or current.get(ModelKind.ASR)
-        allocations = {name: {k: (d.id if d.id != "none" else Backend.CPU) if d else runtime.specs[k].device
-                              for k, d in plan.items()} for name, plan in getattr(hw, "plans", {}).items()}
+        allocations = {frozenset(plan): {k: (d.id if d.id != "none" else Backend.CPU) if d else runtime.specs[k].device
+                                         for k, d in plan.items()} for plan in hw.plans.values()}
         return AccelerationView(hw.mode, (Backend.AUTO, *hw.available),
                                 {kind: d.backend for kind, d in current.items()},
                                 {k: s.device for k, s in runtime.specs.items() if s.device},

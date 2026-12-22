@@ -2,18 +2,16 @@ import base64
 import contextlib
 import io
 import json
-import statistics
 import threading
 import time
 import wave
-from array import array
 from collections import Counter
 
 from ..core.ports import SAMPLE_RATE, MalformedAnswer, ModelError, Truncated
 from ..core.rules import AsrApi, Backend, Language, ModelKind
 from ..core.text import printable
 from .llama import MALFORMED, LlamaServer, post, post_form, stream
-from .tuning import calibrate
+from .tuning import calibrate, measure
 
 # Separate slots keep the chat prompt cached while corrections run (llama-server started here only).
 CHAT_SLOT, CHECK_SLOT = 0, 1
@@ -399,43 +397,12 @@ class ServerModels:
             with trial:
                 for kind, device in plan.items():
                     trial._endpoints[kind] = trial._launch(kind, specs[kind], device)
-                return trial._measure_workload(audio)
+                chat = trial._endpoints[ModelKind.LLM]
+                return measure(chat.base if chat else None, trial.transcribe if ModelKind.ASR in plan else None,
+                               audio, trial._remaining)
         finally:
             with self._guard:
                 self._trial = None
-
-    def _measure_workload(self, audio):
-        text, speech = [], []
-        if ModelKind.LLM in self.specs:
-            self._measure_text(2)
-        real_audio = len(audio) >= 4
-        if ModelKind.ASR in self.specs:
-            if not real_audio:
-                audio = tuple(array("h", [0]) * (SAMPLE_RATE * n) for n in (2, 3, 4, 5))
-            self.transcribe(audio[0], timeout=self._remaining(30))
-        for index in (1, 2, 3):
-            if ModelKind.LLM in self.specs:
-                text.append(self._measure_text(32))
-            if ModelKind.ASR in self.specs:
-                start = time.perf_counter()
-                answer = self.transcribe(audio[index], timeout=self._remaining(30))
-                if real_audio and not answer:
-                    raise ModelError("calibration speech was not recognized")
-                speech.append(time.perf_counter() - start)
-        return {kind: statistics.median(times) for kind, times in
-                ((ModelKind.LLM, text), (ModelKind.ASR, speech)) if times}
-
-    def _measure_text(self, tokens):
-        endpoint = self._endpoints[ModelKind.LLM]
-        start = time.perf_counter()
-        response = post(endpoint.base.removesuffix("/v1") + "/completion", {
-            "prompt": "The learner takes the bus to work every day. The conversation is about daily life. " * 12,
-            "n_predict": tokens, "ignore_eos": True, "temperature": 0, "cache_prompt": False, "id_slot": CHECK_SLOT,
-        }, timeout=self._remaining(30))
-        if not isinstance(response, dict) or not isinstance(response.get("tokens_predicted"), int) \
-                or response["tokens_predicted"] < tokens:
-            raise ModelError("incomplete calibration generation")
-        return time.perf_counter() - start
 
     def _cancel_calibration(self, background=False):
         self._cancel.set()

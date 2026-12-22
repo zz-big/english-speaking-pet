@@ -82,7 +82,7 @@
 |---|---|
 | `llm/llama.py` | llama-server 进程的启动、等待和停止，HTTP 请求和流式读取 |
 | `llm/models.py` | 模型端口的实现，后面是自己启动的 llama-server 或任何 OpenAI 兼容服务；结构化回答不合 schema、回答写满长度上限，各抛一种错误 |
-| `llm/hardware.py`、`llm/tuning.py` | 前者检测本机设备、校验和保存缓存，后者协调测速、续测和重试，比较不同工作负载下的设备组合 |
+| `llm/hardware.py`、`llm/tuning.py` | 前者检测本机设备、校验和保存缓存，后者测速，协调续测和重试，比较不同工作负载下的设备组合 |
 | `llm/download.py` | 内置模型的清单（路径、来源、大小、校验值，只写在这里）和下载 |
 | `voice/audio.py`、`voice/dshow.py` | 每次录音单独启动 ffmpeg，停止时读完尾部数据并退出，录音只在内存里。Windows 上找麦克风在 `dshow.py` |
 | `voice/speaker.py`、`voice/say.py`、`voice/sapi.py`、`voice/waveout.py` | 朗读，可打断，单词卡评分时立即停止上一词。每个系统一种，见第 8 节 |
