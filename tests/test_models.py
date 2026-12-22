@@ -86,7 +86,7 @@ class ModelConfig(unittest.TestCase):
             models.ensure()
         llm, asr = (call.args for call in server.call_args_list)
         self.assertNotIn("--device", llm)
-        self.assertEqual(asr[-2:], ("--device", "none"))
+        self.assertEqual(asr[-4:], ("--device", "none", "--mmproj-device", "none"))
         for args, most in ((llm, 512), (asr, 0)):  # else memory grows by gigabytes with use
             self.assertEqual(args[args.index("--cache-ram") + 1], most)
 

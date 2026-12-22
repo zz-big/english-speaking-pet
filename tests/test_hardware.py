@@ -8,8 +8,9 @@ from pet.config import Model
 from pet.core.clock import FixedClock
 from pet.core.ports import ModelError
 from pet.core.rules import Backend, ModelKind
-from pet.llm.hardware import Device, Hardware, devices
+from pet.llm.hardware import CalibrationBusy, Device, Hardware, devices
 from pet.llm.models import ServerModels
+from pet.llm.tuning import allocation_groups, benchmark
 
 
 class Acceleration(unittest.TestCase):
@@ -33,11 +34,12 @@ class Acceleration(unittest.TestCase):
             self.probe.return_value = list(devices("server"))
         self.hw.scan(self.models.specs)
         self.assertEqual(self.hw.available[Backend.VULKAN], self.gpu)
+        self.assertEqual(self.hw.available[Backend.VULKAN].free, 5000)
         self.assertEqual(self.hw.available[Backend.METAL], Device(Backend.METAL, "server", "MTL0", "Apple M1", 8192))
 
     def test_retest_keeps_manual_choice_and_auto_reuses_measurement(self):
         list(self.models.configure(Backend.CPU))
-        with patch.object(self.models, "_measure", side_effect=[0.5, 1.2]):
+        with patch.object(self.models, "_measure_plan", side_effect=[{ModelKind.LLM: 0.5}, {ModelKind.LLM: 1.2}]):
             self.assertEqual(list(self.models.configure()), [Backend.VULKAN, Backend.CPU])
         self.assertEqual(next(self.hw.candidates()).backend, Backend.CPU)
         restored = Hardware(self.path, self.cuda, self.clock)
@@ -104,3 +106,135 @@ class Acceleration(unittest.TestCase):
             self.models.ensure()
             self.assertEqual(launch.call_count, 1)
             self.probe.assert_not_called()
+
+    def test_combined_workload_can_pick_a_different_device_than_solo_speech(self):
+        llm, asr = ModelKind.LLM, ModelKind.ASR
+        specs = {llm: Model(file=self.root / "llm"), asr: Model(file=self.root / "asr", projector=self.root / "p")}
+        hw = self.hw
+        hw.scan(specs)
+        cpu = hw.available[Backend.CPU]
+        groups = allocation_groups(specs, hw.pool)
+        progress = Mock()
+
+        def measure(plan, *_):
+            if len(plan) == 1:
+                return {k: 1 if d == self.gpu else 4 for k, d in plan.items()}
+            return {llm: (8 if plan[asr] == self.gpu else 1) if plan[llm] == self.gpu else 4,
+                    asr: 1 if plan[asr] == self.gpu else 2}
+
+        with ServerModels(specs, self.root, folded=True, hardware=hw, progress=progress) as models, \
+                patch.object(models, "_measure_plan", side_effect=measure) as measured:
+            models.start()
+            self.assertTrue(models._auto_done.wait(10))
+            self.assertEqual(measured.call_count, sum(map(len, groups.values())))
+            self.assertFalse(models._servers)  # background calibration does not retain loaded servers
+            self.assertEqual(hw.plans["llm"], {llm: self.gpu})
+            self.assertEqual(hw.plans["asr"], {asr: self.gpu})
+            self.assertEqual(hw.plans["asr+llm"], {llm: self.gpu, asr: cpu})
+            self.assertEqual(progress.call_args.args[-1], None)
+
+        restored = Hardware(self.path, self.cuda, self.clock)
+        with ServerModels(specs, self.root, folded=True, hardware=restored) as models, \
+                patch.object(models, "_measure_plan") as measured:
+            models.start()
+            self.assertTrue(models._auto_done.wait(10))
+            measured.assert_not_called()
+            self.assertEqual(restored.plans, hw.plans)
+        specs[asr].projector.write_bytes(b"changed projector")
+        invalid = Hardware(self.path, self.cuda, self.clock)
+        invalid.scan(specs)
+        self.assertFalse(invalid.plans)
+
+    def test_fast_dual_gpu_and_cpu_only_are_possible_choices(self):
+        llm, asr = ModelKind.LLM, ModelKind.ASR
+        specs = {llm: Model(file=self.root / "l"), asr: Model(file=self.root / "a")}
+        other = Device(Backend.VULKAN, "server", "Vulkan2", "AMD", 16384)
+        cpu = Device(Backend.CPU, "server", "none", "CPU")
+        groups = allocation_groups(specs, (self.gpu, other, cpu))
+        self.assertIn({llm: self.gpu, asr: other}, groups["asr+llm"])
+        self.assertIn({llm: other, asr: self.gpu}, groups["asr+llm"])
+        self.assertEqual(len(groups["asr+llm"]), 9)
+        with ServerModels(specs, self.root, hardware=self.hw, folded=True) as models, \
+                patch.object(models, "_measure_plan") as measured:
+            self.probe.return_value = []
+            models.start()
+            self.assertTrue(models._auto_done.wait(10))
+            measured.assert_not_called()
+            self.assertEqual(self.hw.plans["asr+llm"], {llm: cpu, asr: cpu})
+
+    def test_failed_candidate_cannot_win_and_progress_clears(self):
+        llm, asr = ModelKind.LLM, ModelKind.ASR
+        specs = {llm: Model(file=self.root / "l"), asr: Model(file=self.root / "a", device="none")}
+        cpu = Device(Backend.CPU, "server", "none", "CPU")
+        groups = allocation_groups(specs, (self.gpu, cpu))
+        self.assertIn({llm: self.gpu, asr: None}, groups["asr+llm"])
+        progress = Mock()
+
+        def measure(plan, *_):
+            if plan.get(llm) == self.gpu:
+                raise ModelError("out of memory")
+            return dict.fromkeys(plan, 2.0)
+
+        ran = benchmark(groups, measure, lambda: (), progress, lambda: False)
+        while True:
+            try:
+                next(ran)
+            except StopIteration as done:
+                winners, trials = done.value
+                break
+        self.assertEqual(winners["asr+llm"], {llm: cpu, asr: None})
+        self.assertTrue(any("error" in trial for trial in trials))
+        self.assertIsNone(progress.call_args.args[-1])
+
+    def test_switch_to_joint_allocation_does_not_interrupt_active_chat(self):
+        llm, asr = ModelKind.LLM, ModelKind.ASR
+        specs = {llm: Model(file=self.root / "l"), asr: Model(file=self.root / "a")}
+        self.hw.scan(specs)
+        cpu = self.hw.available[Backend.CPU]
+        self.hw.plans = {"llm": {llm: self.gpu}, "asr": {asr: self.gpu},
+                         "asr+llm": {llm: cpu, asr: self.gpu}}
+        with ServerModels(specs, self.root, folded=True, hardware=self.hw) as models, \
+                patch.object(models, "_launch", return_value=Mock(base="http://local")), \
+                patch("pet.llm.models.stream", return_value="ab"):
+            models.demand(True, True, False)
+            models.ensure()
+            reply = models.chat([], 2)
+            self.assertEqual(next(reply), "a")
+            models.demand(True, True, True)
+            self.assertEqual(self.hw.selected[llm], self.gpu)
+            self.assertEqual(list(reply), ["b"])
+            self.assertIsNone(models._endpoints[llm])
+            models.ensure()
+            self.assertEqual(self.hw.selected[llm], cpu)
+
+    def test_different_hardware_can_choose_shared_gpu_or_two_separate_gpus(self):
+        llm, asr = ModelKind.LLM, ModelKind.ASR
+        specs = {llm: Model(file=self.root / "l"), asr: Model(file=self.root / "a")}
+        second = Device(Backend.VULKAN, "server", "Vulkan2", "GPU B", 16384)
+        cpu = Device(Backend.CPU, "server", "none", "CPU")
+        groups = allocation_groups(specs, (self.gpu, second, cpu))
+        for shared in (True, False):
+            with self.subTest(shared=shared):
+                def measure(plan, *_, shared=shared):
+                    result = {k: 4.0 if d == cpu else 1.0 if d == self.gpu else 1.2 for k, d in plan.items()}
+                    if len(plan) == 2 and plan[llm] == plan[asr] and not shared:
+                        result[llm] += 5
+                    return result
+
+                run = benchmark(groups, measure, lambda: (), Mock(), lambda: False)
+                while True:
+                    try:
+                        next(run)
+                    except StopIteration as done:
+                        winners, _ = done.value
+                        break
+                expected = {llm: self.gpu, asr: self.gpu if shared else second}
+                self.assertEqual(winners["asr+llm"], expected)
+
+    def test_busy_gpu_aborts_instead_of_caching_a_misleading_winner(self):
+        groups = allocation_groups(self.models.specs, (self.gpu, Device(Backend.CPU, "server", "none", "CPU")))
+        progress = Mock()
+        measure = Mock(side_effect=CalibrationBusy("memory pressure"))
+        with self.assertRaises(CalibrationBusy):
+            list(benchmark(groups, measure, lambda: (), progress, lambda: False))
+        self.assertEqual(progress.call_args.args, (0, 2, None))

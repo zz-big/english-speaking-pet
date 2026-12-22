@@ -3,16 +3,22 @@ import json
 import re
 import shutil
 import subprocess
+import tempfile
 import threading
-from dataclasses import dataclass
+import time
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..core.ports import ModelError
-from ..core.process import DETACHED
-from ..core.rules import Backend
+from ..core.process import DETACHED, machine_info
+from ..core.rules import Backend, ModelKind
 
 # As llama-server names devices; its Metal ones were "Metal" before they were "MTL0".
 FAMILIES = {"cuda": Backend.CUDA, "vulkan": Backend.VULKAN, "metal": Backend.METAL, "mtl": Backend.METAL}
+CACHE_VERSION = 3
+
+
+class CalibrationBusy(ModelError): ...
 
 
 @dataclass(frozen=True)
@@ -22,6 +28,15 @@ class Device:
     id: str
     name: str
     memory: int = 0
+    free: int | None = field(default=None, compare=False)
+
+    @property
+    def key(self):
+        return f"{self.backend}:{self.id}:{self.executable}"
+
+
+def profile(kinds):
+    return "+".join(sorted(kinds))
 
 
 def devices(executable):
@@ -33,10 +48,10 @@ def devices(executable):
     if result.returncode:
         return
     for line in result.stdout.splitlines():
-        match = re.match(r"\s*((CUDA|Vulkan|Metal|MTL)\d*): (.+?) \((\d+) MiB", line, re.I)
+        match = re.match(r"\s*((CUDA|Vulkan|Metal|MTL)\d*): (.+?) \((\d+) MiB(?:, (\d+) MiB free)?", line, re.I)
         if match:
-            id, family, name, memory = match.groups()
-            yield Device(FAMILIES[family.lower()], executable, id, name, int(memory))
+            id, family, name, memory, free = match.groups()
+            yield Device(FAMILIES[family.lower()], executable, id, name, int(memory), int(free) if free else None)
 
 
 class Hardware:
@@ -44,13 +59,19 @@ class Hardware:
         self.path, self.cuda, self.clock = path, cuda, clock
         self.lock = threading.Lock()
         self.available = {}
+        self.pool = ()
+        self.plans = {}
+        self.trials = []
         self.selected = {}
         self.mode = Backend.AUTO
         self.recommended = None
         self.checked = ""
         self.saved = {}
+        self.read()
+
+    def read(self):
         try:
-            data = json.loads(path.read_text(encoding="utf-8"))
+            data = json.loads(self.path.read_text(encoding="utf-8"))
             if isinstance(data, dict):
                 self.mode = Backend(data["mode"])
                 self.saved = data
@@ -67,17 +88,30 @@ class Hardware:
             servers = [main]
             if self.cuda and self.cuda.is_file():
                 servers.append(str(self.cuda))
-            found = {}
+            found, pool = {}, []
             for server in servers:
                 for d in devices(server):
+                    if d not in pool:
+                        pool.append(d)
                     # Vulkan can report more shared memory on the iGPU than VRAM on the discrete card.
                     if d.backend not in found or self._rank(d) > self._rank(found[d.backend]):
                         found[d.backend] = d
             found[Backend.CPU] = Device(Backend.CPU, main, "none", "CPU")
             self.available = {b: found[b] for b in Backend if b in found}
-            self.signature = [[d.id, d.name, d.memory, self._stamp(d.executable)] for d in self.available.values()]
-            self.signature += [[str(s.file), self._stamp(s.file)] for s in specs.values() if s.file]
-            if Backend.CUDA in found and (smi := shutil.which("nvidia-smi")):
+            pool.append(found[Backend.CPU])
+            self.pool = tuple(sorted(pool, key=lambda d: (list(Backend).index(d.backend),
+                                                          not self._rank(d)[0], -d.memory, d.id, d.executable)))
+            self.signature = [CACHE_VERSION, machine_info(),
+                              [[d.key, d.name, d.memory, self._stamp(d.executable)] for d in self.pool],
+                              [[str(k), s.device, s.api, [[str(p), self._stamp(p)] for p in (s.file, s.projector) if p]]
+                               for k, s in sorted(specs.items()) if s.file]]
+            for server in servers:
+                with contextlib.suppress(OSError, subprocess.TimeoutExpired):
+                    version = subprocess.run([server, "--version"], encoding="utf-8", errors="replace",
+                                             capture_output=True, timeout=5, **DETACHED)
+                    self.signature.append([server, (version.stdout + version.stderr).strip()
+                                           if not version.returncode else ""])
+            if any("NVIDIA" in d.name.upper() for d in self.pool) and (smi := shutil.which("nvidia-smi")):
                 with contextlib.suppress(OSError, subprocess.TimeoutExpired):
                     driver = subprocess.run([smi, "--query-gpu=driver_version", "--format=csv,noheader"],
                                             capture_output=True, timeout=4, **DETACHED)
@@ -85,12 +119,36 @@ class Hardware:
             if not force and self.saved.get("signature") == self.signature:
                 self.checked = str(self.saved.get("checked", ""))
                 self.recommended = next((b for b in self.available if b == self.saved.get("recommended")), None)
+                self.plans = self._restore_plans()
+                self.trials = self.saved.get("trials", [])
             else:
                 self.recommended = None
+                self.plans, self.trials = {}, []
                 self.checked = self.clock.now().astimezone(self.clock.zone()).date().isoformat()
-                if not force:
-                    with contextlib.suppress(ModelError):
-                        self.save()
+
+    def _restore_plans(self):
+        by_key = {d.key: d for d in self.pool}
+        try:
+            return {name: {ModelKind(k): by_key[v] if v else None for k, v in plan.items()}
+                    for name, plan in self.saved.get("plans", {}).items()}
+        except (KeyError, TypeError, ValueError, AttributeError):
+            return {}
+
+    def free_memory(self):
+        executables = {d.executable for d in self.pool if d.backend != Backend.CPU}
+        return {d.key: d.free for executable in executables for d in devices(executable) if d.free is not None}
+
+    def settle(self, baseline, cancelled, deadline):
+        if not baseline:
+            return
+        end = min(deadline, time.monotonic() + 8)
+        # WDDM and other drivers can reclaim buffers after the process has exited.
+        while not cancelled() and time.monotonic() < end:
+            time.sleep(1.5)
+            current = self.free_memory()
+            if all(current.get(key, 0) >= free - max(256, free // 20) for key, free in baseline.items()):
+                return
+        raise CalibrationBusy("GPU memory is still occupied after the previous calibration trial")
 
     @staticmethod
     def _rank(device):
@@ -99,26 +157,50 @@ class Hardware:
     @staticmethod
     def _stamp(path):
         try:
-            return Path(path).stat().st_mtime_ns
+            stat = Path(path).stat()
+            return [stat.st_size, stat.st_mtime_ns]
         except OSError:
             return None
 
     def save(self):
-        data = dict(mode=self.mode, checked=self.checked, signature=self.signature, recommended=self.recommended)
-        tmp = self.path.with_suffix(".json.tmp")
+        plans = {name: {k: d.key if d else None for k, d in plan.items()} for name, plan in self.plans.items()}
+        data = dict(mode=self.mode, checked=self.checked, signature=self.signature, recommended=self.recommended,
+                    plans=plans, trials=self.trials)
+        tmp = None
         try:
-            tmp.write_text(json.dumps(data), encoding="utf-8")
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=self.path.parent, delete=False) as file:
+                tmp = Path(file.name)
+                json.dump(data, file, ensure_ascii=False, indent=2)
             tmp.replace(self.path)
             self.saved = data
         except OSError as e:
             raise ModelError(str(e)) from e
+        finally:
+            if tmp is not None:
+                with contextlib.suppress(OSError):
+                    tmp.unlink(missing_ok=True)
 
-    def candidates(self):
+    def preferred(self, kind, kinds):
+        if self.mode != Backend.AUTO:
+            return self.available.get(self.mode)
+        return self.plans.get(profile(kinds), {}).get(kind)
+
+    def invalidate(self, kinds):
+        self.plans.pop(profile(kinds), None)
+        with contextlib.suppress(ModelError):
+            self.save()
+
+    def candidates(self, kind=None, kinds=()):
+        selected = self.preferred(kind, kinds) if kind else None
+        if selected:
+            yield selected
         preferred = self.mode if self.mode != Backend.AUTO else self.recommended
         if preferred in self.available:
-            yield self.available[preferred]
-            if preferred == Backend.CPU:
+            if self.available[preferred] != selected:
+                yield self.available[preferred]
+            if self.mode == Backend.CPU:
                 return
-        for backend, device in self.available.items():
-            if backend != preferred:
+        for device in self.pool:
+            if device != selected and device != self.available.get(preferred):
                 yield device
