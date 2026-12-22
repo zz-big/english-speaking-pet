@@ -43,11 +43,17 @@ def calibrate(hw, specs, measure, audio, progress, cancel, *, force):
             hw.scan(specs, force=force, refresh=True)
             if cancel.is_set() or (not force and hw.mode != Backend.AUTO):
                 return
+            if not hw.cacheable:
+                if force:
+                    raise ModelError("cannot verify inference runtime fingerprint")
+                return
             groups = allocation_groups(specs, hw.pool)
             if not force:
                 if hw.retry_after > hw.clock.now().timestamp():
                     return
                 if not hw.partial and all(hw.plans.get(n) in plans for n, plans in groups.items()):
+                    if hw.upgrade_pending:
+                        hw.save()
                     return
             baseline = hw.free_memory()
 

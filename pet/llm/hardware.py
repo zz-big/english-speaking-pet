@@ -1,4 +1,5 @@
 import contextlib
+import hashlib
 import json
 import math
 import re
@@ -16,7 +17,7 @@ from ..core.rules import Backend, ModelKind
 
 # As llama-server names devices; its Metal ones were "Metal" before they were "MTL0".
 FAMILIES = {"cuda": Backend.CUDA, "vulkan": Backend.VULKAN, "metal": Backend.METAL, "mtl": Backend.METAL}
-CACHE_VERSION = 3
+CACHE_VERSION = 4
 
 
 class CalibrationBusy(ModelError): ...
@@ -59,6 +60,51 @@ def devices(executable):
             yield Device(FAMILIES[family.lower()], executable, id, name, int(memory), int(free) if free else None)
 
 
+def server_version(server):
+    try:
+        result = subprocess.run([server, "--version"], encoding="utf-8", errors="replace",
+                                capture_output=True, timeout=5, **DETACHED)
+        return (result.stdout + result.stderr).strip() if not result.returncode else ""
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
+def runtime_hashes(server):
+    # The installed launcher can be tiny; inference code lives in adjacent native libraries.
+    executable = Path(server).absolute()
+    binary_dir = executable.parent
+    dedicated = binary_dir.name.lower() in {"llama", "cuda"}
+    prefixes = ("ggml", "llama", "mtmd", "omp", "gomp", "cudart", "cublas", "cuda", "vulkan", "hip",
+                "amdhip", "rocblas", "hipblas", "rocsolver")
+
+    def library(path, all_libraries):
+        name = path.name.lower()
+        stem = name.removeprefix("lib")
+        return (name.endswith((".dll", ".dylib", ".metal", ".so")) or ".so." in name) and \
+            (all_libraries or stem.startswith(prefixes)) and path.is_file()
+
+    files = [("server", executable)]
+    directories = [("bin", binary_dir)]
+    if not dedicated:
+        directories += [(name, binary_dir.parent / name) for name in ("lib", "lib64")]
+    hashes = {}
+    try:
+        for label, directory in directories:
+            if directory.is_dir():
+                files.extend((f"{label}/{p.name}", p) for p in directory.iterdir()
+                             if library(p, dedicated and directory == binary_dir))
+        result = []
+        for label, path in sorted(files):
+            resolved = path.resolve()
+            if resolved not in hashes:
+                with resolved.open("rb") as file:
+                    hashes[resolved] = hashlib.file_digest(file, "sha256").hexdigest()
+            result.append([label, hashes[resolved]])
+        return result
+    except (OSError, RuntimeError):
+        return None
+
+
 class Hardware:
     def __init__(self, path, cuda, clock):
         self.path, self.cuda, self.clock = path, cuda, clock
@@ -73,6 +119,8 @@ class Hardware:
         self.mode = Backend.AUTO
         self.recommended = None
         self.checked = ""
+        self.cacheable = False
+        self.upgrade_pending = False
         self.read()
 
     def read(self):
@@ -112,25 +160,33 @@ class Hardware:
             pool.append(found[Backend.CPU])
             self.pool = tuple(sorted(pool, key=lambda d: (list(Backend).index(d.backend),
                                                           not self._rank(d)[0], -d.memory, d.id, d.executable)))
-            self.signature = [CACHE_VERSION, machine_info(),
-                              [[d.key, d.name, d.memory, self._stamp(d.executable)] for d in self.pool],
-                              [[str(k), s.device, s.api, [[str(p), self._stamp(p)] for p in (s.file, s.projector) if p]]
-                               for k, s in sorted(specs.items()) if s.file]]
+            machine = machine_info()
+            models = [[str(k), s.device, s.api, [[str(p), self._stamp(p)] for p in (s.file, s.projector) if p]]
+                      for k, s in sorted(specs.items()) if s.file]
+            self.signature = [CACHE_VERSION, machine, [[d.key, d.name, d.memory] for d in self.pool], models]
+            self.legacy_signature = [3, machine,
+                                     [[d.key, d.name, d.memory, self._stamp(d.executable)] for d in self.pool], models]
+            self.cacheable = True
             for server in servers:
-                with contextlib.suppress(OSError, subprocess.TimeoutExpired):
-                    version = subprocess.run([server, "--version"], encoding="utf-8", errors="replace",
-                                             capture_output=True, timeout=5, **DETACHED)
-                    self.signature.append([server, (version.stdout + version.stderr).strip()
-                                           if not version.returncode else ""])
+                version = server_version(server)
+                hashes = runtime_hashes(server)
+                self.cacheable &= hashes is not None
+                self.signature.append([server, version, hashes])
+                if version is not None:
+                    self.legacy_signature.append([server, version])
             if any("NVIDIA" in d.name.upper() for d in self.pool) and (smi := shutil.which("nvidia-smi")):
                 with contextlib.suppress(OSError, subprocess.TimeoutExpired):
                     driver = subprocess.run([smi, "--query-gpu=driver_version", "--format=csv,noheader"],
                                             capture_output=True, timeout=4, **DETACHED)
-                    self.signature.append(driver.stdout.decode("ascii", "replace").strip())
+                    version = driver.stdout.decode("ascii", "replace").strip()
+                    self.signature.append(version)
+                    self.legacy_signature.append(version)
             self._restore(specs)
 
     def _restore(self, specs):
-        data = self.saved if self.saved.get("signature") == self.signature else {}
+        saved_signature = self.saved.get("signature")
+        self.upgrade_pending = self.cacheable and saved_signature == self.legacy_signature
+        data = self.saved if self.cacheable and (saved_signature == self.signature or self.upgrade_pending) else {}
         today = self.clock.now().astimezone(self.clock.zone()).date().isoformat()
         self.checked = str(data.get("checked", today))
         self.plans = self._restore_plans(data.get("plans"), specs)
@@ -198,6 +254,7 @@ class Hardware:
                 json.dump(data, file, ensure_ascii=False, indent=2)
             tmp.replace(self.path)
             self.saved = data
+            self.upgrade_pending = False
         except OSError as e:
             raise ModelError(str(e)) from e
         finally:

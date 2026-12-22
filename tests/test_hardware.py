@@ -1,5 +1,6 @@
 import datetime as dt
 import json
+import os
 import tempfile
 import threading
 import unittest
@@ -13,7 +14,71 @@ from pet.core.ports import ModelError
 from pet.core.rules import Backend, ModelKind
 from pet.llm.hardware import CalibrationBusy, Device, Hardware, devices
 from pet.llm.models import ServerModels
-from pet.llm.tuning import allocation_groups, benchmark
+from pet.llm.tuning import allocation_groups, benchmark, calibrate
+
+
+class RuntimeFingerprint(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.path = self.root / "hardware.json"
+        self.clock = FixedClock(dt.datetime(2026, 12, 22, tzinfo=dt.timezone.utc))
+        runtime = self.root / "llama"
+        runtime.mkdir()
+        self.server = runtime / "llama-server.exe"
+        self.library = runtime / "llama-server-impl.dll"
+        self.server.write_bytes(b"server")
+        self.library.write_bytes(b"library")
+        self.specs = {ModelKind.LLM: Model(file=self.root / "model")}
+        self.gpu = Device(Backend.VULKAN, str(self.server), "Vulkan0", "GPU", 8192)
+        self.enterContext(patch("pet.llm.hardware.shutil.which", return_value=str(self.server)))
+        self.enterContext(patch("pet.llm.hardware.devices", return_value=[self.gpu]))
+        self.version = self.enterContext(patch("pet.llm.hardware.server_version", return_value="version 1"))
+        self.hw = self.scan()
+        self.plan = {"llm": {ModelKind.LLM: self.gpu}}
+        self.hw.record(self.plan, [{"seconds": {"llm": 1.0}}], partial=False)
+
+    def scan(self):
+        hw = Hardware(self.path, None, self.clock)
+        hw.scan(self.specs)
+        return hw
+
+    def test_repack_preserves_cache(self):
+        for file in (self.server, self.library):
+            stamp = file.stat()
+            os.utime(file, ns=(stamp.st_atime_ns, stamp.st_mtime_ns + 10_000_000_000))
+        restored = self.scan()
+        self.assertEqual(restored.signature, self.hw.signature)
+        self.assertEqual(restored.plans, self.plan)
+        self.assertEqual(restored.trials, self.hw.trials)
+
+    def test_changes_in_runtime_content_invalidate_cache(self):
+        for file in (self.server, self.library):
+            with self.subTest(file=file.name):
+                original = file.read_bytes()
+                stamp = file.stat()
+                file.write_bytes(original.upper())
+                os.utime(file, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+                self.assertFalse(self.scan().plans)
+                file.write_bytes(original)
+
+    def test_version_change_invalidates_cache(self):
+        self.version.return_value = "version 2"
+        self.assertFalse(self.scan().plans)
+
+    def test_matching_legacy_cache_is_upgraded_without_measuring(self):
+        data = json.loads(self.path.read_text(encoding="utf-8"))
+        data["signature"] = self.hw.legacy_signature
+        self.path.write_text(json.dumps(data), encoding="utf-8")
+        hw = self.scan()
+        measure, progress = Mock(), Mock()
+        self.assertTrue(hw.upgrade_pending)
+        list(calibrate(hw, self.specs, measure, lambda: (), progress, threading.Event(), force=False))
+        measure.assert_not_called()
+        progress.assert_not_called()
+        restored = self.scan()
+        self.assertFalse(restored.upgrade_pending)
+        self.assertEqual(restored.plans, self.plan)
+        self.assertEqual(restored.trials, self.hw.trials)
 
 
 class Acceleration(unittest.TestCase):
@@ -26,6 +91,7 @@ class Acceleration(unittest.TestCase):
         self.models = self.enterContext(ServerModels({ModelKind.LLM: Model(file=self.root / "m")}, self.root,
                                                      hardware=self.hw))
         self.enterContext(patch("pet.llm.hardware.shutil.which", return_value="server"))
+        self.enterContext(patch("pet.llm.hardware.runtime_hashes", return_value=[["server", "fingerprint"]]))
         self.gpu = Device(Backend.VULKAN, "server", "Vulkan1", "NVIDIA", 8192)
         self.probe = self.enterContext(patch("pet.llm.hardware.devices", return_value=[self.gpu]))
 
