@@ -2,7 +2,7 @@ import dataclasses
 import statistics
 from typing import TYPE_CHECKING
 
-from ..core.model import CallOutcome, CallStat, CardState, ExerciseStat, Forgotten, Overruled, Tech
+from ..core.model import CallOutcome, CallStat, CardState, EarlierLine, ExerciseStat, Forgotten, Overruled, Tech
 from ..core.profile import Decision, Observation
 from ..core.rules import ERROR_KINDS, KNOWN, SLOTS, DecisionKind, ErrorKind, FactStatus, Grade, Result, Slot
 from . import sql
@@ -10,6 +10,8 @@ from .rows import as_time, stamp, timed, values_of
 
 if TYPE_CHECKING:
     from .store import Database
+
+SAID = "said"  # chat_topic.slot of an opening on an earlier line
 
 
 class SqlTurnLog:
@@ -111,8 +113,15 @@ class SqlProfile:
     def decisions(self):
         return [Decision(**r | {"kind": DecisionKind(r["kind"])}) for r in map(dict, self.db.all(sql.DECISIONS))]
 
-    def opened_with(self, fact):
-        self.db.run(sql.ADD_TOPIC, self.db.now(), fact.slot if fact else "", fact.value if fact else "")
+    def opened_with(self, fact, line=None):
+        slot, value = (fact.slot, fact.value) if fact else (SAID, str(line.turn_id)) if line else ("", "")
+        self.db.run(sql.ADD_TOPIC, self.db.now(), slot, value)
+
+    def earlier_lines(self, since):
+        return [EarlierLine(**timed(r, "at")) for r in self.db.all(sql.EARLIER_LINES, stamp(since))]
+
+    def lines_opened_with(self):
+        return [int(r["value"]) if r["slot"] == SAID else None for r in self.db.all(sql.TOPICS, -1)]
 
     def topics(self, n):
         return [(Slot(r["slot"]), r["value"]) for r in self.db.all(sql.TOPICS, n) if r["slot"] in SLOTS]

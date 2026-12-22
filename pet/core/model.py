@@ -253,6 +253,14 @@ class CallOutcome(StrEnum):
 
 
 @dataclass(frozen=True)
+class EarlierLine:
+    """What the learner said in a chat before."""
+    turn_id: int
+    at: dt.datetime
+    text: str
+
+
+@dataclass(frozen=True)
 class ModelCall:
     task: str
     model: str

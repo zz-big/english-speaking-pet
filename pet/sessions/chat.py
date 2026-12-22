@@ -1,3 +1,4 @@
+import datetime as dt
 import re
 import time
 from dataclasses import dataclass
@@ -6,7 +7,7 @@ from ..core import coach, context, profile
 from ..core.agenda import Agenda
 from ..core.model import Answer, Phrase
 from ..core.ports import ModelError, Profile, SettingsStore
-from ..core.rules import Activity, Level, Skill, TurnKind
+from ..core.rules import Activity, DecisionKind, Level, Skill, TurnKind
 from ..core.text import contains, words
 from ..agent import assist
 from ..agent import chat as friend
@@ -93,6 +94,7 @@ class Chatting:
         self.practise = agenda.chat_focus()
         in_use = self.learner.current()
         self.topic = coach.topic(in_use, learner.topics(coach.TOPIC_GAP))
+        self.earlier = None if self.topic else self._earlier_line()
         self.card = context.card(in_use)
         self.conversation = Conversation()
         self.before: list[Conversation] = []  # the talk before each of the learner's turns, for taking one back
@@ -117,14 +119,21 @@ class Chatting:
         self.models.ensure()  # here, not in the events: a model that cannot start is told before the chat shows
         return self._opening()
 
+    def _earlier_line(self):
+        since = self.desk.clock.now() - dt.timedelta(days=coach.EARLIER_DAYS)
+        lines = [x for x in self.openings.earlier_lines(since) if not LOST.fullmatch(" ".join(words(x.text)))]
+        forgotten = [d.value for d in self.openings.decisions() if d.kind == DecisionKind.FORGET]
+        return coach.earlier_line(lines, self.openings.lines_opened_with(), forgotten)
+
     def _opening(self):
         failed = False
         today, turn = self.desk.clock.day().isoformat(), self.openings.general_openings()
-        for e in self._reply(friend.open(self.models, self._persona(), self.topic, today, turn)):
+        for e in self._reply(friend.open(self.models, self._persona(), self.topic, today, turn,
+                                          self.earlier.text if self.earlier else "")):
             failed = failed or isinstance(e, Failed)
             yield e
         if not failed:  # a topic is used up only by an opening that was heard
-            self.openings.opened_with(self.topic)
+            self.openings.opened_with(self.topic, self.earlier)
 
     def turn(self, text, voice, asr_ms=None, started=None):
         started = time.perf_counter() if started is None else started

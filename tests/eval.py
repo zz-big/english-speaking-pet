@@ -119,11 +119,11 @@ def opened(run, case):
     topic = Fact(case["topic"][0], case["topic"][1], "", "", 1, case["topic"][2]) if "topic" in case else None
     card = [topic, *(f for f in CARD if f.slot != topic.slot)] if topic else []  # as a chat gets it: the whole card
     system = friend.persona(NAME, case["level"], ["afford", "recommend", "deadline"] if topic else [], card)
-    text = " ".join(friend.open(run, system, topic, "2026-12-19", case.get("turn", 0)))
+    text = " ".join(friend.open(run, system, topic, "2026-12-19", case.get("turn", 0), case.get("said", "")))
     problems = spoken(text, 30) + ([] if "?" in text else ["no question"])
     if "name" in text.lower():
         problems.append("asks the name")
-    if topic:
+    if "expect" in case:
         problems += ([] if re.search(case["expect"], text.lower()) else ["not about it"]) + (
             ["says more than it knows"] if re.search(case["forbid"], text.lower()) else [])
     return not problems, f"{case['level']} -> {text} {problems or ''}"

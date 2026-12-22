@@ -373,6 +373,39 @@ class Planning(SessionCase):
             self.records.profile.opened_with(None)
         self.assertEqual([s for s, text in zip(friend.SUBJECTS, asked, strict=True) if s not in text], [])
 
+    def test_chats_open_with_what_was_said_before_each_line_once(self):
+        at = self.clock.now()
+
+        def said(text, hours, kind="chat"):
+            self.clock.at = at + dt.timedelta(hours=hours)
+            return self.records.turns.log_turn(kind, text, voice=True)
+        said("I play games with my old classmates.", 0)
+        said("I do not understand the question.", 10)
+        said("I want to visit Yunnan next spring.", 20)
+        said("We had coffee in the park.", 20.1)
+        self.records.turns.mark_misheard(said("I like two pandas very much.", 30))
+        said("I like to translate this sentence.", 30, "translate")
+        job = said("I work as a nurse here.", 30)
+        self.records.profile.observe([profile.Observation(0, self.clock.now(), "job", "nurse", "now", turn_id=job)])
+        self.records.profile.decide(profile.Decision("forget", None, "job", "nurse"))
+        said("My nurse friends are very kind.", 40)  # what was forgotten, in a line no fact was read from
+        opened = []
+        for _ in range(6):
+            asked = []
+            s = self.chat()
+            s.models.models.chat = lambda messages, max_tokens=90, to=asked: to.append(messages[-1]["content"]) or iter(
+                ["Hi!"])
+            list(s.open())
+            opened.append(s.earlier.text if s.earlier else None)
+            self.assertIn(opened[-1] or "ask one easy question about", asked[0])
+        self.assertEqual(opened, ["We had coffee in the park.", "I play games with my old classmates.", None, None,
+                                  "I want to visit Yunnan next spring.", None])
+        self.clock.at = at + dt.timedelta(days=60)
+        said("I bought a very small red bike.", 60 * 24)
+        self.assertEqual(self.chat().earlier.text, "I bought a very small red bike.")
+        self.clock.at = at + dt.timedelta(days=120)
+        self.assertIsNone(self.chat().earlier)
+
     def test_a_model_that_cannot_start_is_told_on_opening(self):
         s = self.chat()
 

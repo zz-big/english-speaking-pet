@@ -373,6 +373,15 @@ class Planning(unittest.TestCase):
         for (facts, recent), expected in table:
             self.assertEqual(coach.topic(facts, recent), expected, recent)
 
+    def test_lines_that_can_open_a_later_chat(self):
+        table = {"I go to the park with my sister.": True, "Very busy, my boss change the plan again.": True,
+                 "Fine.": False, "I like it.": False, "What is your name, my friend?": False,
+                 "The weather is very good today.": False, "I do not know what to say.": False,
+                 "I want to say 你好 to my friend.": False, "I was sick and stayed at home.": False,
+                 "My salary is not very high.": False, "I think " + "very " * 40: False}
+        for text, expected in table.items():
+            self.assertEqual(coach.tells(text), expected, text)
+
     def test_focus(self):
         table = [  # error kinds, most frequent first: focus
             ([("word_choice", 6), ("tense", 3), ("article", 2)], "tense"),

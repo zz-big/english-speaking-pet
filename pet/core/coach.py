@@ -1,6 +1,9 @@
+import datetime as dt
+
 from .model import Today
 from .profile import same_thing
 from .rules import DayStep, ErrorKind, Step, path
+from .text import CHINESE, words
 
 TRANSLATIONS = 10
 CHAT_LINES = 5  # said or typed, for the day's chat to be done
@@ -8,6 +11,20 @@ MISSED_MOST = 3  # of a round of translations, the rest new
 CHAT_TARGETS = 5
 FOCUS_AFTER = 2  # times in the last 30 days before a kind of mistake is practised on purpose
 TOPIC_GAP = 3  # chats before the same thing about the learner opens one again
+EARLIER_DAYS = 30  # how far back a line the learner said can open a chat
+SAME_CHAT = dt.timedelta(hours=1)  # lines this near are taken to be about the same things
+TELLING = range(5, 41)  # words: a shorter line says too little to ask about
+ABOUT_ME = {"i", "my", "me", "we", "our"}
+# A friend does not greet with these, and memory keeps none of them. By word, so some harmless lines are lost too.
+SENSITIVE = {
+    "sick", "ill", "illness", "disease", "pain", "hurt", "hurts", "ache", "headache", "stomach", "fever", "hospital",
+    "doctor", "medicine", "pill", "pills", "surgery", "operation", "cancer", "covid", "pregnant", "weight", "fat",
+    "sad", "cry", "cried", "crying", "depressed", "depression", "anxious", "anxiety", "lonely", "angry", "hate",
+    "afraid", "scared", "stress", "stressed", "die", "died", "dead", "death", "kill", "suicide", "funeral",
+    "divorce", "divorced", "boyfriend", "girlfriend", "ex", "affair", "sex", "gay", "lesbian", "marriage",
+    "salary", "income", "debt", "loan", "money", "fired", "unemployed", "lawsuit", "police", "prison",
+    "god", "church", "religion", "religious", "buddhist", "christian", "muslim", "politics", "political",
+    "government", "president", "war", "drunk", "drug", "drugs"}
 # What a chat can steer towards
 FOCUSABLE = (ErrorKind.TENSE, ErrorKind.AGREEMENT, ErrorKind.PLURAL, ErrorKind.ARTICLE, ErrorKind.VERB_FORM,
              ErrorKind.PREPOSITION)
@@ -55,6 +72,23 @@ def topic(facts, recent):
     `facts` come most pressing first (core.profile.current); `recent` are (slot, value), the latest first."""
     return next((f for f in facts if not any(s == f.slot and same_thing(v, f.value) for s, v in recent[:TOPIC_GAP])),
                 None)
+
+
+def earlier_line(lines, opened, forgotten=()):
+    """What the learner said before to open a chat with: the latest line that tells something and opened none yet,
+    away from the chats the last openings took up. `lines` and `opened` (turn ids, None for another opening) come
+    latest first; `forgotten` are values the learner had forgotten."""
+    recent = [x.at for x in lines if x.turn_id in opened[:TOPIC_GAP]]
+    return next((x for x in lines if x.turn_id not in opened and tells(x.text)
+                 and not any(abs(x.at - at) < SAME_CHAT for at in recent)
+                 and not any(same_thing(value, x.text) for value in forgotten)), None)
+
+
+def tells(text):
+    """Whether a line says something about the learner that a friend could bring up again."""
+    said = words(text)
+    return (len(said) in TELLING and "?" not in text and not CHINESE.search(text) and not SENSITIVE.intersection(said)
+            and bool(ABOUT_ME.intersection(said)) and said[:4] != ["i", "do", "not", "know"])
 
 
 def next_step(today: Today, silent, translated, chatted):

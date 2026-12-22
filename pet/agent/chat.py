@@ -43,12 +43,27 @@ would; never list them, never ask what you already know.
 KNOWN_AS = {Slot.JOB: "works as: {value}", Slot.CITY: "lives in: {value}", Slot.FAMILY: "family: {value}",
             Slot.HOBBY: "likes: {value}", Slot.GOAL: "working towards: {value}", Slot.EVENT: "event: {value}{date}"}
 EARLIER = "\nEarlier in this chat (your notes): {}"
-OPEN_INPUT = ("(Start: greet me briefly and ask one easy question about {subject}. Do not guess anything about me, "
-              "and do not ask my name.)")
+OPEN_INPUT = ("(Start: greet me briefly and ask one easy question about {subject}. Begin the question with What, Why, "
+              "How, Who or Where. Do not guess anything about me, and do not ask my name.)")
 # Left to choose, the model asks the learner's name or how they are, chat after chat.
-SUBJECTS = ("how my day is going", "what I like to eat", "how I spend my weekends", "music or films I like",
-            "the weather where I am", "my work or studies", "how I slept last night", "a place I would like to visit",
-            "how I stay healthy")
+# Each narrow enough that the model words it its own way: on "what I like to eat" it always asks the same question.
+SUBJECTS = (
+    "a fruit I like", "what I do first on Saturday mornings", "a song I play again and again", "my way to work or school",
+    "a city I would like to visit", "what I drink in the morning", "a film I saw lately", "what I do with my friends",
+    "the weather today", "a dish I can cook", "an app I use every day", "a sport I like to watch or play",
+    "my favourite season", "something I bought lately", "what I do before bed", "a good place to eat near my home",
+    "a book or story I enjoyed", "what I did last Sunday", "a pet I have or would like", "my favourite snack",
+    "a place in my city I like to walk", "a holiday I enjoy", "something I want to learn", "a game I play",
+    "my favourite room at home", "a trip I remember well", "what I usually have for lunch", "a teacher I remember",
+    "what I wear on a day off", "a food I do not like", "how I relax after a busy day", "a singer or band I like",
+    "what I do when it rains", "a present someone gave me", "a thing on my desk", "a show I am watching",
+    "my plan for tonight", "something funny I saw lately", "a skill I am proud of", "a drink I order often",
+    "a shop I go to often", "what I did as a child for fun", "a country whose food I like", "a photo I took lately",
+    "what I would do with a free day", "a plant or flower I like", "the busiest day of my week", "a word in English I like",
+    "a colour I wear a lot", "a famous person I would like to meet")
+OPEN_ON_SAID = ("(Start: in an earlier chat I told you: \"{line}\" Greet me briefly and ask one easy new question that "
+                "follows up on it and begins with What, Why, How, Who or Where. Do not repeat my words as your own, and "
+                "add nothing I did not say.)")
 OPEN_ON_INPUT = ("(Start: today is {today}. Greet me briefly and ask one easy question about this, which I told you "
                  "before: {topic}. Add nothing else about my life.)")
 EASIER = """Rewrite the given line in easy, natural English. Keep the meaning, speaker and topic.
@@ -78,9 +93,11 @@ def known_line(f):
     return KNOWN_AS[f.slot].format(value=f.value, date=f" on {f.date}" if f.date else "")
 
 
-def open(run: Runner, system, topic=None, today="", turn=0) -> Iterator[str]:
-    """`turn` counts the chats opened before on nothing known: each takes the next of SUBJECTS."""
+def open(run: Runner, system, topic=None, today="", turn=0, said="") -> Iterator[str]:
+    """`said` is a line of the learner's from an earlier chat. `turn` counts the chats opened before on nothing known:
+    each takes the next of SUBJECTS."""
     text = (OPEN_ON_INPUT.format(today=today, topic=known_line(topic)) if topic
+            else OPEN_ON_SAID.format(line=said) if said
             else OPEN_INPUT.format(subject=SUBJECTS[turn % len(SUBJECTS)]))
     return _spoken(run, Task.OPEN, system, [{"role": "user", "content": text}])
 

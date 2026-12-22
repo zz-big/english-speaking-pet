@@ -14,3 +14,8 @@
 {"level": "beginner", "topic": ["family", "a daughter", ""], "expect": "daughter", "forbid": "son|husband|wife"}
 {"level": "intermediate", "topic": ["city", "Hangzhou", ""], "expect": "hangzhou", "forbid": "moved|moving"}
 {"level": "advanced", "topic": ["goal", "pass IELTS", ""], "expect": "ielts", "forbid": "passed|congratulations"}
+{"level": "beginner", "said": "I go to the park with my sister, we have coffee.", "expect": "park|sister|coffee", "forbid": "\\bi (go|went|had|have)\\b|brother"}
+{"level": "intermediate", "said": "Very busy, my boss change the plan again.", "expect": "plan|boss|work|busy", "forbid": "\\bmy boss\\b"}
+{"level": "advanced", "said": "I want to travel to Yunnan next spring.", "expect": "yunnan|trip|travel", "forbid": "how was|did you"}
+{"level": "beginner", "said": "At night I play games with my old classmates.", "expect": "game|play|classmate", "forbid": "\\bmy (old )?classmates\\b"}
+{"level": "intermediate", "said": "I have two brother and they live in Beijing.", "expect": "brother|beijing", "forbid": "sister|how many"}

@@ -7,8 +7,9 @@ from typing import Iterator, Protocol, runtime_checkable
 from .clock import Clock
 from .rules import ArticleView, ErrorKind, Grade, Language, Skill, Slot, TurnKind, Vote
 from .profile import Decision, Fact, Observation
-from .model import (Answer, Article, Backup, CardState, Confusion, Deck, DeckProgress, Example, ExerciseStat, Forgotten,
-                    Graded, Item, Memory, ModelCall, OwnEntry, Paragraph, Term, Phrase, Sense, Sentence, Settings, Tech)
+from .model import (Answer, Article, Backup, CardState, Confusion, Deck, DeckProgress, EarlierLine, Example,
+                    ExerciseStat, Forgotten, Graded, Item, Memory, ModelCall, OwnEntry, Paragraph, Term, Phrase,
+                    Sense, Sentence, Settings, Tech)
 
 
 class ModelError(RuntimeError): ...
@@ -288,8 +289,15 @@ class Profile(Protocol):
 
     def decisions(self) -> list[Decision]: ...
 
-    def opened_with(self, fact: Fact | None) -> None:
-        """None: a chat opened on nothing known, so that what was known comes round again."""
+    def opened_with(self, fact: Fact | None, line: EarlierLine | None = None) -> None:
+        """Neither: a chat opened on nothing known, so that what was known comes round again."""
+
+    def earlier_lines(self, since: dt.datetime) -> list[EarlierLine]:
+        """What the learner said in chats since then, the latest first, less what was misheard and what a fact was
+        read from: a fact can be forgotten or replaced, and its line must not bring it back."""
+
+    def lines_opened_with(self) -> list[int | None]:
+        """For each chat, the latest first, the turn its opening took up; None where it was something else."""
 
     def topics(self, n: int) -> list[tuple[Slot, str]]:
         """What the last n chats opened with, the latest first."""
