@@ -71,6 +71,31 @@ class Checks(unittest.TestCase):
         self.chat("a reply")
         self.assertEqual(self.js(f"{FIELD}.value"), "")
 
+    def test_typing_a_letter_key_works_with_option_held_and_says_so(self):
+        def key(code, typed, **held):
+            event = json.dumps({"code": code, "key": typed, "bubbles": True, "cancelable": True, **held})
+            return self.js(f"!{FIELD}.dispatchEvent(new KeyboardEvent('keydown', {event}))")  # whether it was taken
+        shown = "getComputedStyle(document.querySelector('#view .buttons kbd.letter'), '::before').content"
+        self.assertEqual(self.js(shown), "none")
+        self.js("document.querySelector('.switch').click()")
+        self.assertEqual(self.js(shown), '"\u2325"')
+        self.assertFalse(key("KeyR", "r"))  # typed
+        self.assertFalse(key("KeyG", "\u00a9", altKey=True))  # no button's
+        self.assertFalse(key("KeyR", "r", altKey=True, ctrlKey=True))  # AltGr
+        self.assertTrue(key("KeyR", "\u00ae", altKey=True))
+        self.assertTrue(key("KeyA", "\u00e5", altKey=True))
+        self.expect("hint", "translate")
+
+    def test_the_keys_named_while_typing_fit_their_row(self):
+        self.js("document.querySelector('.switch').click()")
+        for system in ("mac", ""):
+            self.js(f"document.body.classList.toggle('mac', {json.dumps(bool(system))})")
+            over = self.js("""(() => { const row = document.querySelector('#view .buttons .small');
+                return Math.max(...[...row.children].map((b) => b.getBoundingClientRect().right))
+                  - row.getBoundingClientRect().right; })()""")
+            self.assertLessEqual(over, 0.5, system)
+        self.js("document.body.classList.add('mac')")
+
     def test_put_away_it_folds_and_the_microphone_stops(self):
         self.pointer(MIC, "pointerdown")
         self.listening()

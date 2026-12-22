@@ -17,6 +17,7 @@ const app = (() => {
   let asked = false; // to listen, and it has not begun: the system may be asking for the microphone
   let away = false; // folded by the window losing focus, to open again when it comes back
   let backAt = 0;
+  let types = false; // rather than talks, where either will do
 
   const KEYS = {
     " ": "enter", Enter: "enter", Escape: "esc", Tab: "tab",
@@ -68,7 +69,7 @@ const app = (() => {
     const language = Boolean(visible && shown && (shown.kind === "chat" ||
       (shown.kind === "exercise" && (shown.field || shown.mic || shown.keepModels))));
     if (!shown?.keepModels) {
-      voiceMode = Boolean(shown?.mic && (!shown.field || localStorage.getItem("typing") !== "1"));
+      voiceMode = Boolean(shown?.mic && (!shown.field || !types));
     }
     const speech = language && voiceMode;
     const state = [visible, language, speech];
@@ -298,14 +299,19 @@ const app = (() => {
     return parts;
   }
 
+  // While the learner types, a letter's key works with Option or Alt held, and says so (see app.css).
+  function keyCap(key) {
+    return el("kbd", { class: key === "tab" ? "tab" : key.length === 1 ? "letter" : "", text: keyName(key) });
+  }
+
   function action(b) {
     return el("button", { class: `act${b.primary ? " primary" : ""}`, disabled: !!b.disabled,
-      onclick: () => press(b) }, b.label, b.key ? el("kbd", { class: b.key === "tab" ? "tab" : "", text: keyName(b.key) }) : null);
+      onclick: () => press(b) }, b.label, b.key ? keyCap(b.key) : null);
   }
 
   function minor(b) {
     return el("button", { class: "minor", onclick: () => press(b) },
-      b.label, b.key ? el("kbd", { class: b.key === "tab" ? "tab" : "", text: keyName(b.key) }) : null);
+      b.label, b.key ? keyCap(b.key) : null);
   }
 
   function toggle(s, onclick) {
@@ -382,8 +388,11 @@ const app = (() => {
     setTimeout(refocus);
   }
 
+  const MAC = /Mac/.test(navigator.platform);
+  document.body.classList.toggle("mac", MAC);
+
   function keyName(key) {
-    if (key.startsWith("mod+")) return (/Mac/.test(navigator.platform) ? "\u2318" : "Ctrl ") + keyName(key.slice(4));
+    if (key.startsWith("mod+")) return (MAC ? "\u2318" : "Ctrl ") + keyName(key.slice(4));
     return { enter: "\u21b5", esc: "Esc", tab: "Tab", up: "\u2191", down: "\u2193" }[key] ?? key.toUpperCase();
   }
 
@@ -415,17 +424,17 @@ const app = (() => {
   // Where the learner answers in their own words: by voice first, the way a messaging app does it, with a switch to a
   // field. Talking, Enter starts and stops and E switches, as in the terminal; typing, the field keeps the keys:
   // Enter sends, Up on an empty field switches back. Tab hears it again; Down goes to the buttons. The choice is kept
-  // for next time.
+  // while the app is open.
   function talkRow(v) {
     const field = el("input", { type: "text", placeholder: v.field, spellcheck: "false", autofocus: !v.mic });
     const row = el("div", { class: "talk" });
     const box = el("label", { class: "field" }, field, el("kbd", { text: keyName("enter") })); // Enter sends
-    let typing = !v.mic || localStorage.getItem("typing") === "1";
+    let typing = !v.mic || types;
     const toggle = v.mic ? el("button", { class: "switch" }) : null;
     const mode = (toTyping) => {
       typing = toTyping;
       if (toTyping && (listening || asked)) send("stop");
-      localStorage.setItem("typing", typing ? "1" : "0");
+      if (v.mic) types = typing;
       updateDemand();
       toggle.replaceChildren(icon(typing ? "mic" : "keyboard"), el("kbd", { text: keyName(typing ? "up" : "e") }));
       toggle.title = typing ? v.mic.voice : v.mic.typing;
@@ -764,6 +773,15 @@ const app = (() => {
       const b = framed && framed.menu.find((m) => m.key === `mod+${e.key.toLowerCase()}`);
       if (b) send(b.action);
       e.preventDefault();
+      return;
+    }
+    if (e.altKey && !e.isComposing && !e.metaKey && !e.ctrlKey && !folded && e.target.matches(".talk input")) {
+      const letter = /^Key([A-Z])$/.exec(e.code)?.[1].toLowerCase(); // e.key is what Option makes of it, such as ®
+      const b = letter && shown.buttons.find((x) => x.key === letter);
+      if (b) {
+        if (!e.repeat) press(b);
+        e.preventDefault();
+      }
       return;
     }
     if (e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;

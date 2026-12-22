@@ -582,7 +582,10 @@ button.chip:hover { border-color: var(--ink); }
 .chat .talk { flex: none; flex-direction: row; gap: 6px; }
 .chat .talk input { flex: 1; padding: 5px 8px; font-size: 13px; border-radius: 6px; }
 #view:has(.chat) .buttons { padding-top: 4px; }
-#view:has(.talk input) .buttons kbd:not(.tab) { display: none; } /* the field holds the letter keys; Down reaches these */
+/* The field holds the keys: letters work with Option or Alt, the rest are reached with Down. */
+#view:has(.talk input) .buttons kbd:not(.tab, .letter) { display: none; }
+#view:has(.talk input) .buttons kbd.letter::before { content: "Alt+"; }
+.mac #view:has(.talk input) .buttons kbd.letter::before { content: "\2325"; }
 
 /* Articles */
 
@@ -891,6 +894,9 @@ body.ringing .group .option.lit { border-color: transparent transparent var(--li
 #view:has(.chat) button.minor { padding: 1px 2px; gap: 2px; font-size: 11px; white-space: nowrap; }
 #view:has(.chat) button.minor kbd { font-size: 11px; padding: 0 3px; }
 #view:has(.chat) .buttons .small { gap: 2px; flex-wrap: nowrap; justify-content: space-between; }
+#view:has(.chat .talk input) button.minor { padding: 1px 0; }
+#view:has(.chat .talk input) button.minor kbd { padding: 0 2px; }
+body:not(.mac) #view:has(.chat .talk input) .buttons .small { flex-wrap: wrap; justify-content: center; gap: 2px 10px; }
 
 /* A question from a panel page: the panel only as tall as the question */
 body.short #bubble { height: auto; max-height: 400px; }
