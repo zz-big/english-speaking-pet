@@ -161,13 +161,12 @@ class Hardware:
         executables = {d.executable for d in self.pool if d.backend != Backend.CPU}
         return {d.key: d.free for executable in executables for d in devices(executable) if d.free is not None}
 
-    def settle(self, baseline, cancelled, deadline):
+    def settle(self, baseline, cancel, deadline):
         if not baseline:
             return
         end = min(deadline, time.monotonic() + 8)
         # WDDM and other drivers can reclaim buffers after the process has exited.
-        while not cancelled() and time.monotonic() < end:
-            time.sleep(1.5)
+        while time.monotonic() < end and not cancel.wait(1.5):
             current = self.free_memory()
             if all(current.get(key, 0) >= free - max(256, free // 20) for key, free in baseline.items()):
                 return

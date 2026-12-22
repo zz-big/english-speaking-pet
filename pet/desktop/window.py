@@ -42,7 +42,7 @@ class Desktop:
         self.corner = None  # the window's bottom right corner on the screen, kept as it moves
         self._demand_lock = threading.Lock()
         self._demand_change = 0
-        self._demand = lambda visible, language, speech: None
+        self._demand = lambda visible, language, speech, home=False: None
         self._lock = threading.Lock()  # the drivers' thread and the window's threads both send
         self._ready = self._shut = False
         self._error = None  # what ended the drivers
@@ -152,12 +152,12 @@ class Desktop:
     def act(self, name, value=None):
         """Called by the page: "ready" once it has loaded, otherwise an action for the drivers."""
         if name == "demand":
-            sequence, visible, language, speech = value
+            sequence, visible, language, speech, home = value
             with self._demand_lock:
                 if not self._shut and sequence > self._demand_change:
                     self._demand_change = sequence
                     self.shell.card(visible)
-                    self._demand(visible, language, speech)
+                    self._demand(visible, language, speech, home)
                     if not visible:
                         self.page.put("folded")
                     if self.page.speaker:

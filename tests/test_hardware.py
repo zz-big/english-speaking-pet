@@ -1,7 +1,9 @@
 import datetime as dt
 import json
 import tempfile
+import threading
 import unittest
+from array import array
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -63,6 +65,12 @@ class Acceleration(unittest.TestCase):
         self.assertEqual(hw.mode, Backend.AUTO)
         self.assertEqual(next(hw.candidates()).id, "none")
 
+    def test_failed_mode_save_keeps_the_current_mode(self):
+        with patch.object(self.hw, "save", side_effect=ModelError("disk full")), self.assertRaises(ModelError):
+            list(self.models.configure(Backend.CPU))
+        self.assertEqual(self.hw.mode, Backend.AUTO)
+        self.assertFalse(self.models.busy)
+
     def test_failed_checkpoint_keeps_the_last_saved_plan(self):
         k = ModelKind.LLM
         self.hw.scan(self.models.specs)
@@ -84,6 +92,49 @@ class Acceleration(unittest.TestCase):
         self.hw.scan(self.models.specs, refresh=True)
         self.assertEqual(self.hw.plans, {"llm": {k: self.gpu}})
         self.assertEqual(self.hw.trials, [])
+
+    def test_metal_warms_both_models_and_folding_releases_them(self):
+        specs = {k: Model(file=self.root / k) for k in ModelKind}
+        metal = Device(Backend.METAL, "server", "MTL0", "Apple")
+        self.probe.return_value = [metal]
+        self.hw.scan(specs)
+        self.hw.plans = {"asr+llm": dict.fromkeys(ModelKind, metal)}
+        started = threading.Barrier(3, timeout=5)
+        stopped = {k: threading.Event() for k in specs}
+
+        def ready():
+            started.wait()
+            return "http://local"
+
+        def launch(*args, log_path, **kwargs):
+            server = Mock()
+            server.ready.side_effect = ready
+            server.stop.side_effect = stopped[ModelKind(log_path.stem)].set
+            return server
+
+        with ServerModels(specs, self.root, hardware=self.hw, folded=True) as models, \
+                patch("pet.llm.models.LlamaServer", side_effect=launch), patch("pet.llm.models.FOLDED_SECONDS", 0.05):
+            models.start()
+            models.demand(True, True, True)
+            started.wait()
+            models.ensure()
+            with patch("pet.llm.models.post", return_value={"choices": [{"message": {"content": "Hi"}}]}):
+                self.assertEqual(models.transcribe(array("h", [0]) * 1600), "Hi")
+            self.assertEqual(self.hw.selected, dict.fromkeys(ModelKind, metal))
+            models.demand(False, False, False)
+            for event in stopped.values():
+                self.assertTrue(event.wait(2))
+            self.assertFalse(models._servers)
+
+    def test_failed_rescan_does_not_restore_a_removed_gpu(self):
+        k = ModelKind.LLM
+        self.hw.scan(self.models.specs)
+        self.hw.record({"llm": {k: self.gpu}}, [], partial=False)
+        self.probe.return_value = [Device(Backend.VULKAN, "server", "Vulkan0", "replacement")]
+        with patch.object(self.models, "_measure_plan", side_effect=ModelError("busy")), self.assertRaises(ModelError):
+            list(self.models.configure())
+        self.assertFalse(self.hw.plans)
+        self.assertNotIn(self.gpu, list(self.hw.candidates()))
 
     def test_failed_device_falls_back_to_cpu(self):
         with patch.object(self.models, "_launch", side_effect=[ModelError("failed"), object()]) as launch:
@@ -130,6 +181,86 @@ class Acceleration(unittest.TestCase):
             self.assertEqual(launch.call_count, 1)
             self.probe.assert_not_called()
 
+    def run_at_home(self, models):
+        with patch("pet.llm.models.HOME_DELAY", 0):
+            models.start()
+            models.demand(True, False, False, home=True)
+            with models._lifecycle:
+                timer = models._home_timer
+            if timer:
+                timer.join(5)
+            self.assertTrue(models._auto_done.wait(10))
+
+    def test_foreground_use_and_folding_interrupt_automatic_trials(self):
+        for request in (False, True):
+            entered, release = threading.Event(), threading.Event()
+
+            def measure(*_, entered=entered, release=release):
+                entered.set()
+                release.wait(5)
+                return {ModelKind.LLM: 1.0}
+
+            with ServerModels(self.models.specs, self.root, hardware=self.hw, folded=True) as models, \
+                    patch.object(models, "_measure_plan", side_effect=measure), \
+                    patch.object(models, "_launch", return_value=Mock()), patch("pet.llm.models.HOME_DELAY", 0):
+                models.start()
+                self.assertIsNone(models._home_timer)
+                self.assertFalse(entered.is_set())
+                models.demand(True, False, False, home=True)
+                self.assertTrue(entered.wait(5))
+                try:
+                    if request:
+                        models.ensure()
+                        self.assertTrue(models._endpoints[ModelKind.LLM])
+                    else:
+                        models.demand(False, False, False)
+                    self.assertTrue(models._cancel.is_set())
+                    self.assertFalse(models._auto_done.is_set())
+                finally:
+                    release.set()
+                self.assertTrue(models._auto_done.wait(5))
+                self.assertFalse(self.hw.plans)
+
+    def test_busy_gpu_keeps_successes_and_retries_only_missing_plans_after_a_day(self):
+        specs = self.models.specs
+        k = ModelKind.LLM
+        for attempt in range(3):
+            hw = Hardware(self.path, self.cuda, self.clock)
+            results = [[{k: 0.5}, CalibrationBusy("busy")], [], [{k: 2.0}]][attempt]
+            with ServerModels(specs, self.root, folded=True, hardware=hw) as models, \
+                    patch.object(models, "_measure_plan", side_effect=results) as measure:
+                self.run_at_home(models)
+                self.assertEqual(measure.call_count, len(results))
+                self.assertEqual(hw.plans["llm"][k], self.gpu)
+                self.assertEqual(hw.partial, attempt < 2)
+                if attempt == 2:
+                    self.assertEqual(measure.call_args.args[0][k].backend, Backend.CPU)
+            if attempt == 1:
+                self.clock.advance(days=1)
+
+    def test_manual_check_bypasses_retry_delay_after_no_device_succeeds(self):
+        k = ModelKind.LLM
+        with ServerModels(self.models.specs, self.root, folded=True, hardware=self.hw) as models, \
+                patch.object(models, "_measure_plan", side_effect=ModelError("unavailable")) as measure:
+            self.run_at_home(models)
+            self.assertGreater(self.hw.retry_after, self.clock.now().timestamp())
+            measure.side_effect = [{k: 1.0}, {k: 2.0}]
+            self.assertEqual(list(models.configure()), [Backend.VULKAN, Backend.CPU])
+            self.assertEqual(self.hw.retry_after, 0)
+            self.assertEqual(self.hw.plans["llm"][k], self.gpu)
+
+    def test_leaving_home_before_delay_does_not_start_a_trial(self):
+        with ServerModels(self.models.specs, self.root, folded=True, hardware=self.hw) as models, \
+                patch.object(models, "_measure_plan") as measure:
+            models.start()
+            models.demand(True, False, False, home=True)
+            timer = models._home_timer
+            models.demand(True, False, False)
+            timer.join(1)
+            self.assertFalse(timer.is_alive())
+            self.assertIsNone(models._home_timer)
+            measure.assert_not_called()
+
     def test_combined_workload_can_pick_a_different_device_than_solo_speech(self):
         llm, asr = ModelKind.LLM, ModelKind.ASR
         specs = {llm: Model(file=self.root / "llm"), asr: Model(file=self.root / "asr", projector=self.root / "p")}
@@ -147,8 +278,7 @@ class Acceleration(unittest.TestCase):
 
         with ServerModels(specs, self.root, folded=True, hardware=hw, progress=progress) as models, \
                 patch.object(models, "_measure_plan", side_effect=measure) as measured:
-            models.start()
-            self.assertTrue(models._auto_done.wait(10))
+            self.run_at_home(models)
             self.assertEqual(measured.call_count, sum(map(len, groups.values())))
             self.assertFalse(models._servers)  # background calibration does not retain loaded servers
             self.assertEqual(hw.plans["llm"], {llm: self.gpu})
@@ -159,8 +289,7 @@ class Acceleration(unittest.TestCase):
         restored = Hardware(self.path, self.cuda, self.clock)
         with ServerModels(specs, self.root, folded=True, hardware=restored) as models, \
                 patch.object(models, "_measure_plan") as measured:
-            models.start()
-            self.assertTrue(models._auto_done.wait(10))
+            self.run_at_home(models)
             measured.assert_not_called()
             self.assertEqual(restored.plans, hw.plans)
         specs[asr].projector.write_bytes(b"changed projector")
@@ -180,8 +309,7 @@ class Acceleration(unittest.TestCase):
         with ServerModels(specs, self.root, hardware=self.hw, folded=True) as models, \
                 patch.object(models, "_measure_plan") as measured:
             self.probe.return_value = []
-            models.start()
-            self.assertTrue(models._auto_done.wait(10))
+            self.run_at_home(models)
             measured.assert_not_called()
             self.assertEqual(self.hw.plans["asr+llm"], {llm: cpu, asr: cpu})
 

@@ -3,11 +3,13 @@ import time
 from itertools import product, zip_longest
 
 from ..core.ports import ModelError
+from ..core.process import calibration_lock
 from ..core.rules import Backend, ModelKind
-from .hardware import CalibrationBusy, profile
+from .hardware import CalibrationBusy, device_keys, profile
 
 
 TIME_LIMIT = 240
+RETRY_SECONDS = 24 * 60 * 60
 
 
 def allocation_groups(specs, devices):
@@ -30,13 +32,74 @@ def allocation_groups(specs, devices):
     return groups
 
 
-def benchmark(groups, measure, audio, progress, cancelled):
+def calibrate(hw, specs, measure, audio, progress, cancel, *, force):
+    try:
+        hw.path.parent.mkdir(parents=True, exist_ok=True)
+        with calibration_lock(hw.path.with_suffix(".lock"), cancel.is_set, TIME_LIMIT + 30) as locked:
+            if not locked:
+                if force:
+                    raise ModelError("calibration busy")
+                return
+            hw.scan(specs, force=force, refresh=True)
+            if cancel.is_set() or (not force and hw.mode != Backend.AUTO):
+                return
+            groups = allocation_groups(specs, hw.pool)
+            if not force:
+                if hw.retry_after > hw.clock.now().timestamp():
+                    return
+                if not hw.partial and all(hw.plans.get(n) in plans for n, plans in groups.items()):
+                    return
+            baseline = hw.free_memory()
+
+            def settled(plan, samples, deadline):
+                hw.settle(baseline, cancel, deadline)
+                return measure(plan, samples, deadline)
+
+            try:
+                winners, report = yield from benchmark(
+                    groups, settled, audio, progress, cancel.is_set,
+                    previous=() if force else hw.trials, checkpoint=None if force else hw.record)
+                if cancel.is_set():
+                    return
+                if winners.keys() != groups.keys():
+                    raise CalibrationBusy("no successful allocation for every workload")
+            except CalibrationBusy:
+                if force:
+                    raise
+                if not cancel.is_set():
+                    hw.defer_retry(RETRY_SECONDS)
+                return
+            hw.record(winners, report, partial=False)
+    except OSError as error:
+        raise ModelError(str(error)) from error
+
+
+def benchmark(groups, measure, audio, progress, cancelled, previous=(), checkpoint=None):
     winners = {name: plans[0] for name, plans in groups.items() if len(plans) == 1}
-    pending = [[(name, plan) for plan in plans] for name, plans in groups.items() if len(plans) > 1]
-    tasks = [item for row in zip_longest(*pending) for item in row if item is not None]
+    batches = [[(name, plan) for plan in plans] for name, plans in groups.items() if len(plans) > 1]
+    ordered = (item for row in zip_longest(*batches) for item in row if item is not None)
     trials, best = [], {}
-    if not tasks:
+    tasks = []
+
+    def record(name, plan, report):
+        trials.append(report)
+        if "seconds" in report:
+            score = sum(report["seconds"].values())
+            if score < best.get(name, math.inf):
+                winners[name], best[name] = plan, score
+
+    for name, plan in ordered:
+        keys = device_keys(plan)
+        saved = next((r for r in previous if isinstance(r, dict) and r.get("profile") == name
+                      and r.get("plan") == keys and isinstance(r.get("seconds"), dict)), None)
+        if saved and set(saved["seconds"]) == set(plan) and all(
+                isinstance(t, (int, float)) and 0 < t < math.inf for t in saved["seconds"].values()):
+            record(name, plan, saved)
+        else:
+            tasks.append((name, plan))
+    if not tasks or cancelled():
         return winners, trials
+    resumed = len(trials)
     start = time.monotonic()
     deadline = start + TIME_LIMIT
     total = len(tasks)
@@ -50,21 +113,22 @@ def benchmark(groups, measure, audio, progress, cancelled):
             if done:
                 eta = min(deadline - now, (now - start) / done * (total - done))
                 progress(done, total, math.ceil(eta))
-            yield plan
-            report = {"profile": name, "plan": {k: d.key if d else None for k, d in plan.items()}}
+            yield next((d.backend for d in plan.values() if d), Backend.CPU)
+            report = {"profile": name, "plan": device_keys(plan)}
             try:
                 seconds = measure(plan, samples, deadline)
-                score = sum(seconds.values())
                 if set(seconds) != set(plan) or not all(math.isfinite(v) and v > 0 for v in seconds.values()):
                     raise ModelError("incomplete calibration result")
                 report["seconds"] = seconds
-                if score < best.get(name, float("inf")):
-                    winners[name], best[name] = plan, score
             except CalibrationBusy:
                 raise
             except ModelError as error:
                 report["error"] = str(error)
-            trials.append(report)
+            if cancelled():
+                break
+            record(name, plan, report)
+            if checkpoint and "seconds" in report:
+                checkpoint(winners, trials)
     finally:
-        progress(len(trials), total, None)
+        progress(len(trials) - resumed, total, None)
     return winners, trials

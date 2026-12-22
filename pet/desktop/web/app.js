@@ -75,7 +75,7 @@ const app = (() => {
       voiceMode = Boolean(shown?.mic && (!shown.field || !types));
     }
     const speech = language && voiceMode;
-    const state = [visible, language, speech];
+    const state = [visible, language, speech, visible && shown?.kind === "home"];
     if (!api || demand === state.join()) return;
     demand = state.join();
     api.act("demand", [++demandChange, ...state]);

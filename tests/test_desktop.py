@@ -677,7 +677,7 @@ class Window(unittest.TestCase):
 
     def test_reloading_a_page_cancels_its_recording(self):
         self.desktop._demand = mock.Mock()
-        self.desktop.act("demand", [1, True, True, True])
+        self.desktop.act("demand", [1, True, True, True, False])
         self.desktop._loaded()
         self.assertEqual(self.desktop.page.poll().name, "cancel_recording")
         self.desktop._demand.assert_called_with(False, False, False)
@@ -720,12 +720,13 @@ class Window(unittest.TestCase):
     def test_a_late_page_event_cannot_reload_models(self):
         calls = []
         self.desktop._demand = lambda *args: calls.append(args)
-        self.desktop.act("demand", [1, True, True, False])
-        self.desktop.act("demand", [3, False, False, False])
-        self.desktop.act("demand", [2, True, True, True])
+        self.desktop.act("demand", [1, True, True, False, False])
+        self.desktop.act("demand", [3, False, False, False, False])
+        self.desktop.act("demand", [2, True, True, True, False])
         self.desktop._closed()
-        self.desktop.act("demand", [4, True, True, True])
-        self.assertEqual(calls, [(True, True, False), (False, False, False), (False, False, False)])
+        self.desktop.act("demand", [4, True, True, True, False])
+        self.assertEqual(calls, [(True, True, False, False), (False, False, False, False),
+                                 (False, False, False)])
 
     def test_windows_card_memory_target_follows_the_latest_demand(self):
         core = types.SimpleNamespace()
@@ -736,15 +737,15 @@ class Window(unittest.TestCase):
         modules = {"System": types.SimpleNamespace(Action=lambda f: f, InvalidOperationException=RuntimeError),
                    "Microsoft.Web.WebView2.Core": types.SimpleNamespace(CoreWebView2MemoryUsageTargetLevel=levels)}
         with mock.patch.dict(sys.modules, modules):
-            self.desktop.act("demand", [2, False, False, False])
+            self.desktop.act("demand", [2, False, False, False, False])
             self.assertEqual(core.MemoryUsageTargetLevel, levels.Low)
-            self.desktop.act("demand", [4, True, False, False])
-            self.desktop.act("demand", [3, False, False, False])
+            self.desktop.act("demand", [4, True, False, False, False])
+            self.desktop.act("demand", [3, False, False, False, False])
             self.assertEqual(core.MemoryUsageTargetLevel, levels.Normal)
             form.webview.CoreWebView2 = object()  # older runtime without the property
-            self.desktop.act("demand", [5, False, False, False])
+            self.desktop.act("demand", [5, False, False, False, False])
             form.BeginInvoke.side_effect = RuntimeError
-            self.desktop.act("demand", [6, True, False, False])
+            self.desktop.act("demand", [6, True, False, False, False])
 
     def test_windows_tray_hides_restores_and_quits(self):
         shell = self.shell(WindowsShell)

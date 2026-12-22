@@ -241,9 +241,12 @@ class ModelFailures(unittest.TestCase):
         events, fake = self.fake_servers()
         with fake, mock.patch("pet.llm.models.IDLE_SECONDS", 0.04), \
                 ServerModels({ModelKind.LLM: Model(file=Path("l"))}, Path("logs"), folded=True) as models:
+            models.start()
             models.demand(True, True, False)
             models.ensure()
             self.wait_for(events, 2)
+            time.sleep(0.12)
+            self.assertEqual(events, [("start", "llm"), ("stop", "llm")])
             models.ensure()
             self.assertEqual(events, [("start", "llm"), ("stop", "llm"), ("start", "llm")])
 

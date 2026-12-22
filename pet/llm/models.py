@@ -10,11 +10,10 @@ from array import array
 from collections import Counter
 
 from ..core.ports import SAMPLE_RATE, MalformedAnswer, ModelError, Truncated
-from ..core.process import calibration_lock
 from ..core.rules import AsrApi, Backend, Language, ModelKind
 from ..core.text import printable
 from .llama import MALFORMED, LlamaServer, post, post_form, stream
-from .tuning import TIME_LIMIT, allocation_groups, benchmark
+from .tuning import calibrate
 
 # Separate slots keep the chat prompt cached while corrections run (llama-server started here only).
 CHAT_SLOT, CHECK_SLOT = 0, 1
@@ -24,6 +23,7 @@ TRANSCRIPT_TOKENS = 300
 FOLDED_SECONDS = 2
 AWAY_SECONDS = 30
 IDLE_SECONDS = 300
+HOME_DELAY = 8
 # llama-server keeps up to 8 GB of past prompts unless told otherwise. Instructions come back; recordings never do.
 CACHE_MB = {ModelKind.LLM: 512, ModelKind.ASR: 0}
 
@@ -68,6 +68,9 @@ class ServerModels:
         self._testing = False
         self._warming = set()
         self._audio, self._progress = audio, progress
+        self._sleeping = set()
+        self._home = False
+        self._home_timer = None
         self._auto_pending = hardware is not None
         self._auto_done = threading.Event()
         self._auto_done.set()
@@ -78,22 +81,60 @@ class ServerModels:
 
     def start(self):
         with self._lifecycle:
-            self._started = True
-            if self._closed or self._testing:
+            if self._closed:
                 return
-            if self._auto_pending:
-                if self._active or self._warming:
-                    return
-                self._auto_pending = False
-                if self.hardware.mode == Backend.AUTO and any(s.file and not s.device for s in self.specs.values()):
-                    self._testing = True
-                    self._cancel.clear()
-                    self._auto_done.clear()
-                    threading.Thread(target=self._automatic, daemon=True).start()
-                    return
-            for kind in self.kinds:
-                if kind in self._wanted:
-                    self._warm(kind)
+            if not self._started and self._desktop and self._can_choose():
+                threading.Thread(target=self._probe, daemon=True).start()
+            self._started = True
+            self._resume()
+
+    def _can_choose(self):
+        return self.hardware is not None and any(s.file and not s.device for s in self.specs.values())
+
+    def _resume(self):
+        if not self._started or self._closed or self._testing:
+            return
+        if self._auto_pending and not self._active and not self._warming and not self._servers:
+            self._schedule_auto()
+        if not self._desktop and not self._auto_done.is_set():
+            return
+        for kind in self.kinds:
+            if kind in self._wanted and kind not in self._sleeping:
+                self._warm(kind)
+
+    def _schedule_auto(self):
+        if not self._can_choose() or self.hardware.mode != Backend.AUTO:
+            self._auto_pending = False
+        elif not self._desktop:
+            self._begin_auto()
+        elif self._home and not self._home_timer:
+            self._home_timer = threading.Timer(HOME_DELAY, self._begin_auto)
+            self._home_timer.daemon = True
+            self._home_timer.start()
+
+    def _probe(self):
+        with contextlib.suppress(ModelError):
+            self.hardware.scan(self.specs)
+
+    def _begin_auto(self):
+        with self._lifecycle:
+            if self._desktop and self._home_timer is not threading.current_thread():
+                return
+            self._home_timer = None
+            if self._closed or self.busy or self._servers or not self._auto_pending:
+                return
+            self._auto_pending = False
+            self._cancel.clear()
+            self._auto_done.clear()
+            threading.Thread(target=self._automatic, daemon=True).start()
+
+    def _interrupt_auto(self):
+        if self._home_timer:
+            self._home_timer.cancel()
+            self._home_timer = None
+        if not self._auto_done.is_set() and not self._cancel.is_set():
+            self._cancel_calibration(background=True)
+            self._progress(0, 0, None)
 
     def _automatic(self):
         try:
@@ -103,26 +144,27 @@ class ServerModels:
             pass
         finally:
             with self._lifecycle:
-                self._testing = False
                 self._auto_done.set()
-                if not self._cancel.is_set() and not self._closed:
-                    self.start()
+                self._resume()
 
-    def demand(self, visible, language, speech):
+    def demand(self, visible, language, speech, home=False):
         if not self._desktop:
             return
         with self._lifecycle:
+            self._home = visible and home and not (language or speech)
+            if not self._home:
+                self._interrupt_auto()
             self._folded = not visible
             self._wanted = set()
             if visible and language:
                 self._wanted.add(ModelKind.LLM)
             if visible and speech:
                 self._wanted.add(ModelKind.ASR)
+            self._sleeping.intersection_update(self._wanted)
             self._reconcile()
             for kind in self.kinds:
                 self._schedule_stop(kind)
-            if self._started:
-                self.start()
+            self._resume()
 
     def _schedule_stop(self, kind):
         if timer := self._idle.pop(kind, None):
@@ -140,11 +182,11 @@ class ServerModels:
             if self._idle.get(kind) is not threading.current_thread():
                 return
             del self._idle[kind]
+            if kind in self._wanted:
+                self._sleeping.add(kind)
             self._stop(kind)
-            self._endpoints[kind] = None
             self._reconcile()
-            if self._started and not self._closed:
-                self.start()
+            self._resume()
 
     def _profile(self, kind):
         return {k for k in self._wanted | self._servers.keys() | {kind} if k in self.specs and self.specs[k].file}
@@ -157,19 +199,14 @@ class ServerModels:
             if kind in self._wanted and preferred and preferred != device and not self._active[kind] \
                     and kind not in self._warming:
                 self._stop(kind)
-                self._endpoints[kind] = None
 
     @contextlib.contextmanager
     def _busy(self, kind=ModelKind.LLM):
-        if not self._auto_done.is_set():
-            self.on_load(True)
-            try:
-                self._auto_done.wait()
-            finally:
-                self.on_load(False)
         with self._lifecycle:
+            self._interrupt_auto()
             if self._testing or self._closed:
                 raise ModelError("models unavailable")
+            self._sleeping.discard(kind)
             self._active[kind] += 1
             self._schedule_stop(kind)
         try:
@@ -181,8 +218,7 @@ class ServerModels:
                     del self._active[kind]
                 self._schedule_stop(kind)
                 self._reconcile()
-                if self._started and not self._closed:
-                    self.start()
+                self._resume()
 
     def _warm(self, kind):
         with self._lifecycle:
@@ -198,8 +234,8 @@ class ServerModels:
         finally:
             with self._lifecycle:
                 self._warming.discard(kind)
-                if self._auto_pending and self._started:
-                    self.start()
+                if self._auto_pending and (self._home or not self._desktop):
+                    self._resume()
 
     def ensure(self):
         for kind in self.kinds:
@@ -222,7 +258,6 @@ class ServerModels:
         try:
             if self._died(kind):
                 self._stop(kind)
-                self._endpoints[kind] = None
             if not self._endpoints[kind]:
                 spec = self.specs[kind]
                 if spec.file and not quiet and not told:
@@ -290,6 +325,7 @@ class ServerModels:
     def _stop(self, kind):
         with self._guard:
             server = self._servers.pop(kind, None)
+            self._endpoints[kind] = None
         if self.hardware:
             self.hardware.selected.pop(kind, None)
         if server:
@@ -297,89 +333,51 @@ class ServerModels:
 
     @property
     def busy(self):
-        return bool(self._active or self._testing or self._warming)
+        return bool(self._active or self._testing or self._warming or not self._auto_done.is_set())
 
     def configure(self, mode=None):
         hw = self.hardware
         with self._lifecycle:
             if self.busy or self._closed:
                 raise ModelError("models busy")
+            self._interrupt_auto()
             self._testing = True
             self._cancel.clear()
             for kind in self.kinds:
                 self._schedule_stop(kind)
-        previous = hw.mode, hw.recommended, hw.checked, hw.plans, hw.trials
         try:
             if mode is None:
+                self._release_local(include_pinned=True)
                 yield from self._calibrate(True)
+                self._auto_pending = False
             else:
                 hw.scan(self.specs)
                 if mode != Backend.AUTO and mode not in hw.available:
                     raise ModelError("backend unavailable")
-                for kind in self.kinds:
-                    if self.specs[kind].file and not self.specs[kind].device:
-                        self._stop(kind)
-                        self._endpoints[kind] = None
-                hw.mode = mode
-                hw.save()
+                self._release_local(include_pinned=False)
+                hw.set_mode(mode)
                 self._auto_pending = mode == Backend.AUTO
-        except ModelError:
-            hw.mode, hw.recommended, hw.checked, hw.plans, hw.trials = previous
-            raise
         finally:
             with self._lifecycle:
                 self._testing = False
                 for kind in self.kinds:
                     self._schedule_stop(kind)
-                if self._started and not self._closed:
-                    self.start()
+                self._resume()
+
+    def _release_local(self, *, include_pinned):
+        for kind, spec in self.specs.items():
+            if spec.file and (include_pinned or not spec.device):
+                self._stop(kind)
 
     def _calibrate(self, force):
-        hw = self.hardware
-        try:
-            hw.path.parent.mkdir(parents=True, exist_ok=True)
-            with calibration_lock(hw.path.with_suffix(".lock"), self._cancel.is_set, TIME_LIMIT + 30) as locked:
-                if not locked:
-                    return
-                hw.read()
-                hw.available = {}
-                hw.scan(self.specs, force=force)
-                if not force and hw.mode != Backend.AUTO:
-                    return
-                groups = allocation_groups(self.specs, hw.pool)
-                if not force and all(hw.plans.get(name) in plans for name, plans in groups.items()):
-                    return
-                for kind in self.kinds:
-                    if self.specs[kind].file:
-                        self._stop(kind)
-                        self._endpoints[kind] = None
-                baseline = hw.free_memory()
+        def progress(done, total, remaining):
+            with self._lifecycle:
+                if force or not self._cancel.is_set():
+                    self._progress(done, total, remaining)
 
-                def measure(plan, samples, deadline):
-                    hw.settle(baseline, self._cancel.is_set, deadline)
-                    return self._measure_plan(plan, samples, deadline)
-
-                self._trial_number = 0
-                trials = benchmark(groups, measure, self._audio, self._progress, self._cancel.is_set)
-                while True:
-                    try:
-                        plan = next(trials)
-                    except StopIteration as done:
-                        winners, report = done.value
-                        break
-                    yield next((d.backend for d in plan.values() if d), Backend.CPU)
-                if self._cancel.is_set():
-                    return
-                if set(winners) != set(groups):
-                    raise ModelError("no successful allocation for every workload")
-                hw.plans, hw.trials = winners, report
-                recommended = hw.preferred(ModelKind.LLM, {ModelKind.LLM})
-                if hw.mode != Backend.AUTO:
-                    recommended = winners.get("llm", {}).get(ModelKind.LLM)
-                hw.recommended = recommended.backend if recommended else None
-                hw.save()
-        except OSError as error:
-            raise ModelError(str(error)) from error
+        self._trial_number = 0
+        yield from calibrate(self.hardware, self.specs, self._measure_plan, self._audio,
+                             progress, self._cancel, force=force)
 
     def _remaining(self, maximum):
         remaining = min(maximum, self._deadline - time.monotonic()) if self._deadline else maximum
@@ -400,27 +398,31 @@ class ServerModels:
             with trial:
                 for kind, device in plan.items():
                     trial._endpoints[kind] = trial._launch(kind, specs[kind], device)
-                text, speech = [], []
-                if ModelKind.LLM in plan:
-                    trial._measure_text(2)
-                real_audio = len(audio) >= 4
-                samples = audio if real_audio else tuple(array("h", [0]) * (SAMPLE_RATE * n) for n in (2, 3, 4, 5))
-                if ModelKind.ASR in plan:
-                    trial.transcribe(samples[0], timeout=trial._remaining(30))
-                for index in (1, 2, 3):
-                    if ModelKind.LLM in plan:
-                        text.append(trial._measure_text(32))
-                    if ModelKind.ASR in plan:
-                        start = time.perf_counter()
-                        answer = trial.transcribe(samples[index], timeout=trial._remaining(30))
-                        if real_audio and not answer:
-                            raise ModelError("calibration speech was not recognized")
-                        speech.append(time.perf_counter() - start)
-                return {kind: statistics.median(times) for kind, times in
-                        ((ModelKind.LLM, text), (ModelKind.ASR, speech)) if times}
+                return trial._measure_workload(audio)
         finally:
             with self._guard:
                 self._trial = None
+
+    def _measure_workload(self, audio):
+        text, speech = [], []
+        if ModelKind.LLM in self.specs:
+            self._measure_text(2)
+        real_audio = len(audio) >= 4
+        if ModelKind.ASR in self.specs:
+            if not real_audio:
+                audio = tuple(array("h", [0]) * (SAMPLE_RATE * n) for n in (2, 3, 4, 5))
+            self.transcribe(audio[0], timeout=self._remaining(30))
+        for index in (1, 2, 3):
+            if ModelKind.LLM in self.specs:
+                text.append(self._measure_text(32))
+            if ModelKind.ASR in self.specs:
+                start = time.perf_counter()
+                answer = self.transcribe(audio[index], timeout=self._remaining(30))
+                if real_audio and not answer:
+                    raise ModelError("calibration speech was not recognized")
+                speech.append(time.perf_counter() - start)
+        return {kind: statistics.median(times) for kind, times in
+                ((ModelKind.LLM, text), (ModelKind.ASR, speech)) if times}
 
     def _measure_text(self, tokens):
         endpoint = self._endpoints[ModelKind.LLM]
@@ -434,17 +436,20 @@ class ServerModels:
             raise ModelError("incomplete calibration generation")
         return time.perf_counter() - start
 
-    def _cancel_calibration(self):
+    def _cancel_calibration(self, background=False):
         self._cancel.set()
         with self._guard:
             trial = self._trial
         if trial:
-            trial.close()
+            if background:
+                threading.Thread(target=trial.close, daemon=True).start()
+            else:
+                trial.close()
 
     def use(self, kind, spec):
-        if not self._auto_done.is_set():
-            self._cancel_calibration()
-            self._auto_done.wait()
+        with self._lifecycle:
+            self._interrupt_auto()
+        self._auto_done.wait()
         with self._busy(kind):
             self._stop(kind)  # a server still loading stops too, so the wait below is short
             with self._opening[kind]:
@@ -453,7 +458,7 @@ class ServerModels:
                     self.hardware.available = {}
                     self.hardware.plans = {}
                     self._auto_pending = True
-                self.specs[kind], self._endpoints[kind] = spec, None
+                self.specs[kind] = spec
             if self._started and kind in self._wanted and not self._auto_pending:
                 self._warm(kind)
 
@@ -465,10 +470,13 @@ class ServerModels:
         return False
 
     def close(self):
-        self._cancel_calibration()
-        with self._guard:
-            self._closed = True
         with self._lifecycle:
+            with self._guard:
+                self._closed = True
+            if self._home_timer:
+                self._home_timer.cancel()
+                self._home_timer = None
+            self._cancel_calibration()
             for kind in self.kinds:
                 self._schedule_stop(kind)
         for kind in ModelKind:
