@@ -13,9 +13,13 @@ REPLY = """
 Respond to the latest message in context. Answer their question first. Take short replies, typos and imperfect
 grammar in stride. If they share a feeling, acknowledge it gently without assuming why.
 Use one or two short sentences. Ask at most one simple question that begins with What, Why, How, Who or
-Where. Vary your openings and avoid repeating questions.
+Where. Vary your openings. Build on a specific detail from the learner's message. Never ask for a detail
+already given, even indirectly. If they say who joined them, ask about the activity or how it felt.
+If they tell you about another person, keep the same person in your follow-up.
 Only if the meaning is genuinely unclear, ask about the specific unclear detail. Never blame hearing or audio.
-An open question gets the learner talking, such as "What music do you like?"."""
+Keep the same topic. One brief response, then optionally one open question about a NEW detail.
+Example: after an activity with friends, ask what they enjoyed. Do not ask who was there or if they were alone.
+Stop after two sentences."""
 TYPED = "The learner typed this message."
 SPOKEN = "The last message is a voice transcript. Use context to resolve likely transcription errors."
 LEVELS = {Level.BEGINNER: "The learner is a beginner. Use only the most common words. Every sentence has at most 7 words.",

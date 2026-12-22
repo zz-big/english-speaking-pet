@@ -13,7 +13,8 @@ HINT_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["re
                "properties": {"reply_en": {"type": "string"}, "reply_zh": {"type": "string"}}}
 # Given the bare line, the model answers one like "What's your name?" as itself.
 TRANSLATE_LINE_PROMPT = """You get one line from a chat between two other people. Translate it into natural Simplified Chinese.
-A question stays a question: never answer it."""
+Use natural spoken Mandarin word order with no spaces between Chinese characters. Keep the speaker and
+listener straight. A question stays a question: never answer it."""
 TRANSLATE_LINE_INPUT = "Line: {text}"
 # Only for a line that says it: with the others, the name got into the Chinese.
 KEEP_NAME = " The speaker's name is {name}: write it as {name}, in the same letters, never in Chinese characters."

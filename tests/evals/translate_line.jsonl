@@ -12,3 +12,4 @@
 {"en": "What do you do?", "must": ["你"]}
 {"en": "Can you help me?", "must": ["帮我"]}
 {"en": "Tell me about your family.", "must": ["家"]}
+{"en":"That is great. Who went with you?","must":["谁","去"],"forbid":["你谁","陪去的"]}

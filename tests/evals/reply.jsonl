@@ -17,4 +17,6 @@
 {"level": "intermediate", "said": ["What is hard at school?", "I don't understand math."], "expect": "math|hard|tricky|tough|difficult"}
 {"level": "intermediate", "voice": true, "said": ["What do you do on weekends?", "Play football with friends."], "expect": "football|play|friends|sport|fun|team"}
 {"level": "beginner", "said": ["What do you do on weekends?", "I like to cook."], "expect": "\\b(what|why|how|who|where|when|which)\\b"}
-{"level": "intermediate", "voice": true, "said": ["What do you do after work?", "I play football with friends."], "expect": "\\b(what|why|how|who|where|when|which)\\b"}
+{"level": "intermediate", "voice": true, "said": ["What do you do after work?", "I play football with friends."], "forbid": ["alone or|who .*with"], "expect": "\\b(what|why|how|who|where|when|which)\\b"}
+{"level":"beginner","said":["What did you do yesterday?","I went to the park with my friends."],"forbid":["who (went|came|was|did you go)|where did you go"]}
+{"level":"intermediate","said":["How was your weekend?","I played tennis with my sister on Sunday."],"forbid":["who (did you play|played)|what (did you play|sport did you play)|when did you play"]}

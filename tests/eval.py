@@ -61,6 +61,7 @@ def line_in_chinese(run, case):
     zh = assist.translate_line(run, case["en"], NAME)
     rest = zh.replace(NAME, "") if NAME in case["en"] else zh
     ok = (bool(CHINESE.search(zh)) and not re.search(r"[A-Za-z]{3,}", rest) and all(m in zh for m in case["must"])
+          and not any(bad in zh for bad in case.get("forbid", ()))
           and len(zh) <= len(case["en"]))  # longer Chinese is an answer to the line
     return ok, f"{case['en']!r} -> {zh}"
 
