@@ -130,7 +130,11 @@ const app = (() => {
     if ("event" in message) take(message.event);
     if ("note" in message) note(message.note);
     if ("quiz" in message) showQuiz(message.quiz);
-    if ("putAway" in message) putAway = message.putAway;
+    if ("putAway" in message && message.putAway !== putAway) {
+      putAway = message.putAway;
+      document.body.classList.toggle("put-away", putAway);
+      visibilityChanged();
+    }
     if (message.putAway) {
       hideMenu();
       hideSay();
@@ -600,9 +604,9 @@ const app = (() => {
   const STRIP = (view) => view.kind === "card" || view.kind === "exercise"
     || (view.kind === "message" && Boolean(view.soon || view.progress));
   let pressedAt = null; // where a press began, so a drag is not taken for a click
-  const { mood, perform, showAll } = makeCat(() => ({
-    folded, listening, quizzing: Boolean(quizzing), done: Boolean(petState && petState.done),
-    free: folded && !quiet && !quizzing && !listening
+  const { mood, perform, showAll, visibilityChanged } = makeCat(() => ({
+    folded, putAway, listening, quizzing: Boolean(quizzing), done: Boolean(petState && petState.done),
+    free: folded && !putAway && !quiet && !quizzing && !listening
       && document.getElementById("say").hidden && document.getElementById("menu").hidden,
     liveliness: framed ? framed.look.liveliness : "normal",
   }));
@@ -691,7 +695,7 @@ const app = (() => {
     badge.hidden = !(state && state.left);
     if (state) badge.textContent = state.left > 99 ? "99+" : String(state.left);
     mood();
-    if (greet && folded) setTimeout(() => folded && say(state.say, 6000), 1500);
+    if (greet && folded) setTimeout(() => folded && !putAway && !quiet && say(state.say, 6000), 1500);
   }
 
   let saying = null;
@@ -794,7 +798,7 @@ const app = (() => {
   }, 30000);
 
   function showQuiz(q) {
-    if (!folded) return;
+    if (!folded || putAway || quiet) return;
     hideSay();
     hideMenu();
     quizzing = q;

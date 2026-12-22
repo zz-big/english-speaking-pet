@@ -104,7 +104,7 @@ const makeCat = (now) => {
   const posePath = (pose) => `cat/poses/cat-${pose}.png`;
   for (const [pose] of [...Object.values(POSES).flat(), ...WAKING]) new Image().src = posePath(pose);
 
-  let catMode = "idle";
+  let catMode = null;
   let poseTimer = null;
   let hitTimer = null;
   let catMotion = null;
@@ -153,6 +153,24 @@ const makeCat = (now) => {
     ball.style.left = `${at}px`;
   }
 
+  // A breath moves the drawing by just a couple of pixels. Avoid repainting at the monitor's refresh rate.
+  let breathTimer;
+  function breathe() {
+    clearTimeout(breathTimer);
+    const pose = cat.dataset.pose;
+    const { folded, putAway } = now();
+    if (!folded || putAway || reducedMotion.matches || document.body.classList.contains("mac")
+        || !["alert", "rest-blink", "sleeping"].includes(pose)) {
+      cat.style.transform = "";
+      return;
+    }
+    const period = pose === "sleeping" ? 4200 : 3200;
+    const rise = (1 - Math.cos(performance.now() * 2 * Math.PI / period)) / 2;
+    cat.style.transform = `scale(${1 + rise * 0.015}, ${1 + rise * 0.065})`;
+    breathTimer = setTimeout(breathe, 125);
+  }
+  reducedMotion.addEventListener("change", breathe);
+
   function idleCat() {
     return now().free && !document.hidden;
   }
@@ -160,13 +178,13 @@ const makeCat = (now) => {
   // Beside the strip or the panel the cat sits looking at it and keeps still, so it never draws the eye from the work;
   // it only pricks its ears while the microphone is on.
   function mood() {
-    const { folded, listening, quizzing } = now();
+    const { folded, putAway, listening, quizzing } = now();
     if (greetAfterPlay && !idleCat()) greetAfterPlay = false;
     if (act && !(act === "correct" || act === "retry" ? folded && quizzing : idleCat())) act = null;
-    const still = reducedMotion.matches;
+    const still = reducedMotion.matches || putAway;
     const mode = listening ? "listening" : !folded ? "watch"
       : act || (quizzing ? "curious" : still && folded && dayDone() ? "nap" : "idle");
-    if (mode === catMode) return;
+    if (mode === catMode && !putAway) return;
     const waking = !still && !["nap", "doze", "rise"].includes(mode) && LYING.includes(cat.dataset.pose);
     const frames = !waking ? POSES[mode]
       : mode === "watch" ? [WAKING[0], POSES.watch.at(-1)] : [...WAKING, ...POSES[mode]]; // up only as far as sitting
@@ -181,6 +199,7 @@ const makeCat = (now) => {
       const { x = 0, turned = false, move, push, hit, travel = STEP } = how;
       pet.style.setProperty("--pet-travel", `${travel}ms`);
       cat.dataset.pose = pose;
+      breathe();
       cat.src = posePath(pose);
       cat.style.translate = `${x}px`;
       cat.style.scale = turned ? "-1 1" : "1 1";
@@ -248,14 +267,22 @@ const makeCat = (now) => {
     nextPastime = Date.now() + 1000;
   }
 
-  (function live() {
-    setTimeout(() => {
+  let idleTimer;
+  function schedulePlay() {
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
       if (idleCat() && catMode === "idle" && !LYING.includes(cat.dataset.pose) && !reducedMotion.matches) {
         perform(Date.now() >= nextPastime ? pastime() : pick(FIDGETS));
       }
-      live();
+      schedulePlay();
     }, showing ? between(900, 1600) : between(2500, 5000));
-  })();
+  }
+  function visibilityChanged() {
+    if (now().putAway) clearTimeout(idleTimer);
+    else schedulePlay();
+    breathe();
+  }
+  schedulePlay();
 
   // Glad of the mouse over it, though not each time it passes; asleep, it only opens an eye.
   function greet() {
@@ -272,5 +299,5 @@ const makeCat = (now) => {
     greetAfterPlay = false;
   });
 
-  return { mood, perform, showAll };
+  return { mood, perform, showAll, visibilityChanged };
 };

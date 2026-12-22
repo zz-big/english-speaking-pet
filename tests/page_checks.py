@@ -109,6 +109,43 @@ class Checks(unittest.TestCase):
         mac = self.js("document.body.classList.contains('mac')")
         self.addCleanup(self.js, f"document.body.classList.toggle('mac', {json.dumps(mac)})")
 
+    def test_breathing_and_late_quizzes_follow_visibility_on_both_platforms(self):
+        self.restore_platform()
+        reduced = self.js("matchMedia('(prefers-reduced-motion: reduce)').matches")
+        animation = "getComputedStyle(document.getElementById('cat')).animationName"
+        scale = "document.getElementById('cat').style.transform"
+        for mac in (True, False):
+            self.js(f"document.body.classList.toggle('mac', {json.dumps(mac)})")
+            self.receive(front=False)
+            self.receive(quiet=True, putAway=False)
+            self.assertTrue(self.folded())
+            self.assertEqual(self.js(animation), "cat-breathing" if mac and not reduced else "none")
+            self.assertEqual(bool(self.js(scale)), not mac and not reduced)
+            self.receive(quiet=True, putAway=True)
+            self.receive(quiz={"en": "Hello", "zh": "", "buttons": []})
+            self.assertTrue(self.js("document.getElementById('quiz').hidden"))
+            self.assertEqual(self.js(animation), "none")
+            self.assertEqual(self.js(scale), "")
+            self.receive(quiet=False, putAway=False)
+            self.assertEqual(self.js(animation), "cat-breathing" if mac and not reduced else "none")
+            self.assertEqual(bool(self.js(scale)), not mac and not reduced)
+            self.receive(open=True)
+            self.assertFalse(self.folded())
+
+    def test_tray_pauses_the_cat_and_keeps_a_draft(self):
+        self.js("document.querySelector('.switch').click()")
+        self.js(f"{FIELD}.value = 'Still here'")
+        for _ in range(2):
+            self.receive(quiet=True, putAway=True)
+            self.assertTrue(self.folded())
+            self.assertEqual(self.js("document.getElementById('cat').style.transform"), "")
+            self.assertTrue(self.js("document.body.classList.contains('put-away')"))
+            self.receive(quiet=False, putAway=False)
+            self.assertFalse(self.js("document.body.classList.contains('put-away')"))
+            self.receive(open=True)
+            self.assertEqual(self.js(f"{FIELD}.value"), "Still here")
+            self.assertEqual(self.js("document.getElementById('cat').style.transform"), "")
+
     def test_put_away_it_folds_and_the_microphone_stops(self):
         self.pointer(MIC, "pointerdown")
         self.listening()

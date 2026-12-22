@@ -687,7 +687,7 @@ textarea:focus { border-color: var(--ink); }
 
 #cat { right: -5px; bottom: -14px; width: 64px; height: 64px; transform-origin: 50% 78.125%;
   transition: translate var(--pet-travel, 140ms) linear; }
-.folded #cat[data-pose="alert"], .folded #cat[data-pose="rest-blink"], .folded #cat[data-pose="sleeping"] {
+:where(.mac:not(.put-away)).folded #cat:is([data-pose="alert"], [data-pose="rest-blink"], [data-pose="sleeping"]) {
   animation: cat-breathing 3.2s ease-in-out infinite;
 }
 
@@ -697,6 +697,8 @@ textarea:focus { border-color: var(--ink); }
   0%, 100% { transform: none; }
   50% { transform: scale(1.015, 1.065); }
 }
+
+body.put-away #pet :is(#cat, #cat-ball) { transition: none; }
 
 #cat-ball { left: -8px; bottom: 0; width: 10px; height: 10px; transition: left var(--pet-travel, 140ms) linear; }
 
