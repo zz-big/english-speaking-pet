@@ -1,6 +1,7 @@
 """The dependency funnel: core needs nothing; storage, llm, voice and agent need only core; sessions need agent
 and core; the interfaces need only sessions, core values and wording; only app.py picks implementations."""
 import ast
+import sys
 import unittest
 from pathlib import Path
 
@@ -29,12 +30,13 @@ def layer(module):
 
 
 class Layers(unittest.TestCase):
-    def check(self, files, allowed, outside_ok=True):
+    def check(self, files, allowed, outside_ok=True, packages=()):
+        """`packages`: from outside the standard library, all that may be imported unless `outside_ok`."""
         for f in files:
             for m in imports(f):
                 kind = layer(m)
                 if kind == "outside":
-                    if not outside_ok and m.split(".")[0] in ("fsrs", "numpy"):
+                    if not outside_ok and m.split(".")[0] not in {*sys.stdlib_module_names, *packages}:
                         self.fail(f"{f.name} imports {m}")
                     continue
                 self.assertIn(kind, allowed, f"{f.relative_to(PET)} imports {m}")
@@ -56,8 +58,10 @@ class Layers(unittest.TestCase):
 
     def test_interfaces_go_through_the_sessions(self):
         """An interface shows and reads input; it never picks an implementation or calls a service itself."""
-        for ui in ("cli", "desktop"):
-            self.check(PET.rglob(f"{ui}/**/*.py"), {"core", "sessions", "texts", "wording", ui}, outside_ok=False)
+        window = ("webview", "objc", "AppKit", "Foundation", "PyObjCTools", "System", "Microsoft")
+        for ui, packages in (("cli", ()), ("desktop", window)):
+            self.check(PET.rglob(f"{ui}/**/*.py"), {"core", "sessions", "texts", "wording", ui},
+                       outside_ok=False, packages=packages)
 
     def test_interfaces_get_only_sessions(self):
         """app.py hands an interface the sessions (sessions/factory.py), never the records or models: otherwise

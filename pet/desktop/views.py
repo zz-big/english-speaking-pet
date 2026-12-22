@@ -1,3 +1,4 @@
+from .. import wording
 from ..core.model import Article, Item, Paragraph
 from ..core.profile import Fact, Proposal
 from ..core.rules import (ArticleView, Backend, DayStep, EntryKind, Grade, Judged, Language, ModelKind, Objection,
@@ -362,18 +363,15 @@ def confirm_change(p: Proposal):
 # Statistics
 
 def stats(s: StatsView, min_reviews, target, hard_after):
-    plan = Stats.plan.format(due=s.due, new=s.new, minutes=max(1, round(s.minutes))) if s.due or s.new \
-        else Stats.all_done
     spent = Stats.spent.format(minutes=round(s.spent))
     if s.graded >= min_reviews:
         week = f"{Stats.rate.format(rate=s.recalled / s.graded, target=target)}   {spent}"
     else:
         week = (f"{Stats.counts.format(graded=s.graded, recalled=s.recalled)}   {spent}  "
                 f"{Stats.too_few.format(n=min_reviews)}")
-    left = Stats.days_left.format(per_day=s.per_day, days=s.days) if s.days else Stats.deck_finished
     deck = Stats.deck_progress.format(deck=s.deck, learned=s.learned, total=s.total)
-    facts = [(Stats.today, plan), (Stats.deck, f"{deck}   {left}"), (Stats.memory, "   ".join(memory_parts(s))),
-             (Stats.week, week)]
+    facts = [(Stats.today, wording.day_plan(s)), (Stats.deck, f"{deck}   {wording.deck_left(s)}"),
+             (Stats.memory, "   ".join(memory_parts(s))), (Stats.week, week)]
     groups = []
     if s.forgotten:
         groups.append((Stats.forgotten, [
@@ -588,8 +586,7 @@ def chat(v: ChatView, lines, used, silent):
 
 
 def hint(zh, en):
-    """Only the first English words, so the learner still builds the reply."""
-    return [line("", Chat.could_say.format(zh=zh)), line("", Chat.opening.format(words=" ".join(en.split()[:3])))]
+    return [line("", text) for text in wording.hint(zh, en)]
 
 
 def correction(c: Correction, n, total):
@@ -622,12 +619,7 @@ def pasting():
 
 def pasted(parts):
     """What the text pasted will be saved as, or "" when there is nothing in it."""
-    if not parts:
-        return ""
-    title, lang, paragraphs = parts
-    size = sum(len(p.split()) if lang == Language.ENGLISH else len(p) for p in paragraphs)
-    return Articles.pasted.format(title=title, lang=Articles.langs[lang], n=len(paragraphs),
-                                  size=Articles.sizes[lang].format(n=size))
+    return wording.pasted(parts) if parts else ""
 
 
 def word(found: WordView | None, text):

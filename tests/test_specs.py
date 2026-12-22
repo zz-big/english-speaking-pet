@@ -215,15 +215,17 @@ class Events(unittest.TestCase):
     def test_chat_events_are_all_shown(self):
         table = ("Chinese", "Used", "Reply", "Sentence", "Done", "Failed", "Better")  # in the order shown
         self.assertEqual(tuple(e.__name__ for e in typing.get_args(chat.Event)), table)
-        tree = ast.parse((PET / "cli/chat.py").read_text())
-        shown = {n.cls.id for n in ast.walk(tree) if isinstance(n, ast.MatchClass)}
-        self.assertEqual(shown, set(table))
+        for ui in ("cli", "desktop"):
+            tree = ast.parse((PET / ui / "chat.py").read_text())
+            shown = {n.cls.id for n in ast.walk(tree) if isinstance(n, ast.MatchClass)}
+            self.assertEqual(shown, set(table), ui)
 
     def test_listening_problems_are_all_shown(self):
         table = {"no_model", "no_microphone", "not_heard"}
         self.assertEqual(set(Problem), table)
         self.assertEqual(members("voice/ear.py", Problem), table)
         self.assertEqual(members("cli/ear.py", Problem), table)
+        self.assertEqual(members("desktop/ear.py", Problem), table)
 
     def test_article_translation_steps(self):
         table = {"piece", "done", "failed"}

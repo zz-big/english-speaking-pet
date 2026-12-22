@@ -5,10 +5,11 @@ from ..texts import (About, Articles, Backups, Chat, Common, Detail, Done, Drill
 from .ui import blue, bold, dim, focus, green, keys, red, typed
 from .view import Screen, column, width
 from ..core.model import Article, Paragraph
-from ..core.rules import ArticleView, EntryKind, Grade, Language, ModelKind, Step, Strength, Vote
+from ..core.rules import ArticleView, EntryKind, Grade, ModelKind, Step, Strength, Vote
 from ..sessions.articles import chinese, english
 from ..sessions.views import Ahead, MenuView, SettingsView, SkillView, StatsView, WordView
-from ..wording import fact_line, memory_ask, memory_in_short, model_label, next_step, to_study, to_test
+from ..wording import (day_plan, deck_left, fact_line, memory_ask, memory_in_short, model_label, next_step,
+                       pasted, to_study, to_test)
 
 LABELS = 12
 STATS_LABELS = 8
@@ -335,11 +336,6 @@ def more_corrections(n):
     return ["", dim(Summary.more.format(n=n))]
 
 
-def hint(zh, en):
-    """Only the first English words, so the learner still builds the reply."""
-    return [Chat.could_say.format(zh=zh), Chat.opening.format(words=" ".join(en.split()[:3]))]
-
-
 def correction(heard, better, reason=None, zh=None, typed=False):
     said = (Summary.typed if typed else Summary.heard).format(text=heard)
     lines = ["", said, green(Summary.better.format(text=better))]
@@ -350,8 +346,7 @@ def correction(heard, better, reason=None, zh=None, typed=False):
 
 def stats(s: StatsView, min_reviews, target, hard_after, at=0):
     memory = s.memory
-    plan = Stats.plan.format(due=s.due, new=s.new, minutes=max(1, round(s.minutes))) \
-        if s.due or s.new else Stats.all_done
+    plan = day_plan(s)
     if s.streak:
         plan += STREAK_GAP + Stats.streak.format(n=s.streak)
     buckets = [green(Stats.strong.format(n=memory[Strength.STRONG])),
@@ -363,8 +358,7 @@ def stats(s: StatsView, min_reviews, target, hard_after, at=0):
     else:
         week = (f"{Stats.counts.format(graded=s.graded, recalled=s.recalled)}   {spent}  "
                 f"{dim(Stats.too_few.format(n=min_reviews))}")
-    left = Stats.days_left.format(per_day=s.per_day, days=s.days) if s.days else Stats.deck_finished
-    deck = f"{Stats.deck_progress.format(deck=s.deck, learned=s.learned, total=s.total)}   {dim(left)}"
+    deck = f"{Stats.deck_progress.format(deck=s.deck, learned=s.learned, total=s.total)}   {dim(deck_left(s))}"
     lines = [memory_in_short(s), "", column(Stats.today, plan, STATS_LABELS), column(Stats.deck, deck, STATS_LABELS),
              column(Stats.memory, "   ".join(buckets), STATS_LABELS), column(Stats.week, week, STATS_LABELS)]
     if s.forgotten:
@@ -569,13 +563,10 @@ def pasting(preview, text):
     """What has been pasted so far: the start and end of it, and the title and paragraphs it will be saved as."""
     body = [Articles.paste_how, ""]
     if parts := preview(text):
-        title, lang, paragraphs = parts
         lines = [line.strip() for line in text.splitlines() if line.strip()]
         shown = lines if len(lines) <= PREVIEW_LINES + 1 else [*lines[:PREVIEW_LINES], "…", lines[-1]]
-        size = sum(len(p.split()) if lang == Language.ENGLISH else len(p) for p in paragraphs)
         body += [*(dim(clip(line, PREVIEW_WIDTH)) for line in shown), "",
-                 Articles.pasted.format(title=title, lang=Articles.langs[lang], n=len(paragraphs),
-                                        size=Articles.sizes[lang].format(n=size))]
+                 pasted(parts)]
     keys = {"enter": Articles.save, "esc": Articles.cancel} if parts else {"esc": Articles.cancel}
     return Screen(Articles.paste, tuple(body), keys)
 

@@ -1,8 +1,8 @@
 from .core.profile import Proposal
-from .core.rules import DayStep, FactStatus, ModelKind, Step, Strength
+from .core.rules import DayStep, FactStatus, Language, ModelKind, Step, Strength
 from .sessions.rounds import RoundKind, RoundView
 from .sessions.views import MenuView, StatsView
-from .texts import Drill, Errors, Exercises, Memory, Menu, Settings, Stats
+from .texts import Articles, Chat, Drill, Errors, Exercises, Memory, Menu, Settings, Stats
 
 EXERCISE_TITLES = {  # when learning, when reviewing
     Step.FLASH: (Exercises.study, Exercises.study_review), Step.CHOOSE: (Exercises.choose, ""),
@@ -28,6 +28,29 @@ def to_test(v: MenuView):
 def next_step(step, v: MenuView):
     note = {DayStep.STUDY: to_study, DayStep.TEST: to_test}.get(step, lambda _: "")(v)
     return Menu.next_step.format(step=getattr(Menu, step)) + (Menu.next_note.format(note=note) if note else "")
+
+
+def pasted(parts):
+    """What a text pasted will be saved as."""
+    title, lang, paragraphs = parts
+    size = sum(len(p.split()) if lang == Language.ENGLISH else len(p) for p in paragraphs)
+    return Articles.pasted.format(title=title, lang=Articles.langs[lang], n=len(paragraphs),
+                                  size=Articles.sizes[lang].format(n=size))
+
+
+def hint(zh, en):
+    """Only the first English words, so the learner still builds the reply."""
+    return [Chat.could_say.format(zh=zh), Chat.opening.format(words=" ".join(en.split()[:3]))]
+
+
+def day_plan(s: StatsView):
+    if not (s.due or s.new):
+        return Stats.all_done
+    return Stats.plan.format(due=s.due, new=s.new, minutes=max(1, round(s.minutes)))
+
+
+def deck_left(s: StatsView):
+    return Stats.days_left.format(per_day=s.per_day, days=s.days) if s.days else Stats.deck_finished
 
 
 def leaving(w):

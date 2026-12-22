@@ -69,7 +69,7 @@ class Chat:
         elif k == "tab":
             self.speaker.say(s.view().last)
         elif k == "r":
-            ui.show(*screens.hint(*s.hint()))
+            ui.show(*wording.hint(*s.hint()))
         elif k == "a":
             self.translate()
         elif k == "q":
