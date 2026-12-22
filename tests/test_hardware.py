@@ -27,12 +27,13 @@ class Acceleration(unittest.TestCase):
 
     def test_devices_and_integrated_graphics(self):
         output = ("Available devices:\n  Vulkan0: Intel (16384 MiB, 8200 MiB free)\n"
-                  "  Vulkan1: NVIDIA (8192 MiB, 5000 MiB free)\n  Metal: Apple M1 (8192 MiB, 4000 MiB free)")
+                  "  Vulkan1: NVIDIA (8192 MiB, 5000 MiB free)\n  MTL0: Apple M1 (8192 MiB, 4000 MiB free)\n"
+                  "  BLAS: Accelerate (0 MiB, 0 MiB free)")
         with patch("pet.llm.hardware.subprocess.run", return_value=Mock(returncode=0, stdout=output)):
             self.probe.return_value = list(devices("server"))
         self.hw.scan(self.models.specs)
         self.assertEqual(self.hw.available[Backend.VULKAN], self.gpu)
-        self.assertEqual(self.hw.available[Backend.METAL].name, "Apple M1")
+        self.assertEqual(self.hw.available[Backend.METAL], Device(Backend.METAL, "server", "MTL0", "Apple M1", 8192))
 
     def test_retest_keeps_manual_choice_and_auto_reuses_measurement(self):
         list(self.models.configure(Backend.CPU))

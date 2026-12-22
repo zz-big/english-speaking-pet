@@ -12,6 +12,9 @@ from ..core.ports import ModelError
 from ..core.process import DETACHED
 from ..core.rules import Backend
 
+# As llama-server names devices; its Metal ones were "Metal" before they were "MTL0".
+FAMILIES = {"cuda": Backend.CUDA, "vulkan": Backend.VULKAN, "metal": Backend.METAL, "mtl": Backend.METAL}
+
 
 @dataclass(frozen=True)
 class Device:
@@ -31,11 +34,10 @@ def devices(executable):
     if result.returncode:
         return
     for line in result.stdout.splitlines():
-        match = re.match(r"\s*((CUDA|Vulkan|Metal)\d*): (.+?) \((\d+) MiB", line, re.I)
+        match = re.match(r"\s*((CUDA|Vulkan|Metal|MTL)\d*): (.+?) \((\d+) MiB", line, re.I)
         if match:
             id, family, name, memory = match.groups()
-            backend = next(b for b in Backend if b.lower() == family.lower())
-            yield Device(backend, executable, id, name, int(memory))
+            yield Device(FAMILIES[family.lower()], executable, id, name, int(memory))
 
 
 class Hardware:
