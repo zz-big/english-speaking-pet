@@ -428,10 +428,10 @@ class Desktop(Playing):
         page = self.play(None, records, [("go", "translate"), ("answer", "A cat."), ("next", None), ("go", "home")],
                          chat_models())
         sent = [json.loads(line) for line in page.lines if not line.startswith(">")]
-        judging = next(i for i, m in enumerate(sent) if m == {"busy": True})
-        before, after = sent[judging - 1]["view"], sent[judging + 1]["view"]
-        self.assertEqual(before["feedback"][0]["text"], "你的翻译：A cat.")
-        self.assertEqual(after["feedback"][0], before["feedback"][0])
+        judging = next(i for i, m in enumerate(sent) if m.get("event", {}).get("kind") == "translation")
+        before, after = sent[judging]["event"], sent[judging + 1]["view"]
+        self.assertEqual(before["answer"]["text"], "你的翻译：A cat.")
+        self.assertEqual(after["feedback"][0], before["answer"])
         self.assertNotIn("misheard", [b.get("value") for b in after["buttons"]])  # it was typed
 
     def test_chat(self):
@@ -531,17 +531,32 @@ class Desktop(Playing):
 
 
 class Listening(unittest.TestCase):
+    def test_cancelled_recording_never_reaches_recognition(self):
+        from pet.voice.ear import Ear as Recorder
+        for action in ("folded", "cancel_recording"):
+            sent = []
+            page = Page(sent.append)
+            models, mic = mock.Mock(), mock.Mock()
+            page.put(action)
+            result = Ear(Recorder(models, mic), page).listen(advance=True)
+            mic.start.return_value.cancel.assert_called_once_with()
+            mic.start.return_value.stop.assert_not_called()
+            models.transcribe.assert_not_called()
+            self.assertEqual(result, Heard())
+            self.assertEqual(sent, [{"event": {"kind": "listening", "on": on}} for on in (True, False)])
+
     def test_a_forgotten_microphone_stops_by_itself_and_what_was_said_counts(self):
         sent = []
         page = Page(sent.append)
 
         def listen(wait, chinese):
             wait()
+            self.assertEqual(sent[-1], {"event": {"kind": "recognizing"}})
             return Heard("I like tea.", asr_ms=5)
         with mock.patch("pet.desktop.ear.LONGEST", 0.01):
             heard = Ear(types.SimpleNamespace(listen=listen), page).listen()
         self.assertEqual(heard.text, "I like tea.")
-        self.assertEqual([m["event"]["on"] for m in sent if "event" in m], [True, False])
+        self.assertEqual([m["event"].get("on") for m in sent if "event" in m], [True, None, False])
         self.assertEqual([m["note"]["text"] for m in sent if "note" in m], [Input.longest.format(n=0.01)])
 
 
@@ -659,6 +674,13 @@ class Window(unittest.TestCase):
         self.desktop.shell = kind(self.desktop.page, self.desktop._send)
         self.desktop.shell.window = self.desktop.window
         return self.desktop.shell
+
+    def test_reloading_a_page_cancels_its_recording(self):
+        self.desktop._demand = mock.Mock()
+        self.desktop.act("demand", [1, True, True, True])
+        self.desktop._loaded()
+        self.assertEqual(self.desktop.page.poll().name, "cancel_recording")
+        self.desktop._demand.assert_called_with(False, False, False)
 
     def test_sending_never_waits_for_the_page(self):
         """Sent from the main thread, which the page needs to answer, it would wait for ever."""

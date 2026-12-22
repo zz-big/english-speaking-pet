@@ -124,10 +124,10 @@ def fill(p: Practice, item):
     return type_out(p, item, task, task.text, lambda: views.filling(p.title, p.progress, task))
 
 
-def heard(p: Practice, log, chinese=False):
+def heard(p: Practice, log, chinese=False, *, advance=False):
     """What the learner said, logged; None when nothing was heard."""
     p.speaker.stop()
-    h = p.ear.listen(chinese)
+    h = p.ear.listen(chinese, advance=advance)
     if h.text:
         log(h.text, h.asr_ms)
     return h.text

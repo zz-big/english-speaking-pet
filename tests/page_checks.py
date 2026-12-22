@@ -106,7 +106,8 @@ class Checks(unittest.TestCase):
         self.pointer(MIC, "pointerdown")
         self.listening()
         self.receive(quiet=True, putAway=True)
-        self.expect("talk", "stop")
+        self.expect("talk", "cancel_recording")
+        self.listening(False)
         self.assertTrue(self.folded())
         self.assertFalse([value for name, value in self.sent if name == "demand"][-1][1])  # the models may go
         self.receive(quiet=False, putAway=False)
@@ -142,6 +143,86 @@ class Checks(unittest.TestCase):
                 if name in ("paste", "preview"):
                     self.assertEqual(value, {"text": "Title\n\nText.", "titleOnly": checked})
 
+    def test_spoken_translation_keeps_the_controls_until_the_result(self):
+        self.receive(view=views.translate_prompt("Hello", (1, 3), False, False))
+        self.js("window.originalButtons = Array.from(document.querySelectorAll('#view button')); true")
+        self.pointer(MIC, "pointerdown")
+        self.listening()
+        self.pointer(MIC, "pointerdown")
+        self.receive(event={"kind": "recognizing"})
+        self.receive(loading="wait")
+        self.receive(loading="")
+        for correct in (False, True):
+            event = views.translating("Hi", True, correct=correct)
+            self.receive(event=event)
+            self.assertTrue(self.js("originalButtons.every(b => b.isConnected && b.offsetHeight && b.disabled)"))
+            self.assertEqual(self.js(f"{MIC}.querySelector('.say').textContent"), event["status"])
+            self.assertIn("Hi", self.js("document.querySelector('.feedback').innerText"))
+            self.js("document.body.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true}))")
+            self.js("document.body.dispatchEvent(new KeyboardEvent('keydown', {key:'a', bubbles:true}))")
+        self.expect("talk", "stop")
+        self.receive(view=views.translate_prompt("Goodbye", (2, 3), False, False))
+        time.sleep(.5)
+        self.assertTrue(self.js("document.querySelector('#loading').hidden"))
+        self.assertFalse(self.js("document.querySelector('#notes').childElementCount"))
+        self.assertFalse(self.js(f"{MIC}.disabled"))
+        self.assertEqual(self.js("document.querySelector('.feedback').textContent"), "")
+
+    def test_stopping_shows_recognition_before_the_server_answers(self):
+        def enter():
+            self.js("document.body.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true}))")
+
+        enter()
+        self.listening()
+        enter()
+        self.assertEqual(self.js(f"{MIC}.querySelector('.say').textContent"), views.App.recognizing)
+        enter()
+        self.receive(event={"kind": "recognizing"})
+        self.assertFalse(self.js(f"{MIC}.classList.contains('on')"))
+        self.expect("talk", "stop")
+        self.listening(False)
+        self.receive(event={"kind": "said", "text": "Hi!"})
+        self.assertIn(views.App.thinking, self.js("document.querySelector('.log').textContent"))
+        self.receive(event={"kind": "reply"})
+        self.assertIn(views.App.thinking, self.js("document.querySelector('.log').textContent"))
+        self.assertFalse(self.js("!!document.querySelector('.said.pet p:empty')"))
+        self.receive(event={"kind": "sentence", "text": "Hello!"})
+        self.assertEqual(self.js("document.querySelector('.said.pet:last-child').textContent"), "Hello!")
+        self.assertNotIn(views.App.thinking, self.js("document.querySelector('.log').textContent"))
+
+    def test_second_enter_during_startup_stops_once(self):
+        for _ in range(3):
+            self.js("document.body.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true}))")
+        self.listening()
+        self.expect("talk", "cancel_recording")
+        self.assertFalse(self.js(f"{MIC}.classList.contains('on')"))
+        self.listening(False)
+
+    def test_folding_during_startup_cancels_even_if_the_button_was_held(self):
+        self.pointer(MIC, "pointerdown")
+        self.js("document.getElementById('fold').click()")
+        self.listening()
+        time.sleep(.45)
+        self.pointer("document.body", "pointerup")
+        self.listening(False)
+        self.expect("talk", "cancel_recording")
+
+    def test_translation_errors_clear_on_typing_and_long_answers_scroll_above_the_controls(self):
+        view = views.translate_prompt("A sentence. " * 6, (0, 5), False, False)
+        self.receive(view=view)
+        self.receive(note={"text": "Please retry", "tone": "bad"})
+        self.js("document.querySelector('.switch').click()")
+        self.assertNotIn("Please retry", self.js("document.querySelector('#view').innerText"))
+        self.js("document.querySelector('.switch').click()")
+        top = f"{MIC}.getBoundingClientRect().top"
+        before = self.js(top)
+        self.receive(note={"text": "Noise detected", "tone": ""})
+        self.receive(event=views.translating("A long answer. " * 18, True))
+        self.assertAlmostEqual(self.js(top), before, delta=1)
+        self.assertTrue(self.js("document.querySelector('.translation-text').scrollTop > 0"))
+        self.assertLessEqual(self.js(f"{MIC}.getBoundingClientRect().bottom"),
+                             self.js("document.querySelector('.buttons').getBoundingClientRect().top") + 1)
+
     def test_a_pressed_microphone_stops_at_the_next_press(self):
         for _ in range(2):
             self.pointer(MIC, "pointerdown")
@@ -149,8 +230,25 @@ class Checks(unittest.TestCase):
             self.pointer(MIC, "pointerup")
         self.expect("talk", "stop")
 
+    def test_second_enter_during_a_chat_redraw_cancels_the_pending_start(self):
+        self.key("Enter")
+        self.chat("the previous reply")
+        self.key("Enter")
+        self.listening()
+        self.expect("talk", "cancel_recording")
+        self.assertFalse(self.js(f"{MIC}.classList.contains('on')"))
+        self.listening(False)
+
+    def test_interrupted_pointer_cancels_instead_of_submitting(self):
+        self.pointer(MIC, "pointerdown")
+        self.listening()
+        self.pointer("document.body", "pointercancel")
+        self.expect("talk", "cancel_recording")
+        self.listening(False)
+
     def test_a_held_microphone_stops_though_the_page_was_drawn_again_meanwhile(self):
         self.pointer(MIC, "pointerdown")
+        self.listening()
         time.sleep(0.5)
         self.chat("the reply before has ended")
         self.pointer("document.body", "pointerup")

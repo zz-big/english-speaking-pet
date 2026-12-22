@@ -3,17 +3,19 @@
 {"pet": {"done": false, "left": 28, "say": "来学 28 个新词？"}}
 {"view": {"aside": "", "buttons": [], "deck": {"learned": 2, "line": "已学 2 / 38 · 约 2 天学完", "title": "日常核心词", "total": 38}, "done": "今天的计划都完成了", "kind": "home", "pages": [{"action": "go", "label": "文章", "value": "articles"}, {"action": "go", "label": "统计", "value": "stats"}, {"action": "go", "label": "设置", "value": "settings"}], "place": "home", "progress": null, "steps": [{"action": "go", "label": "学习", "left": 28, "now": true, "value": "study"}, {"action": "go", "label": "巩固", "left": 2, "now": false, "value": "test"}, {"action": "go", "label": "翻译", "left": 10, "now": false, "value": "translate"}, {"action": "go", "label": "聊天", "left": 5, "now": false, "value": "chat"}], "title": "12月18日", "today": {"action": "go", "key": "enter", "label": "继续学习", "left": "还剩 28 个", "primary": true, "value": "study"}, "voice": {"label": "出声练习", "name": "voice", "off": "", "on": true}}}
 > go "test"
-{"view": {"answer": null, "buttons": [{"action": "show", "key": "a", "label": "看答案"}], "choices": null, "feedback": [], "field": null, "gap": null, "kind": "exercise", "mic": {"label": "按住说话", "on": "正在听", "start": "正在准备麦克风…", "typing": "打字", "voice": "说话"}, "order": null, "play": false, "progress": [0, 2], "prompt": "我同意你的看法。", "sub": "", "tall": true, "title": "说出来"}}
+{"view": {"answer": null, "buttons": [{"action": "show", "key": "a", "label": "看答案"}], "choices": null, "feedback": [], "field": null, "gap": null, "kind": "exercise", "mic": {"label": "按住说话", "on": "正在听", "recognizing": "正在识别…", "start": "正在准备麦克风…", "typing": "打字", "voice": "说话"}, "order": null, "play": false, "progress": [0, 2], "prompt": "我同意你的看法。", "sub": "", "tall": true, "title": "说出来"}}
 > talk
 {"event": {"kind": "listening", "on": true}}
 > stop
+{"event": {"kind": "recognizing"}}
 {"event": {"kind": "listening", "on": false}}
 {"busy": true}
 {"note": {"text": "对了", "tone": "good"}}
-{"view": {"answer": null, "buttons": [{"action": "show", "key": "a", "label": "看答案"}], "choices": null, "feedback": [], "field": null, "gap": null, "kind": "exercise", "mic": {"label": "按住说话", "on": "正在听", "start": "正在准备麦克风…", "typing": "打字", "voice": "说话"}, "order": null, "play": false, "progress": [1, 2], "prompt": "你能再说一遍吗？", "sub": "", "tall": true, "title": "说出来"}}
+{"view": {"answer": null, "buttons": [{"action": "show", "key": "a", "label": "看答案"}], "choices": null, "feedback": [], "field": null, "gap": null, "kind": "exercise", "mic": {"label": "按住说话", "on": "正在听", "recognizing": "正在识别…", "start": "正在准备麦克风…", "typing": "打字", "voice": "说话"}, "order": null, "play": false, "progress": [1, 2], "prompt": "你能再说一遍吗？", "sub": "", "tall": true, "title": "说出来"}}
 > talk
 {"event": {"kind": "listening", "on": true}}
 > stop
+{"event": {"kind": "recognizing"}}
 {"event": {"kind": "listening", "on": false}}
 {"busy": true}
 {"view": {"answer": {"en": "Could you say that again?", "lines": [], "zh": ""}, "buttons": [{"action": "object", "key": "q", "label": "听错了", "value": "misheard"}, {"action": "object", "key": "w", "label": "这样也对", "value": "fine"}, {"action": "next", "key": "enter", "label": "继续", "primary": true}, {"action": "again", "key": "tab", "label": "再听", "minor": true}], "choices": null, "feedback": [{"text": "你说：Could you say it again?", "tone": ""}, {"text": "没听到：that", "tone": ""}], "field": null, "gap": null, "kind": "exercise", "mic": null, "order": null, "play": false, "progress": [1, 2], "prompt": "你能再说一遍吗？", "sub": "", "tall": true, "title": "说出来"}}

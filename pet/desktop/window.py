@@ -197,6 +197,7 @@ class Desktop:
     def _loaded(self):
         with self._demand_lock:
             if self._demand_change:
+                self.page.put("cancel_recording")  # the reloaded page cannot stop the old recording
                 self._demand(False, False, False)
                 self._demand_change = 0
         with self._lock:

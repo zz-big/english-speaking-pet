@@ -419,6 +419,7 @@ def exercise(title, progress, buttons=(), *, prompt, sub="", play=False, **parts
 def mic(label):
     """The microphone button: Enter or a press starts listening; it shows `on` while it listens."""
     return {"label": label, "on": App.listening, "start": App.preparing,
+            "recognizing": App.recognizing,
             "typing": App.to_typing, "voice": App.to_voice}
 
 
@@ -537,10 +538,9 @@ def answered(answer, spoken):
     return said(Common.you_said.format(text=answer) if spoken else Translate.typing + answer)
 
 
-def translating(source, progress, to_english, answer, spoken):
-    """The learner's answer, while it is judged."""
-    return exercise(Translate.title, progress, prompt=source, play=not to_english,
-                    feedback=[answered(answer, spoken)], keep_models=True)
+def translating(answer, spoken, *, correct=False):
+    return {"kind": "translation", "answer": answered(answer, spoken), "correct": correct,
+            "status": Translate.right if correct else Translate.judging}
 
 
 def translated(source, progress, to_english, answer, spoken, v: Verdict, reference, can_object):
@@ -580,7 +580,7 @@ def chat(v: ChatView, lines, used, silent):
     buttons = [button(action, label, key, minor=True) for action, label, key in (
         ("hint", Chat.hint, "r"), ("translate", Chat.translate, "a"), ("again", Chat.again, "tab"),
         ("undo", Chat.undo, "q"), ("end", Chat.end, "x"))]
-    return view("chat", v.name, None, buttons, about=chat_about(v), lines=list(lines),
+    return view("chat", v.name, None, buttons, thinking=App.thinking, about=chat_about(v), lines=list(lines),
                 targets={"heading": Chat.targets, "words": [{"text": en, "used": en in used} for en in v.targets]}
                 if v.targets else None, mic=None if silent else mic(Chat.talk),
                 field=App.type_here)

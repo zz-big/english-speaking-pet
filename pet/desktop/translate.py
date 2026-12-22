@@ -53,15 +53,13 @@ class Translation:
             elif a.name == "answer":
                 said = (a.value or "").strip()
             else:
-                said = heard(self.practice, session.heard, chinese=not to_english)
+                said = heard(self.practice, session.heard, chinese=not to_english, advance=True)
         spoken = a.name == "talk"  # the last time, after what was not heard
         if said:
-            self.page.show(views.translating(q.source, session.progress, to_english, said, spoken))
-            self.page.busy()
+            self.page.add(views.translating(said, spoken))
         v = session.judge(q, said)
         if v.verdict == Judged.RIGHT and not v.better:  # nothing to read or object to: straight on
-            self.page.busy(False)
-            self.page.note(T.right, "good")
+            self.page.add(views.translating(said, spoken, correct=True))
             with session.kept(q, v, said):
                 self.practice.rest(PAUSE)
             session.record(q, v, said, None)

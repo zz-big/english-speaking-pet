@@ -89,6 +89,8 @@ class App:
     to_today = "回今日"
     talk = "按住说话"
     preparing = "正在准备麦克风…"
+    recognizing = "正在识别…"
+    thinking = "正在思考…"
     listening = "正在听"
     to_typing = "打字"
     to_voice = "说话"
@@ -295,6 +297,7 @@ class Translate:
     direction = "翻译方向"
     directions = {"en": "中译英", "zh": "英译中"}
     switch = "换成{direction}"
+    judging = "正在判分…"
     speak_en = "说英文"
     speak_zh = "说中文"
     type = "打字"
