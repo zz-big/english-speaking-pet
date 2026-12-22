@@ -187,6 +187,14 @@ class Checks(unittest.TestCase):
                 if name in ("paste", "preview"):
                     self.assertEqual(value, {"text": "Title\n\nText.", "titleOnly": checked})
 
+    def test_paste_shows_its_choice_without_scrolling(self):
+        self.receive(view=views.pasting())
+        below = "document.querySelector('%s').getBoundingClientRect().bottom"
+        self.receive(event={"kind": "preview", "text": "《Title》 · 英文 · 2 段 · 2 词"})
+        self.assertLessEqual(self.js(below % ".body > p:last-child"),
+                             self.js("document.querySelector('#view .buttons').getBoundingClientRect().top"))
+        self.assertGreaterEqual(self.js("document.querySelector('textarea').offsetHeight"), 120)
+
     def test_spoken_translation_keeps_the_controls_until_the_result(self):
         self.receive(view=views.translate_prompt("Hello", (1, 3), False, False))
         self.js("window.originalButtons = Array.from(document.querySelectorAll('#view button')); true")

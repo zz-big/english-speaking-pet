@@ -932,7 +932,7 @@ body:not(.strip) .buttons { position: sticky; bottom: 0; padding: 10px 0; margin
 .column { height: 56px; }
 
 /* Pasting: room for the text, and the buttons still in sight */
-.body textarea { flex: 1; min-height: 120px; height: 0; resize: none; }
+.body textarea { flex: 1 0 120px; resize: none; }
 
 /* The way back, top left on every page, marked with its key */
 #back { width: auto; gap: 3px; padding: 0 5px; display: inline-flex; align-items: center; }

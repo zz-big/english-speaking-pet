@@ -67,8 +67,8 @@ def split_article(text, *, title_only: bool | None = None):
     # A short opening sentence can supply the title without disappearing from the translated body.
     sentence = re.search(r"""[.!?\u3002\uff01\uff1f\u2026]["')\]\u2019\u201d\u300d\u300f\uff09]*$""", paragraphs[0])
     if title_only is None:
-        title_only = len(blocks[0]) == 1 and len(paragraphs[0]) <= TITLE_MOST and not sentence
-    if len(blocks) > 1 and title_only:
+        title_only = len(blocks[0]) == 1 and not sentence
+    if len(blocks) > 1 and title_only and len(paragraphs[0]) <= TITLE_MOST:
         return paragraphs[0], lang, paragraphs[1:]
     title = paragraphs[0] if len(paragraphs[0]) <= TITLE_MOST else paragraphs[0][:TITLE_MOST].rstrip() + "…"
     return title, lang, paragraphs

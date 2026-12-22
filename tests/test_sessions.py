@@ -895,6 +895,9 @@ class Articles(SessionCase):
             r.rename(article_id, "Sunday")
             self.assertEqual([p.source for p in r.open(article_id)[1]], preview)
         self.assertEqual(r.preview("Only one.", title_only=True)[2], ["Only one."])
+        for length, count in ((60, 1), (61, 2)):  # renaming would lose a paragraph kept only as the title
+            title, _, preview = r.preview("a" * length + "\n\nText.", title_only=True)
+            self.assertEqual((len(title) <= 61, len(preview)), (True, count))
 
     def test_renaming_keeps_the_opening_sentence(self):
         r = self.reading()

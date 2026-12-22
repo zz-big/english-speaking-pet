@@ -1258,7 +1258,7 @@ const app = (() => {
 
     paste(v) {
       const preview = el("p", { class: "soft" });
-      const box = el("textarea", { rows: 14, autofocus: true, spellcheck: "false" });
+      const box = el("textarea", { autofocus: true, spellcheck: "false" });
       const title = el("button", { class: "check", role: "checkbox", "aria-checked": "false", text: v.titleOnly });
       const value = () => ({ text: box.value, titleOnly: title.getAttribute("aria-checked") === "true" });
       let waiting = null;

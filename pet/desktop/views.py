@@ -3,6 +3,7 @@ from ..core.model import Article, Item, Paragraph
 from ..core.profile import Fact, Proposal
 from ..core.rules import (ArticleView, Backend, DayStep, EntryKind, Grade, Judged, Language, ModelKind, Objection,
                           Strength, Vote)
+from ..core.text import TITLE_MOST
 from ..sessions.articles import chinese, english
 from ..sessions.chat import ChatView
 from ..sessions.checking import Correction
@@ -614,7 +615,7 @@ def articles(items: list[Article]):
 def pasting():
     save = button("paste", Articles.save, "mod+enter", primary=True)  # Enter is a new line
     return view("paste", Articles.paste, None, [button("back", Articles.cancel, "esc"), save],
-                how=Articles.paste_how, titleOnly=Articles.title_only)
+                how=Articles.paste_how, titleOnly=Articles.title_only.format(n=TITLE_MOST))
 
 
 def pasted(parts):
