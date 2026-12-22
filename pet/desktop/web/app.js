@@ -7,6 +7,7 @@ const app = (() => {
   let framed = null;
   let shown = null;
   let folded = true;
+  let inTray = false;
   let petState = null;
   let lastActive = Date.now(); // the learner's last touch, for reminders
   let keyHandler = null;   // a view's own keys, tried before its buttons
@@ -75,6 +76,12 @@ const app = (() => {
     if ("event" in message) take(message.event);
     if ("note" in message) note(message.note);
     if ("quiz" in message) showQuiz(message.quiz);
+    if ("putAway" in message) inTray = message.putAway;
+    if (message.putAway) {
+      hideMenu();
+      hideSay();
+      foldUp();
+    }
     if ("quiet" in message) {
       quiet = message.quiet;
       if (quiet) dropQuiz();
@@ -214,7 +221,7 @@ const app = (() => {
     if (event.kind === "listening") {
       listening = event.on;
       asked = false;
-      if (listening && folded) open(); // never recording out of sight
+      if (listening && (inTray || folded)) send("stop");
       mood();
       for (const mic of document.querySelectorAll(".mic")) {
         mic.classList.toggle("on", listening);
@@ -522,7 +529,7 @@ const app = (() => {
   function foldUp() {
     away = false;
     if (folded) return;
-    if (listening) send("stop");
+    if (listening || asked) send("stop");
     // A step's end counts down into the next one: folded away, the learner is not going on.
     const home = shown && shown.soon && shown.buttons.find((b) => b.action === "back");
     if (home) press(home);

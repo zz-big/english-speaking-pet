@@ -43,6 +43,7 @@ class Desktop:
         self._ready = self._shut = False
         self._waiting = []  # sent before the page could take it
         self._out = queue.SimpleQueue()
+        self.notification = None
         self.tray = None  # macOS: the menu bar's cat, and what is done from there
         self._mouse = None
         self._stops = self._take_signals()
@@ -68,7 +69,7 @@ class Desktop:
         if WINDOWS:
             from . import windows
             self.window.events.initialized += windows.require_webview
-            self.window.events.before_show += lambda: windows.make_transparent(self.window.native)
+            self.window.events.before_show += self._windows_shell
         self.window.expose(self.act)
         self.window.events.closed += self._closed
         self.window.events.moved += self._moved
@@ -92,7 +93,18 @@ class Desktop:
         webview.start(self._started, (driver,))
         finish()
 
+    def _windows_shell(self):
+        from . import windows
+        form = self.window.native
+        try:
+            icon = WEB.parents[2] / "assets" / "menubar.png"
+            self.notification = windows.Notification(form, icon, self.page, self._send)
+        finally:
+            windows.make_transparent(form)
+
     def _started(self, driver):
+        if WINDOWS:
+            self.window.events.before_show.wait(10)
         driver.start()
         if self.tray:
             self.tray.on_main(self._dress)
@@ -177,7 +189,9 @@ class Desktop:
             self._drag(value)
         elif name == "quit":
             self.window.destroy()
-        elif name == "hide":
+        elif name == "hide" and self.notification:
+            self.notification.hide()
+        elif name == "hide" and self.tray:
             self.tray.on_main(self.tray.hide, True)
         else:
             self.page.put(name, value)
@@ -194,8 +208,10 @@ class Desktop:
         if tray:
             app.dock = lambda on: tray.on_main(tray.dock, on)
             app.hide = lambda: tray.on_main(tray.hide, True)
+        elif self.notification:
+            app.hide = self.notification.hide
         try:
-            Sitting(self.page, sessions, Ear(ear, self.page), speaker, tray is not None, app).run()
+            Sitting(self.page, sessions, Ear(ear, self.page), speaker, app.hide is not None, app).run()
         except Closed:
             pass
         finally:

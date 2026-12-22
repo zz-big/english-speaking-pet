@@ -476,6 +476,27 @@ class Window(unittest.TestCase):
         self.desktop._send({"open": True})  # the page still has not answered
         self.assertFalse(answer.is_set())
 
+    def test_windows_tray_hides_restores_and_quits(self):
+        tray = self.desktop.notification = object.__new__(windows.Notification)
+        tray.form = mock.Mock(InvokeRequired=False, Visible=True)
+        tray.send = mock.Mock()
+        with mock.patch.dict(sys.modules, {"System": mock.Mock()}):
+            self.desktop.act("hide")
+        tray.form.Hide.assert_called_once()
+        tray.send.assert_called_with({"quiet": True, "putAway": True})
+        tray.form.Visible = False
+        tray._toggle()
+        tray.form.Show.assert_called_once()
+        tray.form.Activate.assert_called_once()
+        tray.send.assert_called_with({"quiet": False, "putAway": False})
+        tray._quit()
+        tray.form.Close.assert_called_once()
+        tray.bar, tray.menu, tray.icon = mock.Mock(), mock.Mock(), mock.Mock()
+        tray._dispose()
+        self.assertFalse(tray.bar.Visible)
+        for resource in (tray.bar, tray.menu, tray.icon):
+            resource.Dispose.assert_called_once()
+
     def test_the_page_and_the_window_leave_the_folded_cat_the_same_room(self):
         script = (window.WEB / "app.js").read_text(encoding="utf-8")
         room = json.loads(re.search(r"const ROOM = (\[.+?\]);", script)[1])
@@ -502,7 +523,8 @@ class Window(unittest.TestCase):
         return user32
 
     def test_a_drag_keeps_the_mouse_where_it_took_the_window_until_let_go(self):
-        self.desktop.window = mock.Mock(native=types.SimpleNamespace(_scale=1.5))
+        form = types.SimpleNamespace(_scale=1.5, webview=types.SimpleNamespace(Top=-72))
+        self.desktop.window = mock.Mock(native=form)
 
         def mouse(point):
             point._obj.x, point._obj.y = next(path)
@@ -514,7 +536,7 @@ class Window(unittest.TestCase):
                 user32 = self.user32(GetCursorPos=mouse, GetSystemMetrics=lambda _, swapped=swapped: swapped)
                 user32.GetAsyncKeyState.side_effect = lambda _, down=down: next(down)
                 self.desktop.window.move.reset_mock()
-                self.desktop.act("drag", [15, 30])
+                self.desktop.act("drag", [15, 102])
                 self.assertEqual(self.desktop.window.move.call_args_list, [mock.call(600, 400), mock.call(610, 400)])
                 user32.GetAsyncKeyState.assert_called_with(button)
 
