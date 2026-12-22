@@ -49,9 +49,12 @@ class SqlBackups:
         if not self._read(path):
             raise BackupError(name)
         try:
-            with self.db.lock, contextlib.closing(_open(path)) as source:
-                source.backup(self.db.conn)
-                self.db.prepare()  # it may come from an older version
+            with contextlib.closing(_open(path)) as source, \
+                    contextlib.closing(sqlite3.connect(":memory:", isolation_level=None)) as copy:
+                source.backup(copy)
+                self.db.prepare(copy)  # it may come from an older version; the records change only once it is ready
+                with self.db.lock:
+                    copy.backup(self.db.conn)
         except (OSError, sqlite3.Error) as e:
             raise BackupError(str(e)) from e
 

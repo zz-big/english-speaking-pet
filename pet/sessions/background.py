@@ -1,4 +1,7 @@
+import traceback
 from concurrent.futures import Future, ThreadPoolExecutor
+
+from ..core.ports import ModelError
 
 
 class Background:
@@ -9,7 +12,15 @@ class Background:
         self._pool = ThreadPoolExecutor(1)
 
     def submit(self, fn, *args) -> Future:
-        return self._pool.submit(fn, *args)
+        job = self._pool.submit(fn, *args)
+        job.add_done_callback(self._report)
+        return job
+
+    @staticmethod
+    def _report(job):
+        """Nobody may ever ask for the result, and a mistake of the app's own would go unseen."""
+        if not job.cancelled() and (e := job.exception()) and not isinstance(e, ModelError):
+            traceback.print_exception(e)
 
     def close(self, wait=True):
         """Without waiting, jobs not yet started are dropped."""

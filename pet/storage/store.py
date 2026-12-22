@@ -32,12 +32,13 @@ class Database:
         self.lock = threading.RLock()
         self.conn.row_factory = sqlite3.Row
         self.backups = backups or Path(path).parent / "backups"
-        self.prepare()
+        self.prepare(self.conn)
         self.conn.execute("ATTACH DATABASE ? AS content", (Path(content).resolve().as_uri() + "?mode=ro",))
         self.conn.execute(sql.ITEMS_VIEW)
 
-    def prepare(self):
-        migrate(self.conn, sql.MIGRATIONS, sql.USER_SCHEMA)
+    @staticmethod
+    def prepare(conn):
+        migrate(conn, sql.MIGRATIONS, sql.USER_SCHEMA)
 
     def all(self, query, *args, **named):
         with self.lock:

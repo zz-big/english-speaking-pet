@@ -430,6 +430,42 @@ class Planning(SessionCase):
         s.remembered()
         self.assertEqual(self.unremembered(), [])
 
+    def test_what_was_said_days_ago_goes_by_the_day_it_was_said(self):
+        self.records.turns.log_turn("chat", "I have an exam on Friday.", False)
+        self.clock.advance(days=2)
+        self.records.turns.log_turn("chat", "I am a nurse.", False)
+        self.clock.advance(days=1)
+        with mock.patch("pet.agent.memory.extract", return_value=[]) as extract:
+            list(self.chat().open())
+        self.assertEqual([c.args[1:] for c in extract.call_args_list], [
+            ("2026-12-19", [], ["I have an exam on Friday."]), ("2026-12-21", [], ["I am a nurse."])])
+
+    def test_a_target_said_last_counts_though_the_chat_is_closed_before_its_end(self):
+        self.records.progress.set_step("w:aterm0", "done")
+        s = self.chat()
+        list(s.open())
+        en = s.view().targets[0]
+        list(s.turn(f"I like {en} a lot.", voice=True))
+        rows = "SELECT COUNT(*) FROM review WHERE exercise = 'chat'"
+        self.assertEqual(self.q(rows), [(0,)])
+        s.close()
+        self.assertEqual(self.q(rows), [(1,)])
+        s.close()
+        self.assertEqual(self.q(rows), [(1,)])
+
+    def test_a_chat_gone_back_to_follows_the_settings_and_what_was_forgotten(self):
+        self.records.profile.observe([profile.Observation(0, self.clock.now(), "job", "nurse", "now")])
+        s = self.chat()
+        list(s.open())
+        self.assertIn("nurse", s._persona())
+        before = s._persona()
+        self.records.profile.decide(profile.Decision("forget", None, "job", "nurse"))
+        self.records.settings.save(chat_level="advanced", correct="now")
+        s.resume()
+        self.assertNotIn("nurse", s._persona())
+        self.assertNotEqual(before.replace("nurse", ""), s._persona())
+        self.assertEqual(s.checker.timing, "now")
+
     def test_how_far_back_an_unfinished_chat_is_remembered(self):
         for _ in range(coach.CATCH_UP_LINES + 1):
             self.records.turns.log_turn("chat", "Hi.", False)
@@ -751,6 +787,16 @@ class Backups(SessionCase):
         keeping.restore(made.name)
         self.records.progress.log("w:aterm0", answered("say", objection="fine"))
         self.records.progress.want("w:aterm1")
+
+    def test_a_copy_that_cannot_be_brought_up_to_date_changes_nothing(self):
+        keeping = Sessions(self.records).keeping()
+        self.records.settings.save(new_per_day=11)
+        made = keeping.make()
+        self.records.settings.save(new_per_day=12)
+        with mock.patch.object(self.db, "prepare", side_effect=sqlite3.OperationalError("no")), \
+                self.assertRaises(BackupError):
+            keeping.restore(made.name)
+        self.assertEqual(self.records.settings.load().new_per_day, 12)
 
     def test_only_whole_copies_are_listed(self):
         keeping = Sessions(self.records).keeping()

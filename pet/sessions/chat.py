@@ -121,7 +121,7 @@ class Chatting:
 
     def _unremembered(self):
         since = self.desk.clock.now() - dt.timedelta(days=coach.CATCH_UP_DAYS)
-        return [(x.text, x.turn_id) for x in self.desk.turns.unremembered(since, coach.CATCH_UP_LINES)]
+        return self.desk.turns.unremembered(since, coach.CATCH_UP_LINES)
 
     def _earlier_line(self):
         since = self.desk.clock.now() - dt.timedelta(days=coach.EARLIER_DAYS)
@@ -268,5 +268,14 @@ class Chatting:
     def confirm(self, proposal: profile.Proposal, yes):
         self.learner.confirm(proposal, yes)
 
+    def resume(self):
+        """Gone back to after a while: what was chosen or forgotten in the settings meanwhile holds from here."""
+        chosen = self.settings.load()
+        self.level, self.checker.timing = chosen.chat_level, chosen.correct
+        self.card = context.card(self.learner.current())
+
     def close(self):
-        self.background.close()
+        try:
+            self._settle()
+        finally:
+            self.background.close()
