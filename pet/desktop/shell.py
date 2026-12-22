@@ -42,6 +42,9 @@ class Shell:
     def drag(self, grip):
         """Has the window follow the mouse, where the page asks for it."""
 
+    def card(self, visible):
+        """Whether the card is open, independently of the pet itself."""
+
     def hide(self):
         """Puts the cat away."""
 

@@ -53,6 +53,23 @@ class WindowsShell(Shell):
     def drag(self, grip):
         drag(self.window.native, grip, self.window.move)
 
+    def card(self, visible):
+        from System import Action, InvalidOperationException
+
+        form = self.window.native
+
+        def target():
+            try:
+                from Microsoft.Web.WebView2.Core import CoreWebView2MemoryUsageTargetLevel as Level
+                form.webview.CoreWebView2.MemoryUsageTargetLevel = Level.Normal if visible else Level.Low
+            except Exception:
+                pass  # An older runtime may not support memory targets.
+
+        try:
+            form.BeginInvoke(Action(target))
+        except InvalidOperationException:
+            pass  # The window closed before the request reached its UI thread.
+
     def hide(self):
         self.notification.hide()
 

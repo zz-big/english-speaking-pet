@@ -152,6 +152,7 @@ class Desktop:
             with self._demand_lock:
                 if not self._shut and sequence > self._demand_change:
                     self._demand_change = sequence
+                    self.shell.card(visible)
                     self._demand(visible, language, speech)
                     if not visible:
                         self.page.put("folded")
