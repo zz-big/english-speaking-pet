@@ -544,6 +544,7 @@ class Translating(unittest.TestCase):
                          ("right", "I agree with you."))
         self.assertEqual(judge(self.models("right", "I agree!"), True, "", "", "I agree"), ("right", None))
         self.assertEqual(judge(self.models("wrong", "x"), True, "", "", "I disagree."), ("wrong", None))
+        self.assertEqual(judge(self.models("right", "Hello."), True, "", "", "Hi."), ("right", None))
         self.assertEqual(judge(None, False, "I agree.", "我同意。", "我同意"), ("right", None))
 
     def test_changed_words_are_marked(self):
