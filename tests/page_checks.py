@@ -6,6 +6,7 @@ import threading
 import time
 import types
 import unittest
+from dataclasses import replace
 from pathlib import Path
 
 import webview
@@ -210,6 +211,17 @@ class Checks(unittest.TestCase):
             close()
             self.assertFalse(self.js(shown))
             self.assertTrue(self.folded())
+
+    def test_right_wrong_and_lit_options_stand_out_in_the_strip(self):
+        def borders():
+            return self.js("[...document.querySelectorAll('#view .choices .option')]"
+                           ".map((o) => getComputedStyle(o).borderTopColor)")
+        others = [replace(ITEM, id=str(n), zh=str(n)) for n in range(2)]
+        self.receive(view=views.choice("", (0, 2), ITEM, [ITEM, *others]))
+        self.assertTrue(self.js("document.body.classList.contains('strip')"))
+        self.assertEqual(len(set(borders())), 2)
+        self.receive(view=views.choice("", (0, 2), ITEM, [ITEM, *others], others[0]))
+        self.assertEqual(len(set(borders())), 3)
 
     def test_it_folds_when_the_learner_turns_away_unless_it_is_listening(self):
         self.receive(front=False)

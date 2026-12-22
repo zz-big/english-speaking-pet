@@ -6,7 +6,7 @@
   --nav: #f7f5f1;
   --ink: #1c1c1a;
   --soft: #66635c;
-  --faint: #8c887f;
+  --faint: #736f67;
   --line: #e6e2d9;
   --edge: #dcd7cd;
   --fill: #e9e5dc;
@@ -27,7 +27,7 @@
   --nav: #1f1e1c;
   --ink: #efece5;
   --soft: #b0aca3;
-  --faint: #88847b;
+  --faint: #949087;
   --line: #383633;
   --edge: #45423e;
   --fill: #3a3834;
@@ -120,7 +120,7 @@ input, textarea { user-select: text; font: inherit; color: inherit; }
   flex: none;
   color: var(--soft);
   white-space: nowrap;
-  font-size: 12px;
+  font-size: 11px;
   opacity: 0;
   animation: appear .2s .3s forwards;
 }
@@ -173,7 +173,7 @@ body.busy #busy { opacity: 1; animation: sweep 1.1s linear infinite; }
 
 .bar { flex: 1; height: 3px; background: var(--track); border-radius: 3px; overflow: hidden; }
 .bar > i { display: block; height: 100%; background: var(--ink); border-radius: 3px; transition: width .25s; }
-.count { color: var(--soft); font-variant-numeric: tabular-nums; }
+.count { flex: none; color: var(--soft); white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 .body { flex: 1; display: flex; flex-direction: column; gap: 16px; min-width: 0; overflow-wrap: anywhere; }
 .center { align-items: center; justify-content: center; text-align: center; }
@@ -235,13 +235,14 @@ button.act.primary { background: var(--ink); border-color: var(--ink); color: va
 button.act.primary:disabled { opacity: .45; cursor: default; }
 button.act.primary:hover:not(:disabled) { filter: brightness(1.06); }
 button.act:disabled { opacity: .45; cursor: default; }
+body.listening .buttons button { opacity: .45; cursor: default; }
 
 kbd {
   font: 11px/1 ui-monospace, Menlo, Consolas, monospace;
   padding: 2px 4px;
   border-radius: 4px;
   border: 1px solid currentColor;
-  opacity: .4;
+  opacity: .7;
 }
 
 button.play {
@@ -273,7 +274,7 @@ button.play:hover { color: var(--ink); background: var(--fill); }
 }
 
 .mic::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: currentColor; }
-.mic.on { background: var(--bad); color: #fff; }
+.mic.on { background: var(--bad); color: var(--bg); }
 .mic.on::before { animation: pulse 1s ease-in-out infinite; }
 
 @keyframes pulse { 50% { opacity: .3; } }
@@ -502,7 +503,7 @@ body.strip .buttons .small { justify-content: flex-start; } /* one more once ans
 .word .en { font-size: 24px; font-weight: 600; }
 .body > p { margin: 0; }
 .skill h3 { margin: 0 0 14px; font-size: 15px; font-weight: 500; }
-.curve { display: flex; gap: 8px; align-items: flex-end; }
+.curve { display: flex; gap: 8px; align-items: flex-start; }
 .point {
   flex: 1;
   display: flex;
@@ -555,7 +556,6 @@ button.chip:hover { border-color: var(--ink); }
 .chip.used { color: var(--faint); background: none; }
 .chip.used b { color: inherit; }
 .typed-line { font-size: 18px; letter-spacing: .02em; white-space: pre-wrap; }
-.cursor { color: var(--ink); }
 .talk { display: flex; flex-direction: column; align-items: center; gap: 12px; width: 100%; }
 .talk input { width: 100%; }
 .feedback p { margin: 4px 0; }
@@ -794,6 +794,7 @@ body.strip #where { gap: 6px; }
 body.strip #where h1 { font-size: 11px; font-weight: 500; color: var(--soft); }
 body.strip .bar { height: 2px; }
 body.strip .count { font-size: 11px; }
+body.strip #top:has(#loading:not([hidden])) .bar { display: none; }
 body.strip button.icon { width: 22px; height: 22px; font-size: 13px; }
 body.strip #view { padding: 8px 10px; }
 body.strip .body { gap: 6px; }
@@ -807,6 +808,7 @@ body.strip .buttons.more::before {
 }
 body.strip .buttons .main { gap: 4px; flex-wrap: nowrap; }
 body.strip button.act { padding: 3px 6px; font-size: 13px; border-radius: 6px; gap: 4px; }
+body.strip .buttons .main button.act:only-child { white-space: normal; text-align: center; text-wrap: balance; }
 body.strip .buttons .main:has(:nth-child(3)) button.act { padding: 3px 2px; gap: 3px; }
 body.strip button.minor { font-size: 11px; padding: 1px 5px; }
 body.strip kbd { padding: 1px 3px; }
@@ -820,11 +822,13 @@ body.strip .card .example { margin-top: 4px; font-size: 13px; }
 body.strip .card .note { margin-top: 4px; font-size: 11px; }
 body.strip .exercise { align-items: stretch; text-align: left; gap: 6px; padding-top: 0; }
 body.strip .exercise .prompt { font-size: 13px; font-weight: 500; }
+body.strip .exercise .prompt:has(.ipa) { flex-wrap: wrap; column-gap: 8px; row-gap: 0; }
 body.strip .exercise .ipa { font-size: 11px; }
-body.strip .option { padding: 4px 8px; gap: 8px; font-size: 13px; border-color: var(--line); }
+body.strip .option { padding: 4px 8px; gap: 8px; font-size: 13px; }
+body.strip :where(.option, .chip) { border-color: var(--line); } /* right, wrong and lit still show theirs */
 body.strip .options { gap: 3px; }
 body.strip .pool { gap: 4px; justify-content: flex-start; }
-body.strip .chip { font-size: 13px; padding: 2px 7px; border-color: var(--line); }
+body.strip .chip { font-size: 13px; padding: 2px 7px; }
 body.strip .typed-line { font-size: 13px; }
 body.strip .exercise .faint { font-size: 11px; }
 body.strip .talk { flex-direction: row; gap: 6px; }
@@ -867,7 +871,7 @@ button.switch:hover { color: var(--ink); }
 .talk:has(.switch) .mic { flex: 1; justify-content: center; padding: 6px 10px; border-radius: 6px; gap: 6px; font-size: 13px; }
 .talk:has(.switch) input { flex: 1; }
 .talk .field { flex: 1; display: flex; align-items: center; gap: 4px; position: relative; }
-.talk .field input { flex: 1; padding-right: 28px; }
+.talk .field input, body.strip .talk .field input { flex: 1; padding-right: 28px; }
 .talk .field kbd { position: absolute; right: 7px; pointer-events: none; }
 .mic kbd { font-weight: 400; opacity: .8; }
 
@@ -903,7 +907,7 @@ body.short #bubble { height: auto; max-height: 400px; }
 body.short #view { min-height: 0; }
 
 /* In the panel the actions stay in sight while the page above them scrolls */
-body:not(.strip) .buttons { position: sticky; bottom: -10px; padding: 10px 0; margin-bottom: -10px; background: var(--bg); }
+body:not(.strip) .buttons { position: sticky; bottom: 0; padding: 10px 0; margin-bottom: -10px; background: var(--bg); }
 
 /* Narrow rows: a long note moves under its label rather than breaking up */
 .group .option { flex-wrap: wrap; row-gap: 0; }
@@ -979,7 +983,7 @@ body:not(.strip) .buttons { position: sticky; bottom: -10px; padding: 10px 0; ma
 /* While the keys are in use the mouse's hover marks nothing: one highlight, the keys' */
 body.keys button.play:hover { color: var(--soft); background: none; }
 body.keys button.page:hover, body.keys button.step:hover, body.keys button.row:hover { background: none; }
-body.keys button.chip:hover { border-color: transparent; }
+body.keys button.chip:hover { border-color: var(--line); }
 body.keys button.icon:hover, body.keys button.minor:hover { color: var(--soft); background: none; }
 body.keys button.switch:hover { color: var(--soft); }
 body.keys button.act:hover { border-color: var(--line); }
