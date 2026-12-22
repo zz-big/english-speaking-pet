@@ -13,12 +13,14 @@ const app = (() => {
   let keyHandler = null;   // a view's own keys, tried before its buttons
   let here = {};           // what a view does itself when one of its buttons is pressed, by action
   let eventHandler = null; // a view's own events
-  let listening = false;
-  let recognizing = false;
-  let submitted = false;
+  const Voice = Object.freeze({
+    idle: "idle", starting: "starting", listening: "listening", cancelling: "cancelling",
+    recognizing: "recognizing", submitted: "submitted",
+  });
+  let voice = Voice.idle;
   let preparingTimer, loadingTimer;
   let recordingRequest = null;
-  let asked = false; // to listen, and it has not begun: the system may be asking for the microphone
+  const recording = () => voice === Voice.starting || voice === Voice.listening;
   let away = false; // folded by the window losing focus, to open again when it comes back
   let backAt = 0;
   let types = false; // rather than talks, where either will do
@@ -81,38 +83,47 @@ const app = (() => {
     api.act("demand", [++demandChange, ...state]);
   }
 
-  function preparing(mic) {
-    mic.classList.add("starting");
+  function renderMic(button) {
+    const label = button.querySelector(".say");
+    button.classList.toggle("starting", voice === Voice.starting);
+    button.classList.toggle("on", voice === Voice.listening);
+    label.textContent = voice === Voice.recognizing ? button.dataset.recognizing
+      : voice === Voice.listening ? button.dataset.on : button.dataset.label;
+    if (voice === Voice.starting) {
+      clearTimeout(preparingTimer);
+      preparingTimer = setTimeout(() => {
+        if (button.isConnected && voice === Voice.starting) label.textContent = button.dataset.start;
+      }, 450);
+    }
+  }
+
+  function setVoice(next) {
     clearTimeout(preparingTimer);
-    preparingTimer = setTimeout(() => {
-      if (asked && mic.isConnected) mic.querySelector(".say").textContent = mic.dataset.start;
-    }, 450);
+    voice = next;
+    if (!recording()) recordingRequest = null;
+    document.body.classList.toggle("listening", voice === Voice.listening);
+    for (const button of document.querySelectorAll("#view .mic")) renderMic(button);
+    mood();
+  }
+
+  function endRecording(action) {
+    if (!recording() || !recordingRequest) return;
+    const start = recordingRequest;
+    // A stop before the microphone opened must not submit whatever comes after it.
+    if (voice === Voice.starting) action = "cancel_recording";
+    setVoice(action === "stop" ? Voice.recognizing : Voice.cancelling);
+    // The bridge handles each action on a separate thread. Accept the start before dispatching the end.
+    start.then(() => api.act(action));
   }
 
   function send(name, value = null) {
     lastActive = Date.now();
     // Taken, though a model may still be at work before the page changes.
     if ((name === "back" || name === "go") && framed?.back) document.body.classList.add("busy");
-    if (name === "stop" || name === "cancel_recording") {
-      if (recognizing || !recordingRequest) return;
-      const start = recordingRequest;
-      recordingRequest = null;
-      // Nothing spoken after the user stopped during startup should be submitted.
-      if (asked) name = "cancel_recording";
-      if (name === "stop") recognize();
-      else {
-        clearTimeout(preparingTimer);
-        document.querySelector("#view .mic")?.classList.remove("starting");
-      }
-      // WebView dispatches each action on its own thread. Queue the end after the start was accepted.
-      start.then(() => api.act(name));
-      return;
-    }
+    if (name === "stop" || name === "cancel_recording") return endRecording(name);
     if (name === "talk") {
-      if (submitted || asked || recognizing || folded || putAway) return;
-      asked = true;
-      const mic = document.querySelector("#view .mic");
-      if (mic) preparing(mic);
+      if (voice !== Voice.idle || folded || putAway) return;
+      setVoice(Voice.starting);
       document.querySelector("#view .speech-note")?.remove();
       recordingRequest = api.act(name, value);
       return;
@@ -236,15 +247,9 @@ const app = (() => {
     keyHandler = eventHandler = null;
     here = {};
     // The previous reply can finish drawing after the learner has started the next recording.
-    if (!sameChat) {
-      listening = asked = recognizing = false;
-      recordingRequest = null;
-      clearTimeout(preparingTimer);
-    }
-    submitted = false;
+    if (!sameChat) setVoice(Voice.idle);
+    else mood();
     document.body.classList.remove("busy");
-    document.body.classList.toggle("listening", listening);
-    mood();
     const body = VIEWS[view.kind](view);
     updateDemand();
     document.getElementById("where").replaceChildren(...head(view));
@@ -309,35 +314,14 @@ const app = (() => {
     if (field && !folded && document.activeElement !== field) field.focus();
   }
 
-  function recognize() {
-    clearTimeout(preparingTimer);
-    recognizing = true;
-    listening = asked = false;
-    document.body.classList.remove("listening");
-    for (const mic of document.querySelectorAll(".mic")) {
-      mic.classList.remove("on", "starting");
-      mic.querySelector(".say").textContent = mic.dataset.recognizing;
-    }
-    mood();
-  }
-
   function take(event) {
-    if (event.kind === "recognizing") return recognize();
-    if (event.kind === "listening") {
-      if (event.on && (recognizing || (asked && !recordingRequest))) return;
-      clearTimeout(preparingTimer);
-      recognizing = false;
-      listening = event.on;
-      asked = false;
-      document.body.classList.toggle("listening", listening); // see `press`
-      if (!listening) recordingRequest = null;
-      if (listening && (putAway || folded)) send("cancel_recording");
-      mood();
-      for (const mic of document.querySelectorAll(".mic")) {
-        mic.classList.remove("starting");
-        mic.classList.toggle("on", listening);
-        mic.querySelector(".say").textContent = listening ? mic.dataset.on : mic.dataset.label;
-      }
+    if (event.kind === "recognizing" || event.kind === "listening") {
+      if (voice === Voice.submitted) return;
+      if (event.kind === "listening" && !event.on) return setVoice(Voice.idle);
+      if (voice === Voice.cancelling || voice === Voice.recognizing) return;
+      if (event.kind === "recognizing") return setVoice(Voice.recognizing);
+      setVoice(Voice.listening);
+      if (putAway || folded) send("cancel_recording");
       return;
     }
     if (eventHandler) eventHandler(event);
@@ -465,7 +449,7 @@ const app = (() => {
 
   // A button marked "field" sends what was typed in the view's field.
   function press(b) {
-    if (b.disabled || ((listening || asked || recognizing || submitted) && b.action !== "back")) return; // the answer first
+    if (b.disabled || (voice !== Voice.idle && b.action !== "back")) return; // the answer first
     if (here[b.action]) {
       here[b.action]();
       setTimeout(refocus);
@@ -493,20 +477,16 @@ const app = (() => {
 
   // The microphone: hold it, or press it once (or Enter) to start and again to stop.
   function mic({ label, on, start, recognizing: pending }) {
-    const button = el("button", { class: `mic${listening ? " on" : ""}` },
-      el("span", { class: "say", text: listening ? on : label }), el("kbd", { text: keyName("enter") }));
-    button.dataset.recognizing = pending;
-    if (recognizing) button.querySelector(".say").textContent = pending;
-    button.dataset.start = start;
-    button.dataset.label = label;
-    button.dataset.on = on;
-    if (asked && recordingRequest) preparing(button);
+    const button = el("button", { class: "mic" },
+      el("span", { class: "say" }), el("kbd", { text: keyName("enter") }));
+    Object.assign(button.dataset, { label, on, start, recognizing: pending });
+    renderMic(button);
     button.addEventListener("pointerdown", () => {
-      if (submitted || recognizing) return;
-      if (asked || listening) {
+      if (recording()) {
         send("stop");
         return;
       }
+      if (voice !== Voice.idle) return;
       send("talk");
       const request = recordingRequest;
       const pressedAt = Date.now();
@@ -532,9 +512,9 @@ const app = (() => {
     let typing = !v.mic || types;
     const toggle = v.mic ? el("button", { class: "switch" }) : null;
     const mode = (toTyping) => {
-      if (v.kind === "exercise" && (submitted || listening || asked || recognizing)) return;
+      if (v.kind === "exercise" && voice !== Voice.idle) return;
       typing = toTyping;
-      if (toTyping && (listening || asked)) send("cancel_recording");
+      if (toTyping && recording()) send("cancel_recording");
       if (toTyping) document.querySelector("#view .speech-note")?.remove();
       if (v.mic) types = typing;
       updateDemand();
@@ -585,7 +565,7 @@ const app = (() => {
         return true;
       }
       if (key === "enter" && !ringMoved) {
-        send(listening ? "stop" : "talk");
+        send(recording() ? "stop" : "talk");
         return true;
       }
       if (key === "e") {
@@ -606,8 +586,8 @@ const app = (() => {
     || (view.kind === "message" && Boolean(view.soon || view.progress));
   let pressedAt = null; // where a press began, so a drag is not taken for a click
   const { mood, perform, showAll, visibilityChanged } = makeCat(() => ({
-    folded, putAway, listening, quizzing: Boolean(quizzing), done: Boolean(petState && petState.done),
-    free: folded && !putAway && !quiet && !quizzing && !listening
+    folded, putAway, listening: voice === Voice.listening, quizzing: Boolean(quizzing), done: Boolean(petState && petState.done),
+    free: folded && !putAway && !quiet && !quizzing && voice !== Voice.listening
       && document.getElementById("say").hidden && document.getElementById("menu").hidden,
     liveliness: framed ? framed.look.liveliness : "normal",
   }));
@@ -713,7 +693,7 @@ const app = (() => {
   function foldUp() {
     away = false;
     if (folded) return;
-    if (listening || asked) send("cancel_recording");
+    if (recording()) send("cancel_recording");
     if (shown?.soon) stayBehind();
     folded = true;
     updateDemand();
@@ -953,7 +933,7 @@ const app = (() => {
       return;
     }
     if (key === null || (inField && key !== "esc")) return;
-    if (key === "enter" && (asked || listening)) {
+    if (key === "enter" && recording()) {
       send("stop");
       e.preventDefault();
       return;
@@ -1225,8 +1205,7 @@ const app = (() => {
         parts.push(text, row);
         eventHandler = (e) => {
           if (e.kind !== "translation") return;
-          recognizing = false;
-          submitted = true;
+          setVoice(Voice.submitted);
           keyHandler = null;
           for (const control of document.querySelectorAll("#view button, #view input")) control.disabled = true;
           const mic = row.querySelector(".mic");
@@ -1244,7 +1223,7 @@ const app = (() => {
       } else if (v.mic) {
         parts.push(el("div", { class: "talk" }, mic(v.mic)));
         keyHandler = (key) => {
-          if (key !== "enter" || listening) return false;
+          if (key !== "enter" || voice !== Voice.idle) return false;
           send("talk");
           return true;
         };
@@ -1377,7 +1356,7 @@ const app = (() => {
   // On macOS the page is not always told, so the window says so itself (`front`).
   function leave() {
     hideMenu();
-    if (folded || listening || asked || recognizing) return;
+    if (folded || (voice !== Voice.idle && voice !== Voice.submitted)) return;
     foldUp();
     away = true;
   }

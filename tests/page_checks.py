@@ -207,6 +207,8 @@ class Checks(unittest.TestCase):
         for correct in (False, True):
             event = views.translating("Hi", True, correct=correct)
             self.receive(event=event)
+            self.listening(False)
+            self.receive(event={"kind": "recognizing"})
             self.assertTrue(self.js("originalButtons.every(b => b.isConnected && b.offsetHeight && b.disabled)"))
             self.assertEqual(self.js(f"{MIC}.querySelector('.say').textContent"), event["status"])
             self.assertIn("Hi", self.js("document.querySelector('.feedback').innerText"))
@@ -251,6 +253,21 @@ class Checks(unittest.TestCase):
         self.expect("talk", "cancel_recording")
         self.assertFalse(self.js(f"{MIC}.classList.contains('on')"))
         self.listening(False)
+
+    def test_cancel_ignores_late_events_and_allows_a_fresh_recording(self):
+        self.key("Enter")
+        self.key("Enter")
+        self.receive(event={"kind": "recognizing"})
+        self.listening()
+        self.assertFalse(self.js(f"{MIC}.matches('.on, .starting')"))
+        self.assertNotEqual(self.js(f"{MIC}.querySelector('.say').textContent"), views.App.recognizing)
+        self.listening(False)
+        self.key("Enter")
+        self.listening()
+        self.assertTrue(self.js(f"{MIC}.classList.contains('on')"))
+        self.key("Enter")
+        self.listening(False)
+        self.expect("talk", "cancel_recording", "talk", "stop")
 
     def test_folding_during_startup_cancels_even_if_the_button_was_held(self):
         self.pointer(MIC, "pointerdown")
