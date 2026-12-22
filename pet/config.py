@@ -16,6 +16,7 @@ PACKAGED = getattr(sys, "frozen", False)
 # The learner's records and their backups, the models, the logs and config.toml: beside the code when run from source,
 # in one folder of their own for the packaged app, so that updating or moving it leaves them alone.
 HOME = Path.home() / ".taotao" if PACKAGED else CODE
+CUDA_SERVER = CODE / "cuda" / "llama-server.exe"
 MODELS, LOGS = "models", "logs"  # folders in it
 
 

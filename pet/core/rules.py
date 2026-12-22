@@ -57,6 +57,14 @@ class DecisionKind(StrEnum):
     FORGET = "forget"  # this value, for good
 
 
+class Backend(StrEnum):
+    AUTO = "auto"
+    CUDA = "CUDA"
+    METAL = "Metal"
+    VULKAN = "Vulkan"
+    CPU = "CPU"
+
+
 class ModelKind(StrEnum):
     """The two models the app runs, as config.toml's sections and the <kind>_model settings name them."""
     LLM = "llm"

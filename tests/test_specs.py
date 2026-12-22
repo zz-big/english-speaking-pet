@@ -180,6 +180,7 @@ class Settled(unittest.TestCase):
         self.assertEqual(settings.LONGEST_NAME, 12)
         self.assertEqual(settings.VOICES, (False, True))
         self.assertEqual(settings.REMINDERS, (30, 10, 0))
+        self.assertEqual(tuple(rules.Backend), ("auto", "CUDA", "Metal", "Vulkan", "CPU"))
         self.assertEqual(tuple(rules.ModelKind), ("llm", "asr"))
         self.assertEqual(tuple(rules.AsrApi), ("chat", "transcriptions"))
         table = {  # level: (speed when the speed setting is auto, most common rank of unstudied translations)

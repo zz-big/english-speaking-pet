@@ -177,6 +177,70 @@ class ModelFailures(unittest.TestCase):
                 self.assertEqual(len(events), 2)
             self.assertEqual(sorted(events[2:]), [("stop", "asr"), ("stop", "llm")])
 
+    def test_desktop_warms_only_on_demand_and_finishes_active_streams(self):
+        events, fake = self.fake_servers()
+        specs = both(Model(file=Path("a")), Model(file=Path("l")))
+        with fake, mock.patch("pet.llm.models.FOLDED_SECONDS", 0.02), \
+                ServerModels(specs, Path("logs"), folded=True) as models:
+            models.start()
+            self.assertFalse(events)
+            models.demand(True, True, True)
+            self.wait_for(events, 2)
+            with mock.patch("pet.llm.models.stream", return_value=iter(["a", "b"])):
+                reply = models.chat([], 2)
+                self.assertEqual(next(reply), "a")
+                models.demand(False, False, False)
+                self.assertNotIn(ModelKind.LLM, models._idle)
+                self.assertEqual(list(reply), ["b"])
+            self.wait_for(events, 4)
+            self.assertEqual(sorted(events[2:]), [("stop", "asr"), ("stop", "llm")])
+            models.demand(True, True, True)
+            self.wait_for(events, 6)
+            self.assertEqual(sorted(events[4:]), [("start", "asr"), ("start", "llm")])
+
+    def test_reopening_cancels_unload_and_chat_does_not_wait_for_speech(self):
+        events, fake = self.fake_servers()
+        specs = both(Model(file=Path("a")), Model(file=Path("l")))
+        with fake, ServerModels(specs, Path("logs"), folded=True) as models:
+            models.ensure()
+            self.assertEqual(events, [("start", "llm")])
+            timer = models._idle[ModelKind.LLM]
+            models.demand(True, True, False)
+            self.assertTrue(timer.finished.is_set())
+            self.assertIn(ModelKind.LLM, models._idle)
+            models.ensure()
+            self.assertEqual(events, [("start", "llm")])
+
+    def test_typed_pages_and_independent_timeouts(self):
+        events, fake = self.fake_servers()
+        specs = both(Model(file=Path("a")), Model(file=Path("l")))
+        with fake, mock.patch("pet.llm.models.AWAY_SECONDS", 0.04), \
+                ServerModels(specs, Path("logs"), folded=True) as models:
+            models.start()
+            models.demand(True, False, False)
+            self.assertFalse(events)
+            models.demand(True, True, False)
+            models.ensure()
+            self.assertEqual(events, [("start", "llm")])
+            models.demand(True, True, True)
+            self.wait_for(events, 2)
+            models.demand(True, True, False)
+            self.wait_for(events, 3)
+            self.assertEqual(events[1:], [("start", "asr"), ("stop", "asr")])
+            models.demand(True, False, False)
+            self.wait_for(events, 4)
+            self.assertEqual(events[-1], ("stop", "llm"))
+
+    def test_idle_page_releases_and_reloads_on_use(self):
+        events, fake = self.fake_servers()
+        with fake, mock.patch("pet.llm.models.IDLE_SECONDS", 0.04), \
+                ServerModels({ModelKind.LLM: Model(file=Path("l"))}, Path("logs"), folded=True) as models:
+            models.demand(True, True, False)
+            models.ensure()
+            self.wait_for(events, 2)
+            models.ensure()
+            self.assertEqual(events, [("start", "llm"), ("stop", "llm"), ("start", "llm")])
+
     def in_turn(self, fails):
         """What started and got ready, speech being asked for while the chat model still loads."""
         events, loaded = [], threading.Event()

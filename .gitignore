@@ -4,6 +4,8 @@ backups/
 models/
 logs/
 config.toml
+/hardware.json
+/cuda/
 
 # Made here
 build/

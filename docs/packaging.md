@@ -6,6 +6,8 @@
 
 各部分的许可见 [THIRD_PARTY.md](../THIRD_PARTY.md)，原文随 App 放在 `licenses/`。
 
+Windows 默认包含 Vulkan。要构建同时支持 CUDA 的版本，打包前将 `TAOTAO_CUDA` 指向已校验的同版本 CUDA 版 llama-server 和运行库所在目录。打包时单独放在 `cuda` 子目录，启动时不替换 Vulkan 文件。从源码运行也可以把这套文件放在仓库根目录的 `cuda` 下。
+
 ## 程序和数据
 
 程序和数据分开（`config.py` 的 `CODE`、`HOME`）：更新只换程序，从源码运行时两者都是源码目录。

@@ -36,6 +36,9 @@ datas.append((str(ROOT / "packaging" / ("uninstall.ps1" if WINDOWS else "uninsta
 if not sys.platform.startswith("linux"):
     datas += [(str(ROOT / "assets"), "assets"), (str(ROOT / "pet/desktop/web"), "pet/desktop/web")]
 
+if WINDOWS and (cuda := os.environ.get("TAOTAO_CUDA")):
+    datas.extend((str(f), "cuda") for f in Path(cuda).iterdir() if f.name == "llama-server.exe" or f.suffix == ".dll")
+
 a = Analysis([str(ROOT / "packaging/start.py")], pathex=[str(ROOT)], binaries=binaries, datas=datas,
              excludes=["tkinter", "ruff"] + ([] if MAC or WINDOWS else ["webview"]))
 pyz = PYZ(a.pure)

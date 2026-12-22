@@ -93,7 +93,7 @@ exec "$@" </dev/null 3<&-"""
 
 
 class LlamaServer:
-    def __init__(self, *args, log_path, slots=1, context=4096):
+    def __init__(self, *args, log_path, slots=1, context=4096, executable="llama-server"):
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
@@ -104,10 +104,10 @@ class LlamaServer:
             # Own session: Ctrl+C in the terminal must not kill the server mid-request; the app stops it on exit.
             command = [] if sys.platform == "win32" else ["/bin/sh", "-c", WITH_US, "sh"]
             try:
-                if not shutil.which("llama-server"):
+                if not shutil.which(executable):
                     raise FileNotFoundError("not found")
                 self.proc = subprocess.Popen(
-                    [*command, "llama-server", "--host", "127.0.0.1", "--port", str(port), "--offline", "--no-ui",
+                    [*command, executable, "--host", "127.0.0.1", "--port", str(port), "--offline", "--no-ui",
                      "-np", str(slots), "-c", str(context * slots), *map(str, args)],
                     stdin=subprocess.PIPE, stdout=log, stderr=log, **DETACHED)
             except OSError as e:  # not installed, or gone since setup

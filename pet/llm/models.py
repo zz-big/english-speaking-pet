@@ -4,10 +4,12 @@ import io
 import json
 import sys
 import threading
+import time
 import wave
+from collections import Counter
 
 from ..core.ports import SAMPLE_RATE, MalformedAnswer, ModelError, Truncated
-from ..core.rules import AsrApi, Language, ModelKind
+from ..core.rules import AsrApi, Backend, Language, ModelKind
 from ..core.text import printable
 from .llama import MALFORMED, LlamaServer, post, post_form, stream
 
@@ -19,6 +21,9 @@ LANGUAGE_NAMES = {Language.ENGLISH: "English", Language.CHINESE: "Chinese"}  # a
 ONE_AT_A_TIME = sys.platform == "win32"
 CHAT_TEMPERATURE = 0.7
 TRANSCRIPT_TOKENS = 300
+FOLDED_SECONDS = 2
+AWAY_SECONDS = 30
+IDLE_SECONDS = 300
 
 
 class Endpoint:
@@ -35,7 +40,7 @@ class Endpoint:
 class ServerModels:
     """Models on servers of our own start in the background, so the menu comes up at once."""
 
-    def __init__(self, specs, logs, on_load=lambda: None):
+    def __init__(self, specs, logs, on_load=lambda: None, *, folded=False):
         self.specs = dict(specs)  # by kind
         self.kinds = tuple(specs)  # the ones this app runs: only the chat model where nothing is heard
         self.logs, self.on_load = logs, on_load
@@ -45,26 +50,98 @@ class ServerModels:
         self._guard = threading.Lock()
         self._started = self._closed = False
 
+        self._desktop = self._folded = folded
+        self._lifecycle = threading.RLock()
+        self._idle = {}
+        self._active = Counter()
+        self._wanted = set() if folded else set(self.kinds)
+        self.hardware = None
+        self._testing = False
+        self._warming = set()
+
     def start(self):
-        self._started = True
-        for kind in self.kinds:
-            self._warm(kind)
+        with self._lifecycle:
+            self._started = True
+            if not self._closed and not self._testing:
+                for kind in self.kinds:
+                    if kind in self._wanted:
+                        self._warm(kind)
+
+    def demand(self, visible, language, speech):
+        if not self._desktop:
+            return
+        with self._lifecycle:
+            self._folded = not visible
+            self._wanted = set()
+            if visible and language:
+                self._wanted.add(ModelKind.LLM)
+            if visible and speech:
+                self._wanted.add(ModelKind.ASR)
+            for kind in self.kinds:
+                self._schedule_stop(kind)
+            if self._started:
+                self.start()
+
+    def _schedule_stop(self, kind):
+        if timer := self._idle.pop(kind, None):
+            timer.cancel()
+        if (not self._desktop or self._closed or self._testing or self._active[kind]
+                or kind not in self._servers):
+            return
+        delay = FOLDED_SECONDS if self._folded else IDLE_SECONDS if kind in self._wanted else AWAY_SECONDS
+        timer = self._idle[kind] = threading.Timer(delay, self._unload, args=(kind,))
+        timer.daemon = True
+        timer.start()
+
+    def _unload(self, kind):
+        with self._lifecycle:
+            if self._idle.get(kind) is not threading.current_thread():
+                return
+            del self._idle[kind]
+            self._stop(kind)
+            self._endpoints[kind] = None
+
+    @contextlib.contextmanager
+    def _busy(self, kind=ModelKind.LLM):
+        with self._lifecycle:
+            if self._testing or self._closed:
+                raise ModelError("models unavailable")
+            self._active[kind] += 1
+            self._schedule_stop(kind)
+        try:
+            yield
+        finally:
+            with self._lifecycle:
+                self._active[kind] -= 1
+                if not self._active[kind]:
+                    del self._active[kind]
+                self._schedule_stop(kind)
 
     def _warm(self, kind):
-        if self.specs[kind].file:
-            threading.Thread(target=self._try_open, args=(kind,), daemon=True).start()
+        with self._lifecycle:
+            if self.specs[kind].file and not self._endpoints[kind] and kind not in self._warming:
+                self._warming.add(kind)
+                threading.Thread(target=self._try_open, args=(kind,), daemon=True).start()
 
     def _try_open(self, kind):
-        with contextlib.suppress(ModelError):  # a model that fails here is tried again, in view, when needed
-            self._endpoint(kind, quiet=True)
+        try:
+            with contextlib.suppress(ModelError), self._busy(kind):
+                if kind in self._wanted:
+                    self._endpoint(kind, quiet=True)
+        finally:
+            with self._lifecycle:
+                self._warming.discard(kind)
 
     def ensure(self):
         for kind in self.kinds:
-            self._endpoint(kind)
+            if not self._desktop or kind == ModelKind.LLM:
+                with self._busy(kind):
+                    self._endpoint(kind)
 
     def _endpoint(self, kind, quiet=False):
-        if ONE_AT_A_TIME and kind == ModelKind.ASR and ModelKind.LLM in self.specs and not self._endpoints[kind]:
-            with contextlib.suppress(ModelError):  # the chat model first: it gains the most from the memory
+        if (ONE_AT_A_TIME and kind == ModelKind.ASR and ModelKind.LLM in self._wanted
+                and not self._endpoints[kind]):
+            with contextlib.suppress(ModelError), self._busy(ModelKind.LLM):
                 self._endpoint(ModelKind.LLM, quiet)
         told = False
         lock = self._opening[kind]
@@ -86,29 +163,117 @@ class ServerModels:
     def _open(self, kind, spec):
         if not spec.file:
             return Endpoint(spec.url, spec, started=False)
+        if not self.hardware or spec.device:
+            return self._launch(kind, spec)
+        hw = self.hardware
+        hw.scan(self.specs)
+        for device in hw.candidates():
+            try:
+                endpoint = self._launch(kind, spec, device)
+            except ModelError:
+                self._stop(kind)
+                if device.backend == Backend.CPU or self._closed:
+                    raise
+            else:
+                hw.selected[kind] = device
+                return endpoint
+        raise ModelError("no available backend")
+
+    def _launch(self, kind, spec, device=None):
         args = ["--mmproj", spec.projector] if kind == ModelKind.ASR else ["--reasoning", "off"]
         if spec.device:
             args += ["--device", spec.device]
         server = {} if kind == ModelKind.ASR else {"slots": 2, "context": 8192}
+        if device:
+            args += ["--device", device.id]
+            server["executable"] = device.executable
         with self._guard:
             if self._closed:
                 raise ModelError("the app is closing")
             self._servers[kind] = LlamaServer("-m", spec.file, *args, log_path=self.logs / f"{kind}.log", **server)
-        return Endpoint(self._servers[kind].ready() + "/v1", spec, started=True)
+            process = self._servers[kind]
+        return Endpoint(process.ready() + "/v1", spec, started=True)
 
     def _stop(self, kind):
         with self._guard:
             server = self._servers.pop(kind, None)
+        if self.hardware:
+            self.hardware.selected.pop(kind, None)
         if server:
             server.stop()
 
+    @property
+    def busy(self):
+        return bool(self._active or self._testing or self._warming)
+
+    def configure(self, mode=None):
+        hw = self.hardware
+        with self._lifecycle:
+            if self.busy or self._closed:
+                raise ModelError("models busy")
+            self._testing = True
+            for kind in self.kinds:
+                self._schedule_stop(kind)
+        previous = hw.mode, hw.recommended, hw.checked
+        try:
+            hw.scan(self.specs, force=mode is None)
+            if mode is not None and mode != Backend.AUTO and mode not in hw.available:
+                raise ModelError("backend unavailable")
+            for kind in self.kinds:
+                if self.specs[kind].file and not self.specs[kind].device:
+                    self._stop(kind)
+                    self._endpoints[kind] = None
+            if mode is None:
+                spec = self.specs[ModelKind.LLM]
+                if spec.file and not spec.device:
+                    scores = {}
+                    for device in hw.available.values():
+                        yield device.backend
+                        try:
+                            scores[device.backend] = self._measure(spec, device)
+                        except ModelError:
+                            if self._closed:
+                                raise
+                    if not scores:
+                        raise ModelError("all devices failed")
+                    hw.recommended = min(scores, key=scores.get)
+            else:
+                hw.mode = mode
+            hw.save()
+        except ModelError:
+            hw.mode, hw.recommended, hw.checked = previous
+            raise
+        finally:
+            with self._lifecycle:
+                self._testing = False
+                for kind in self.kinds:
+                    self._schedule_stop(kind)
+                if self._started and not self._closed:
+                    self.start()
+
+    def _measure(self, spec, device):
+        try:
+            endpoint = self._launch(ModelKind.LLM, spec, device)
+            url = endpoint.base.removesuffix("/v1") + "/completion"
+            query = dict(prompt="A short English conversation. " * 12, temperature=0, ignore_eos=True,
+                         cache_prompt=False)
+            post(url, dict(query, n_predict=2), timeout=45)
+            start = time.perf_counter()
+            post(url, dict(query, n_predict=24), timeout=45)
+            return time.perf_counter() - start
+        finally:
+            self._stop(ModelKind.LLM)
+
     def use(self, kind, spec):
-        self._stop(kind)  # a server still loading stops too, so the wait below is short
-        with self._opening[kind]:
-            self._stop(kind)
-            self.specs[kind], self._endpoints[kind] = spec, None
-        if self._started:
-            self._warm(kind)
+        with self._busy(kind):
+            self._stop(kind)  # a server still loading stops too, so the wait below is short
+            with self._opening[kind]:
+                self._stop(kind)
+                if self.hardware and self.specs[kind] != spec:
+                    self.hardware.available = {}
+                self.specs[kind], self._endpoints[kind] = spec, None
+            if self._started and kind in self._wanted:
+                self._warm(kind)
 
     def __enter__(self):
         return self
@@ -120,53 +285,59 @@ class ServerModels:
     def close(self):
         with self._guard:
             self._closed = True
+        with self._lifecycle:
+            for kind in self.kinds:
+                self._schedule_stop(kind)
         for kind in ModelKind:
             self._stop(kind)
 
     def transcribe(self, samples, language=Language.ENGLISH):
-        asr = self._endpoint(ModelKind.ASR)
-        if asr.api == AsrApi.TRANSCRIPTIONS:
-            r = post_form(asr.base + "/audio/transcriptions",
-                          {**asr.extra, "language": language, "response_format": "json"},
-                          {"file": ("speech.wav", wav_bytes(samples))}, headers=asr.headers)
-            return printable(_text(r, "text"))
-        audio = base64.b64encode(wav_bytes(samples)).decode()
-        r = post(asr.base + "/chat/completions", asr.body(
-            temperature=0, max_tokens=TRANSCRIPT_TOKENS,
-            messages=[
-                {"role": "user", "content": [
-                    {"type": "input_audio", "input_audio": {"data": audio, "format": "wav"}}]},
-                # Prefill the model's own header to force the language; accented English can be heard as Chinese.
-                {"role": "assistant", "content": f"language {LANGUAGE_NAMES[language]}<asr_text>"}]),
-            headers=asr.headers)
-        return printable(_answer(r).split("<asr_text>")[-1]).strip()
+        with self._busy(ModelKind.ASR):
+            asr = self._endpoint(ModelKind.ASR)
+            if asr.api == AsrApi.TRANSCRIPTIONS:
+                r = post_form(asr.base + "/audio/transcriptions",
+                              {**asr.extra, "language": language, "response_format": "json"},
+                              {"file": ("speech.wav", wav_bytes(samples))}, headers=asr.headers)
+                return printable(_text(r, "text"))
+            audio = base64.b64encode(wav_bytes(samples)).decode()
+            r = post(asr.base + "/chat/completions", asr.body(
+                temperature=0, max_tokens=TRANSCRIPT_TOKENS,
+                messages=[
+                    {"role": "user", "content": [
+                        {"type": "input_audio", "input_audio": {"data": audio, "format": "wav"}}]},
+                    # Prefill the model's own header to force the language; accented English can be heard as Chinese.
+                    {"role": "assistant", "content": f"language {LANGUAGE_NAMES[language]}<asr_text>"}]),
+                headers=asr.headers)
+            return printable(_answer(r).split("<asr_text>")[-1]).strip()
 
     def chat(self, messages, max_tokens):
-        llm = self._endpoint(ModelKind.LLM)
-        pieces = stream(llm.base + "/chat/completions",
-                        llm.body(CHAT_SLOT, temperature=CHAT_TEMPERATURE, max_tokens=max_tokens, messages=messages),
-                        headers=llm.headers)
-        return (printable(piece) for piece in pieces)
+        with self._busy():
+            llm = self._endpoint(ModelKind.LLM)
+            pieces = stream(llm.base + "/chat/completions",
+                            llm.body(CHAT_SLOT, temperature=CHAT_TEMPERATURE, max_tokens=max_tokens, messages=messages),
+                            headers=llm.headers)
+            yield from (printable(piece) for piece in pieces)
 
     def ask(self, system, user, schema, max_tokens, temperature):
-        llm = self._endpoint(ModelKind.LLM)
-        r = post(llm.base + "/chat/completions", llm.body(
-            CHECK_SLOT, temperature=temperature, max_tokens=max_tokens,
-            messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
-            response_format={"type": "json_schema", "json_schema": {"name": "answer", "schema": schema}}),
-            headers=llm.headers)
-        if cut_short(r):  # asked again, it would stop at about the same place
-            raise Truncated("the answer stopped at its token limit")
-        try:
-            answer = json.loads(_answer(r))
-        except ValueError as e:
-            raise MalformedAnswer(f"not JSON: {e}") from e
-        if not isinstance(answer, dict):
-            raise MalformedAnswer(f"not the JSON object asked for: {answer!r:.80}")
-        # Not every server enforces the schema; an answer that breaks it must not reach the learner's records.
-        if problem := unlike(answer, schema):
-            raise MalformedAnswer(f"{problem}: {answer!r:.80}")
-        return cleaned(answer, schema)
+        with self._busy():
+            llm = self._endpoint(ModelKind.LLM)
+            r = post(llm.base + "/chat/completions", llm.body(
+                CHECK_SLOT, temperature=temperature, max_tokens=max_tokens,
+                messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
+                response_format={"type": "json_schema", "json_schema": {"name": "answer", "schema": schema}}),
+                headers=llm.headers)
+            if cut_short(r):  # asked again, it would stop at about the same place
+                raise Truncated("the answer stopped at its token limit")
+            try:
+                answer = json.loads(_answer(r))
+            except ValueError as e:
+                raise MalformedAnswer(f"not JSON: {e}") from e
+            if not isinstance(answer, dict):
+                raise MalformedAnswer(f"not the JSON object asked for: {answer!r:.80}")
+            # Not every server enforces the schema; an answer that breaks it must not reach the learner's records.
+            if problem := unlike(answer, schema):
+                raise MalformedAnswer(f"{problem}: {answer!r:.80}")
+            return cleaned(answer, schema)
 
 
 TYPES = {"object": dict, "array": list, "string": str, "boolean": bool, "integer": int, "number": (int, float)}
