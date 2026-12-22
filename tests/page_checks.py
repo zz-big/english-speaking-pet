@@ -84,7 +84,10 @@ class Checks(unittest.TestCase):
         shown = "getComputedStyle(document.querySelector('#view .buttons kbd.letter'), '::before').content"
         self.assertEqual(self.js(shown), "none")
         self.js("document.querySelector('.switch').click()")
-        self.assertEqual(self.js(shown), '"\u2325"')
+        self.restore_platform()
+        for mac, prefix in ((False, '"Alt+"'), (True, '"\u2325"')):
+            self.js(f"document.body.classList.toggle('mac', {json.dumps(mac)})")
+            self.assertEqual(self.js(shown), prefix)
         self.assertFalse(key("KeyR", "r"))  # typed
         self.assertFalse(key("KeyG", "\u00a9", altKey=True))  # no button's
         self.assertFalse(key("KeyR", "r", altKey=True, ctrlKey=True))  # AltGr
@@ -94,13 +97,17 @@ class Checks(unittest.TestCase):
 
     def test_the_keys_named_while_typing_fit_their_row(self):
         self.js("document.querySelector('.switch').click()")
+        self.restore_platform()
         for system in ("mac", ""):
             self.js(f"document.body.classList.toggle('mac', {json.dumps(bool(system))})")
             over = self.js("""(() => { const row = document.querySelector('#view .buttons .small');
                 return Math.max(...[...row.children].map((b) => b.getBoundingClientRect().right))
                   - row.getBoundingClientRect().right; })()""")
             self.assertLessEqual(over, 0.5, system)
-        self.js("document.body.classList.add('mac')")
+
+    def restore_platform(self):
+        mac = self.js("document.body.classList.contains('mac')")
+        self.addCleanup(self.js, f"document.body.classList.toggle('mac', {json.dumps(mac)})")
 
     def test_put_away_it_folds_and_the_microphone_stops(self):
         self.pointer(MIC, "pointerdown")
