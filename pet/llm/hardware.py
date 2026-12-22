@@ -1,5 +1,6 @@
 import contextlib
 import json
+import math
 import re
 import shutil
 import subprocess
@@ -39,6 +40,10 @@ def profile(kinds):
     return "+".join(sorted(kinds))
 
 
+def device_keys(plan):
+    return {kind: device.key if device else None for kind, device in plan.items()}
+
+
 def devices(executable):
     try:
         result = subprocess.run([executable, "--list-devices"], capture_output=True, encoding="utf-8",
@@ -62,14 +67,16 @@ class Hardware:
         self.pool = ()
         self.plans = {}
         self.trials = []
+        self.partial = False
+        self.retry_after = 0
         self.selected = {}
         self.mode = Backend.AUTO
         self.recommended = None
         self.checked = ""
-        self.saved = {}
         self.read()
 
     def read(self):
+        self.saved = {}
         try:
             data = json.loads(self.path.read_text(encoding="utf-8"))
             if isinstance(data, dict):
@@ -78,9 +85,13 @@ class Hardware:
         except (OSError, ValueError, KeyError, TypeError):
             pass
 
-    def scan(self, specs, force=False):
+    def scan(self, specs, force=False, refresh=False):
         with self.lock:
+            if refresh:
+                self.read()
             if self.available and not force:
+                if refresh:
+                    self._restore(specs)
                 return
             main = shutil.which("llama-server")
             if not main:
@@ -116,23 +127,35 @@ class Hardware:
                     driver = subprocess.run([smi, "--query-gpu=driver_version", "--format=csv,noheader"],
                                             capture_output=True, timeout=4, **DETACHED)
                     self.signature.append(driver.stdout.decode("ascii", "replace").strip())
-            if not force and self.saved.get("signature") == self.signature:
-                self.checked = str(self.saved.get("checked", ""))
-                self.recommended = next((b for b in self.available if b == self.saved.get("recommended")), None)
-                self.plans = self._restore_plans()
-                self.trials = self.saved.get("trials", [])
-            else:
-                self.recommended = None
-                self.plans, self.trials = {}, []
-                self.checked = self.clock.now().astimezone(self.clock.zone()).date().isoformat()
+            self._restore(specs)
 
-    def _restore_plans(self):
+    def _restore(self, specs):
+        data = self.saved if self.saved.get("signature") == self.signature else {}
+        today = self.clock.now().astimezone(self.clock.zone()).date().isoformat()
+        self.checked = str(data.get("checked", today))
+        self.plans = self._restore_plans(data.get("plans"), specs)
+        trials = data.get("trials")
+        self.trials = [r for r in trials if isinstance(r, dict)] if isinstance(trials, list) else []
+        self.partial = data.get("partial") is True
+        retry = data.get("retry_after")
+        self.retry_after = retry if isinstance(retry, (int, float)) and math.isfinite(retry) else 0
+        self.recommended = next((b for b in self.available if b == data.get("recommended")), None)
+
+    def _restore_plans(self, saved, specs):
         by_key = {d.key: d for d in self.pool}
-        try:
-            return {name: {ModelKind(k): by_key[v] if v else None for k, v in plan.items()}
-                    for name, plan in self.saved.get("plans", {}).items()}
-        except (KeyError, TypeError, ValueError, AttributeError):
-            return {}
+        plans = {}
+        if not isinstance(saved, dict):
+            return plans
+        for name, raw in saved.items():
+            if not isinstance(raw, dict) or not raw or profile(raw) != name:
+                continue
+            try:
+                plan = {ModelKind(k): by_key[v] if v is not None else None for k, v in raw.items()}
+                if all(specs[k].file and bool(specs[k].device) == (d is None) for k, d in plan.items()):
+                    plans[name] = plan
+            except (KeyError, TypeError, ValueError):
+                continue
+        return plans
 
     def free_memory(self):
         executables = {d.executable for d in self.pool if d.backend != Backend.CPU}
@@ -162,10 +185,12 @@ class Hardware:
         except OSError:
             return None
 
-    def save(self):
-        plans = {name: {k: d.key if d else None for k, d in plan.items()} for name, plan in self.plans.items()}
+    def save(self, **changes):
+        plans = changes.pop("plans", self.plans)
+        plans = {name: device_keys(plan) for name, plan in plans.items()}
         data = dict(mode=self.mode, checked=self.checked, signature=self.signature, recommended=self.recommended,
-                    plans=plans, trials=self.trials)
+                    plans=plans, trials=self.trials, partial=self.partial, retry_after=self.retry_after)
+        data.update(changes)
         tmp = None
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -181,13 +206,35 @@ class Hardware:
                 with contextlib.suppress(OSError):
                     tmp.unlink(missing_ok=True)
 
+    def set_mode(self, mode):
+        self.save(mode=mode)
+        self.mode = mode
+
+    def record(self, winners, trials, partial=True):
+        device = winners.get(profile([ModelKind.LLM]), {}).get(ModelKind.LLM)
+        recommended = device.backend if device else None
+        checked = self.clock.now().astimezone(self.clock.zone()).date().isoformat()
+        trials = trials.copy()
+        self.save(plans=winners, trials=trials, checked=checked, recommended=recommended,
+                  partial=partial, retry_after=0)
+        self.plans, self.trials = winners.copy(), trials
+        self.recommended, self.checked = recommended, checked
+        self.partial, self.retry_after = partial, 0
+
+    def defer_retry(self, seconds):
+        retry = self.clock.now().timestamp() + seconds
+        self.save(retry_after=retry)
+        self.retry_after = retry
+
     def preferred(self, kind, kinds):
         if self.mode != Backend.AUTO:
             return self.available.get(self.mode)
         return self.plans.get(profile(kinds), {}).get(kind)
 
     def invalidate(self, kinds):
-        self.plans.pop(profile(kinds), None)
+        name = profile(kinds)
+        self.plans.pop(name, None)
+        self.trials = [t for t in self.trials if t.get("profile") != name]
         with contextlib.suppress(ModelError):
             self.save()
 

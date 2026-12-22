@@ -1,4 +1,5 @@
 import datetime as dt
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -61,6 +62,28 @@ class Acceleration(unittest.TestCase):
         hw.scan(self.models.specs)
         self.assertEqual(hw.mode, Backend.AUTO)
         self.assertEqual(next(hw.candidates()).id, "none")
+
+    def test_failed_checkpoint_keeps_the_last_saved_plan(self):
+        k = ModelKind.LLM
+        self.hw.scan(self.models.specs)
+        self.hw.record({"llm": {k: self.gpu}}, [], partial=False)
+        with patch.object(Path, "replace", side_effect=OSError("disk full")), self.assertRaises(ModelError):
+            self.hw.record({"llm": {k: self.hw.available[Backend.CPU]}}, [])
+        self.assertEqual(self.hw.preferred(k, [k]), self.gpu)
+        self.assertFalse(self.hw.partial)
+        self.assertEqual(self.hw.recommended, Backend.VULKAN)
+
+    def test_invalid_joint_plan_cannot_hide_a_valid_text_plan(self):
+        k = ModelKind.LLM
+        self.hw.scan(self.models.specs)
+        self.hw.record({"llm": {k: self.gpu}}, [], partial=False)
+        data = json.loads(self.path.read_text(encoding="utf-8"))
+        data["plans"]["asr+llm"] = {"llm": self.gpu.key}
+        data["trials"] = None
+        self.path.write_text(json.dumps(data), encoding="utf-8")
+        self.hw.scan(self.models.specs, refresh=True)
+        self.assertEqual(self.hw.plans, {"llm": {k: self.gpu}})
+        self.assertEqual(self.hw.trials, [])
 
     def test_failed_device_falls_back_to_cpu(self):
         with patch.object(self.models, "_launch", side_effect=[ModelError("failed"), object()]) as launch:
