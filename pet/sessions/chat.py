@@ -102,7 +102,7 @@ class Chatting:
         self.said: list[LearnerLine] = []
         self.chinese = LastLine(models, background, self.name)
         self.checker = Checker(models, desk.turns, background, chosen.correct)
-        self.remembering = Remembering(models, self.learner, desk.clock, background)
+        self.remembering = Remembering(models, self.learner, desk.turns, desk.clock, background)
 
     @property
     def _last(self):
@@ -119,6 +119,10 @@ class Chatting:
         self.models.ensure()  # here, not in the events: a model that cannot start is told before the chat shows
         return self._opening()
 
+    def _unremembered(self):
+        since = self.desk.clock.now() - dt.timedelta(days=coach.LEFT_DAYS)
+        return [(x.text, x.turn_id) for x in self.desk.turns.unremembered(since, coach.LEFT_LINES)]
+
     def _earlier_line(self):
         since = self.desk.clock.now() - dt.timedelta(days=coach.EARLIER_DAYS)
         lines = [x for x in self.openings.earlier_lines(since) if not LOST.fullmatch(" ".join(words(x.text)))]
@@ -134,6 +138,7 @@ class Chatting:
             yield e
         if not failed:  # a topic is used up only by an opening that was heard
             self.openings.opened_with(self.topic, self.earlier)
+            self.remembering.catch_up(self._unremembered())
 
     def turn(self, text, voice, asr_ms=None, started=None):
         started = time.perf_counter() if started is None else started

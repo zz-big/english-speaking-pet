@@ -4,7 +4,8 @@ from typing import TYPE_CHECKING
 
 from ..core.model import CallOutcome, CallStat, CardState, EarlierLine, ExerciseStat, Forgotten, Overruled, Tech
 from ..core.profile import Decision, Observation
-from ..core.rules import ERROR_KINDS, KNOWN, SLOTS, DecisionKind, ErrorKind, FactStatus, Grade, Result, Slot
+from ..core.rules import (
+    ERROR_KINDS, KNOWN, SLOTS, DecisionKind, ErrorKind, FactStatus, Grade, Result, Slot, TurnKind)
 from . import sql
 from .rows import as_time, stamp, timed, values_of
 
@@ -19,8 +20,21 @@ class SqlTurnLog:
         self.db = db
 
     def log_turn(self, kind, heard, voice, asr_ms=None, reply="", first_sound_ms=None):
-        return self.db.run(sql.ADD_TURN, self.db.now(), kind, heard, int(voice), asr_ms, reply,
-                           first_sound_ms).lastrowid
+        with self.db.transaction():
+            turn_id = self.db.run(sql.ADD_TURN, self.db.now(), kind, heard, int(voice), asr_ms, reply,
+                                  first_sound_ms).lastrowid
+            if kind == TurnKind.CHAT:
+                self.db.run(sql.ADD_UNREMEMBERED, turn_id)
+        return turn_id
+
+    def unremembered(self, since, most):
+        rows = self.db.all(sql.UNREMEMBERED, stamp(since), most)
+        return [EarlierLine(r["turn_id"], as_time(r["at"]), r["text"]) for r in reversed(rows)]
+
+    def remembered(self, turn_ids):
+        with self.db.transaction():
+            for turn_id in turn_ids:
+                self.db.run(sql.REMEMBERED, turn_id)
 
     def mark_misheard(self, turn_id):
         self.db.run(sql.MISHEARD, turn_id)

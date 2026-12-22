@@ -45,6 +45,8 @@ CREATE TABLE IF NOT EXISTS turn (
   id INTEGER PRIMARY KEY, at TEXT NOT NULL, kind TEXT NOT NULL,
   heard TEXT NOT NULL, reply TEXT NOT NULL DEFAULT '', voice INTEGER NOT NULL,
   asr_ms INTEGER, first_sound_ms INTEGER, misheard INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS unremembered (  -- chat turns not yet gone through for facts about the learner
+  turn_id INTEGER PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS correction (
   id INTEGER PRIMARY KEY, at TEXT NOT NULL, heard TEXT NOT NULL, corrected TEXT NOT NULL,
   vote TEXT NOT NULL);
@@ -303,6 +305,15 @@ ADD_TURN = """
 INSERT INTO turn (at, kind, heard, voice, asr_ms, reply, first_sound_ms)
 VALUES (?, ?, ?, ?, ?, ?, ?)
 """
+ADD_UNREMEMBERED = "INSERT INTO unremembered (turn_id) VALUES (?)"
+UNREMEMBERED = """
+SELECT id AS turn_id, at, heard AS text
+  FROM unremembered JOIN turn ON turn.id = turn_id
+ WHERE misheard = 0 AND at >= ?
+ ORDER BY id DESC
+ LIMIT ?
+"""
+REMEMBERED = "DELETE FROM unremembered WHERE turn_id = ?"
 MISHEARD = "UPDATE turn SET misheard = 1 WHERE id = ?"
 ADD_CORRECTION = "INSERT INTO correction (at, heard, corrected, vote) VALUES (?, ?, ?, ?)"
 TURNS = "SELECT kind, misheard, COUNT(*) AS n FROM turn WHERE voice = 1 GROUP BY kind, misheard"

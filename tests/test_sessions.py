@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 
 from pet.agent.runtime import RETRY_TEMPERATURE, Runner
 from pet.storage.store import Database
-from pet.core import context, profile
+from pet.core import coach, context, profile
 from pet.core.agenda import Agenda
 from pet.core.model import Item, Memory, Term
 from pet.core.ports import BackupError, MalformedAnswer, ModelError, Truncated
@@ -405,6 +405,39 @@ class Planning(SessionCase):
         self.assertEqual(self.chat().earlier.text, "I bought a very small red bike.")
         self.clock.at = at + dt.timedelta(days=120)
         self.assertIsNone(self.chat().earlier)
+
+    def unremembered(self):
+        since = self.clock.now() - dt.timedelta(days=100)
+        return [x.text for x in self.records.turns.unremembered(since, 100)]
+
+    def test_a_chat_closed_before_its_end_is_remembered_by_the_next(self):
+        def values():
+            return [o.value for o in self.records.profile.observations()]
+        s = self.chat()
+        list(s.open())
+        for text in ("I am a nurse.", "High."):
+            list(s.turn(text, voice=False))
+        s.undo()  # misheard: never gone through
+        s.close()
+        self.assertEqual(self.unremembered(), ["I am a nurse."])
+        list(self.chat(fail=("facts",)).open())
+        self.assertEqual((self.unremembered(), values()), (["I am a nurse."], []))  # left for another time
+        s = self.chat(facts=[("job", "nurse", "now", "I am a nurse")])
+        list(s.open())
+        self.assertEqual((self.unremembered(), values()), ([], ["nurse"]))  # with nothing asked
+        list(s.turn("It was fun.", voice=False))
+        self.assertEqual(self.unremembered(), ["It was fun."])
+        s.remembered()
+        self.assertEqual(self.unremembered(), [])
+
+    def test_how_far_back_an_unfinished_chat_is_remembered(self):
+        for _ in range(coach.LEFT_LINES + 1):
+            self.records.turns.log_turn("chat", "Hi.", False)
+        list(self.chat().open())
+        self.assertEqual(len(self.unremembered()), 1)
+        self.clock.at = self.clock.now() + dt.timedelta(days=coach.LEFT_DAYS, hours=1)
+        list(self.chat().open())
+        self.assertEqual(len(self.unremembered()), 1)  # too long ago
 
     def test_a_model_that_cannot_start_is_told_on_opening(self):
         s = self.chat()

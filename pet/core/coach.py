@@ -11,6 +11,7 @@ MISSED_MOST = 3  # of a round of translations, the rest new
 CHAT_TARGETS = 5
 FOCUS_AFTER = 2  # times in the last 30 days before a kind of mistake is practised on purpose
 TOPIC_GAP = 3  # chats before the same thing about the learner opens one again
+LEFT_DAYS, LEFT_LINES = 7, 20  # how far back a chat closed before its end is still gone through
 EARLIER_DAYS = 30  # how far back a line the learner said can open a chat
 SAME_CHAT = dt.timedelta(hours=1)  # lines this near are taken to be about the same things
 TELLING = range(5, 41)  # words: a shorter line says too little to ask about

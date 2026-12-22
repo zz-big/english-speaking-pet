@@ -2,7 +2,7 @@ from dataclasses import dataclass
 
 from ..agent import memory
 from ..core.clock import Clock
-from ..core.ports import ModelError
+from ..core.ports import ModelError, TurnLog
 from ..core.profile import Fact, Observation, Proposal
 from .about_learner import AboutLearner
 from .background import Background
@@ -17,8 +17,9 @@ class Remembered:
 class Remembering:
     """What the learner said about themselves goes into the log; what it changes waits for their answer."""
 
-    def __init__(self, models, learner: AboutLearner, clock: Clock, background: Background):
-        self.models, self.learner, self.clock, self.background = models, learner, clock, background
+    def __init__(self, models, learner: AboutLearner, turns: TurnLog, clock: Clock, background: Background):
+        self.models, self.learner, self.turns, self.clock = models, learner, turns, clock
+        self.background = background
         self.job = None
 
     def start(self, said: list[tuple[str, int]]):
@@ -26,12 +27,18 @@ class Remembering:
         if said and self.job is None:
             self.job = self.background.submit(self._remember, said)
 
+    def catch_up(self, said):
+        """From chats closed before their end. What it changes is asked with the rest, at the end of this one."""
+        if said:
+            self.background.submit(self._remember, said)
+
     def _remember(self, said):
         found = memory.extract(self.models, self.clock.day().isoformat(), self.learner.known(),
                                [text for text, _ in said])
         at = self.clock.now()
         learned = self.learner.learn([Observation(0, at, slot, value, status, date, said[line][0], said[line][1])
                                       for slot, value, status, date, line in found])
+        self.turns.remembered([turn_id for _, turn_id in said])
         return Remembered(learned, self.learner.waiting())
 
     def result(self) -> Remembered | None:

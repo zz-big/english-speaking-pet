@@ -222,6 +222,12 @@ class TurnLog(Protocol):
 
     def mark_misheard(self, turn_id: int) -> None: ...
 
+    def unremembered(self, since: dt.datetime, most: int) -> list[EarlierLine]:
+        """The newest chat lines since then not yet gone through for what the learner said about themselves, oldest
+        first, less what was misheard."""
+
+    def remembered(self, turn_ids: list[int]) -> None: ...
+
     def done_since(self, since: dt.datetime) -> dict[str, int]:
         """Sentences translated and chat turns since then."""
 
