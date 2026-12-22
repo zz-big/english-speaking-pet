@@ -35,7 +35,9 @@ from pet.sessions import factory
 from pet.sessions.background import Inline
 from pet.sessions.exercises import choose
 from pet.storage.store import Database
-from pet.texts import Common, Input
+from pet.texts import App as App_
+from pet.texts import Common, Input, Menu
+from pet.texts import Tray as TrayText
 from pet.voice.say import SayVoice
 from support import answered, folder, to_translate, without_folder
 from test_screens import NOW, SNAPSHOTS, chat_models, library
@@ -540,6 +542,16 @@ class Listening(unittest.TestCase):
         self.assertEqual([m["note"]["text"] for m in sent if "note" in m], [Input.longest.format(n=0.01)])
 
 
+class Counting(unittest.TestCase):
+    def test_the_cat_counts_the_new_words_left_and_nothing_put_off(self):
+        table = [  # new, to review, to practise, next step: the number, what it says
+            (30, 0, 0, "study", 30, App_.nudge.format(n=30)), (28, 60, 90, "study", 28, App_.nudge.format(n=28)),
+            (0, 60, 90, "study", 0, App_.nudge_step.format(step=Menu.study)), (0, 0, 0, None, 0, "")]
+        for new, due, tests, step, left, say in table:
+            day = types.SimpleNamespace(new=new, due=due, tests=tests, to_say=5, next=step)
+            self.assertEqual(views.pet(day), {"left": left, "say": say, "done": step is None})
+
+
 class Resting(unittest.TestCase):
     def test_an_answer_being_read_stays(self):
         page = Page(lambda message: None)
@@ -763,6 +775,13 @@ class MenuBar(unittest.TestCase):
         self.tray._pick("go:stats")
         self.assertFalse(self.tray.hidden)
         self.assertEqual(self.tray.page.wait("pet_hidden").value, True)
+
+    def test_the_menu_says_what_is_left_of_the_day(self):
+        for pet, line in (({"left": 28, "say": "", "done": False}, TrayText.left.format(n=28)),
+                          ({"left": 0, "say": "Next.", "done": False}, "Next."),
+                          ({"left": 0, "say": "", "done": True}, TrayText.done)):
+            self.tray.page.pet_state = pet
+            self.assertEqual(self.tray._rows()[0][0], line)
 
     def test_put_away_it_can_always_be_called_back(self):
         for seen in (True, False):

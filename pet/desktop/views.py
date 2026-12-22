@@ -66,10 +66,10 @@ def quiz(name, greeting, asked=None, step=None, picked=None, right=None):
 
 
 def pet(v: MenuView):
-    """What the pet shows of the day: how much is left, what it says to remind the learner, whether it is done."""
-    left = v.new + v.due + v.tests + v.to_say
-    say = App.nudge.format(n=left) if left else App.nudge_step.format(step=getattr(Menu, v.next)) if v.next else ""
-    return {"left": left, "say": say, "done": v.next is None}
+    """What the pet shows of the day: the new words left, what it says to remind the learner, whether it is done.
+    Reviews are not counted: what was put off would pile up on the cat."""
+    say = App.nudge.format(n=v.new) if v.new else App.nudge_step.format(step=getattr(Menu, v.next)) if v.next else ""
+    return {"left": v.new, "say": say, "done": v.next is None}
 
 
 def memory_parts(s: StatsView):

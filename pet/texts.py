@@ -95,7 +95,7 @@ class App:
     type_here = "打字"
     current = "当前"
     fold = "收起"
-    nudge = "来练 {n} 个？"
+    nudge = "来学 {n} 个新词？"
     nudge_step = "该{step}了"
     greetings = {"morning": ("Morning! {name} here. Quick one?", "早！我是 {name}，来一题？"),
                  "quick": ("Quick one?", "来一题？"),
@@ -112,7 +112,7 @@ class App:
 
 class Tray:
     """The cat in the menu bar."""
-    left = "今天还剩 {n} 个"
+    left = "今天还剩 {n} 个新词"
     done = "今天都做完了"
     show = "显示 {name}"
     hide = "隐藏 {name}"

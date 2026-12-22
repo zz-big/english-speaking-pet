@@ -114,7 +114,8 @@ class Tray:
         if minutes not in REMINDERS:
             remind.append((T.minutes.format(n=minutes), f"remind:{minutes}", True, True, ""))
         left = pet.get("left", 0)
-        return [(T.left.format(n=left) if left else T.done, "", False, False, ""),
+        rest = T.done if pet.get("done", True) else pet["say"]
+        return [(T.left.format(n=left) if left else rest, "", False, False, ""),
                 (in_chinese(T.show if self.hidden else T.hide, framed.get("name", "")),
                  "hide", False, True, "h"),
                 (T.today, "go:today", False, settled and not pet.get("done", False), ""),
