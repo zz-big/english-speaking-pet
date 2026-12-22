@@ -1230,7 +1230,7 @@ const app = (() => {
         return el("p", { class: `aside-line ${l.who}`, text: l.text });
       };
       const log = el("div", { class: "log" }, v.lines.map(bubble));
-      const thinking = el("p", { class: "aside-line", role: "status", text: v.thinking });
+      const thinking = el("p", { class: "aside-line pet", role: "status", text: v.thinking });
       let replying = null; // the friend's line coming in
       eventHandler = (e) => {
         if (e.kind === "said") {

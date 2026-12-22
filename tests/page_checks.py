@@ -235,6 +235,8 @@ class Checks(unittest.TestCase):
         self.listening(False)
         self.receive(event={"kind": "said", "text": "Hi!"})
         self.assertIn(views.App.thinking, self.js("document.querySelector('.log').textContent"))
+        self.assertEqual(self.js("""document.querySelector('.log [role=status]').getBoundingClientRect().left
+            - document.querySelector('.said.pet').getBoundingClientRect().left"""), 0)  # on the friend's side
         self.receive(event={"kind": "reply"})
         self.assertIn(views.App.thinking, self.js("document.querySelector('.log').textContent"))
         self.assertFalse(self.js("!!document.querySelector('.said.pet p:empty')"))

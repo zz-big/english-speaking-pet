@@ -586,6 +586,7 @@ button.chip:hover { border-color: var(--ink); }
 .said.you { align-self: flex-end; background: var(--ink); color: var(--bg); }
 .said.pet { align-self: flex-start; }
 .aside-line { margin: -2px 0 0; align-self: flex-end; font-size: 11px; color: var(--soft); text-align: right; }
+.aside-line.pet { align-self: flex-start; text-align: left; }
 .aside-line.good { color: var(--good); }
 .aside-line.bad { color: var(--bad); }
 .chat .talk { flex: none; flex-direction: row; gap: 6px; }
