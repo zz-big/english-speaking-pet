@@ -187,6 +187,31 @@ class Speech(unittest.TestCase):
         self.assertIsNotNone(second._proc.poll())
 
 
+    def test_out_of_sight_nothing_is_said(self):
+        voice = SayVoice(mute=True)
+        voice.prepare(False, False)
+        with mock.patch.object(voice, "_queue") as queue:
+            voice.say("Hello.")
+            queue.put.assert_not_called()
+            voice.prepare(True, True)
+            voice.say("Hello.")
+            queue.put.assert_called_once()
+
+    def test_a_microphone_unplugged_is_looked_for_again(self):
+        found = iter([["first"], ["second"]])
+
+        def record(source):
+            if source == ["first"] and gone:
+                raise MicrophoneError("gone")
+            return source
+        gone = False
+        mic = FfmpegMicrophone(find=lambda: next(found))
+        with mock.patch("pet.voice.audio.Recording", record):
+            self.assertEqual([mic.start(), mic.start()], [["first"], ["first"]])
+            gone = True
+            self.assertEqual([mic.start(), mic.start()], [["second"], ["second"]])
+
+
 class Windows(unittest.TestCase):
     """What runs only on Windows, tested here on its parts that do not need it."""
 
@@ -273,7 +298,7 @@ class Windows(unittest.TestCase):
             voice = SapiVoice()
             self.addCleanup(voice.close)
             start.assert_not_called()
-            voice.prepare(True)
+            voice.prepare(True, True)
             voice._queue.join()
             start.assert_called_once()
             for _ in range(100):
@@ -281,8 +306,8 @@ class Windows(unittest.TestCase):
                     break
                 time.sleep(0.01)
             self.assertIsNone(voice._proc)
-            voice.prepare(True)
-            voice.prepare(False)
+            voice.prepare(True, True)
+            voice.prepare(False, False)
             voice.say("Late reply")
             voice._queue.join()
             self.assertEqual(start.call_count, 2)

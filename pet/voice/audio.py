@@ -16,12 +16,17 @@ AVFOUNDATION = ["-f", "avfoundation", "-i", ":default"]  # macOS
 class FfmpegMicrophone:
     def __init__(self, input="", find=lambda: AVFOUNDATION):
         """`input` is ffmpeg's arguments for the microphone; empty: what `find` returns, asked at the first
-        recording."""
-        self.source, self._find = shlex.split(input), find
+        recording and again once that one is gone."""
+        self.given, self._find, self._found = shlex.split(input), find, None
 
     def start(self):
-        self.source = self.source or self._find()
-        return Recording(self.source)
+        if self.given:
+            return Recording(self.given)
+        if self._found:
+            with contextlib.suppress(MicrophoneError):
+                return Recording(self._found)
+        self._found = self._find()
+        return Recording(self._found)
 
     @staticmethod
     def quality(samples):

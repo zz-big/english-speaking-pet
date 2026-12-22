@@ -195,7 +195,7 @@ dictionary/ ──校验──► 生成 ──► data/content.db   只读，�
 - 内置对话模型跑在 llama-server 上，两个通道各 8,192 token，分别用于聊天和检查，判分不用排在回复后面。
 - `config.toml` 可以列出其他后端：模型文件、OpenAI 兼容服务或云端服务（语音识别还可以用 `/audio/transcriptions`）。由 `app.py` 构建选中的那个，其他模块都不知道用的是哪个。
 - 生命周期：终端启动时在后台加载本地模型。桌面端按页面预热，聊天和翻译用对话模型，使用语音输入时再预热识别模型，聊天开场只等对话模型。其他任务按请求加载。每个模型分别计时，使用中的页面空闲 5 分钟、离开相关功能 30 秒、收起或隐藏小猫 2 秒后释放。正在执行的请求结束后才计时。使用 URL 的模型不启动进程。
-- 请求早于模型加载完成时会提示正在加载；窗口里写在标题栏，加载完就消失，不盖住内容。切换模型会停止旧服务，退出程序时停止所有服务，包括还在加载的。关闭窗口、退出终端版、Ctrl+C、SIGHUP 和 SIGTERM 都会清理，Windows 的进程清理见第 8 节。
+- 请求早于模型加载完成时会提示正在加载；窗口里写在标题栏，加载完就消失，不盖住内容。切换模型会停止旧服务，不再换设备重试；服务自己退出的，下次用到时重新启动。退出程序时停止所有服务，包括还在加载的。关闭窗口、退出终端版、Ctrl+C、SIGHUP 和 SIGTERM 都会清理，Windows 的进程清理见第 8 节。
 - 桌面版首次启动本地模型时，`llm/hardware.py` 枚举当前程序可用的设备，优先 CUDA、Metal、Vulkan，最后使用 CPU。启动失败依次回退。设备、程序或模型变化时旧测速结果失效，CUDA 可用时也核对 NVIDIA 驱动版本。模式和测速推荐保存在用户目录的 `hardware.json`，不进入学习记录。只有用户点重新检测才逐个加载后端，预热后比较相同样例的耗时。
 - 显存：llama-server 启动时按空闲显存决定把模型的多少放进显卡，其余留给 CPU。Windows 上两个模型依次加载，先对话、后语音识别，否则两边会把同一份空闲显存都算成自己的。自动分配不合适时，在 `config.toml` 里用 `device` 指定。
 
@@ -233,7 +233,7 @@ macOS 和 Windows 的功能和数据一致，Linux 只有终端版。Windows 上
 | 差别 | macOS | Windows | 在哪 |
 |---|---|---|---|
 | 终端按键 | `termios` 进入 cbreak，`select` 等待超时 | ctypes 调 `SetConsoleMode`：关掉行输入和回显，打开 VT 输入，于是方向键和括号粘贴读到的序列和 macOS 相同，解析共用；用 `ReadConsoleW` 读（按字节读会受代码页影响，丢掉中文），超时靠 `msvcrt.kbhit` 轮询；旧的控制台宿主要打开 VT 输出才认颜色。需要 Windows Terminal（Windows 11 自带） | `cli/console.py`（只读原始按键），解析和显示仍在 `cli/ui.py` |
-| 录音 | ffmpeg `-f avfoundation -i :default` | ffmpeg `-f dshow -i audio=<设备名>`：dshow 没有"默认设备"，第一次录音时用 ffmpeg 列出的第一个音频输入（新旧两种列表格式都认）；要换就设 `PET_MIC`。设备自己的缓冲常有半秒，所以指定一个小的，开始录音更快 | 录音共用 `voice/audio.py`，找麦克风在 `voice/dshow.py`，`app.py` 选 |
+| 录音 | ffmpeg `-f avfoundation -i :default` | ffmpeg `-f dshow -i audio=<设备名>`：dshow 没有"默认设备"，第一次录音时用 ffmpeg 列出的第一个音频输入（新旧两种列表格式都认），它打不开了就重新找一次；要换就设 `PET_MIC`。设备自己的缓冲常有半秒，所以指定一个小的，开始录音更快 | 录音共用 `voice/audio.py`，找麦克风在 `voice/dshow.py`，`app.py` 选 |
 | 朗读 | `say` | 进入语音输入页或首次朗读时启动 PowerShell，复用系统的 `System.Speech` 英语语音。播放当前句时提前合成后续句，裁短首尾静音后交给 waveOut 顺序播放。打断时清空播放队列，丢弃旧轮次的合成结果。空闲约 30 秒后退出，收起或隐藏小猫时直接释放 | `voice/say.py`；`voice/sapi.py`、`voice/waveout.py` |
 | 子进程 | `start_new_session`：终端里的 Ctrl+C 不会打断 llama-server、ffmpeg 和朗读 | `CREATE_NEW_PROCESS_GROUP`，作用相同；`CREATE_NO_WINDOW` 不弹出控制台窗口 | `core/process.py` 的 `DETACHED` |
 | 退出 | SIGHUP、SIGTERM 转成正常退出，走 `with models` 的清理。被强制结束时来不及清理，所以 llama-server 的输入接一根只有软件握着的管道，软件一没，管道关闭，它就跟着结束（`core/process.py` 的 `ending_with_us`） | 没有 SIGHUP，关掉控制台时来不及清理：软件启动时把自己放进一个"最后一个句柄关闭就结束全部进程"的 Job Object，之后启动的子进程都在里面，软件不管怎么退出它们都跟着结束 | `app.py` |

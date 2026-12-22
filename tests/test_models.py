@@ -158,6 +158,9 @@ class ModelFailures(unittest.TestCase):
             def ready(self):
                 return "http://127.0.0.1:1"
 
+            def running(self):
+                return True
+
             def stop(self):
                 events.append(("stop", self.name))
         return events, mock.patch("pet.llm.models.LlamaServer", Fake)
@@ -242,6 +245,21 @@ class ModelFailures(unittest.TestCase):
             models.ensure()
             self.assertEqual(events, [("start", "llm"), ("stop", "llm"), ("start", "llm")])
 
+    def test_a_server_that_died_is_started_again(self):
+        events, fake = self.fake_servers()
+        with fake, ServerModels({ModelKind.LLM: Model(file=Path("l"))}, Path("logs")) as models:
+            models.ensure()
+            models._servers[ModelKind.LLM].running = lambda: False
+            models.ensure()
+            self.assertEqual(events, [("start", "llm"), ("stop", "llm"), ("start", "llm")])
+
+    def test_a_server_that_never_gets_ready_is_not_left_running(self):
+        events, fake = self.fake_servers()
+        with fake as server, ServerModels({ModelKind.LLM: Model(file=Path("l"))}, Path("logs")) as models:
+            with mock.patch.object(server, "ready", side_effect=ModelError("no room")), self.assertRaises(ModelError):
+                models.ensure()
+            self.assertEqual(events, [("start", "llm"), ("stop", "llm")])
+
     def in_turn(self, fails):
         """What started and got ready, speech being asked for while the chat model still loads."""
         events, loaded = [], threading.Event()
@@ -258,6 +276,9 @@ class ModelFailures(unittest.TestCase):
                     if fails:
                         raise ModelError("no room")
                 return "http://127.0.0.1:1"
+
+            def running(self):
+                return True
 
             def stop(self):
                 pass
@@ -305,6 +326,9 @@ class ModelFailures(unittest.TestCase):
             def ready(self):
                 release.wait(5)
                 return "http://127.0.0.1:1"
+
+            def running(self):
+                return True
 
             def stop(self):
                 release.set()

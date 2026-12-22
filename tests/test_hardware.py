@@ -66,6 +66,27 @@ class Acceleration(unittest.TestCase):
         self.assertEqual(launch.call_count, 2)
         self.assertEqual(self.hw.selected[ModelKind.LLM].backend, Backend.CPU)
 
+    def test_a_model_changed_while_it_loads_is_not_tried_on_the_next_device(self):
+        started = []
+
+        class Slow:
+            def __init__(self, *args, **server):
+                started.append(args[1])
+
+            def ready(self):
+                models._stop(ModelKind.LLM)  # as `use` does first, from the settings page's thread
+                raise ModelError("stopped")
+
+            def running(self):
+                return True
+
+            def stop(self):
+                pass
+        models = self.models
+        with patch("pet.llm.models.LlamaServer", Slow), self.assertRaises(ModelError):
+            models.ensure()
+        self.assertEqual(started, [self.root / "m"])
+
     def test_retest_cannot_interrupt_a_stream(self):
         with patch.object(self.models, "_launch", return_value=Mock(base="http://local")), \
                 patch("pet.llm.models.stream", return_value="ab"):

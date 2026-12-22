@@ -113,8 +113,11 @@ class LlamaServer:
             except OSError:
                 time.sleep(0.1)
 
+    def running(self):
+        return self.proc.poll() is None
+
     def stop(self):
-        if self.proc.poll() is None:
+        if self.running():
             self.proc.terminate()
             self.proc.stdin.close()
             try:

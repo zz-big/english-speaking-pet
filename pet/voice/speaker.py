@@ -14,6 +14,7 @@ class Speaker:
         self._lock = threading.Lock()
         self._proc = None
         self._turn = 0
+        self._hidden = False
         threading.Thread(target=self._work, daemon=True).start()
 
     def _work(self):
@@ -33,7 +34,8 @@ class Speaker:
             finally:
                 self._queue.task_done()
 
-    def prepare(self, visible, warm=False):
+    def prepare(self, visible, warm):
+        self._hidden = not visible
         if not visible:
             self.stop()
 
@@ -44,7 +46,7 @@ class Speaker:
         raise NotImplementedError
 
     def say(self, text):
-        if text.strip():
+        if text.strip() and not self._hidden:
             self._queue.put((self._turn, text.strip()))
 
     def speaking(self):

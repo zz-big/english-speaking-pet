@@ -22,6 +22,10 @@ AWAY_SECONDS = 30
 IDLE_SECONDS = 300
 
 
+class Stopped(ModelError):
+    """The app stopped a server while it loaded: no reason to try another device."""
+
+
 class Endpoint:
     def __init__(self, base, spec, started):
         self.base, self.started = base, started
@@ -150,6 +154,9 @@ class ServerModels:
                 told = True
             lock.acquire()
         try:
+            if self._died(kind):
+                self._stop(kind)
+                self._endpoints[kind] = None
             if not self._endpoints[kind]:
                 spec = self.specs[kind]
                 if spec.file and not quiet and not told:
@@ -162,6 +169,10 @@ class ServerModels:
             if told:
                 self.on_load(False)
 
+    def _died(self, kind):
+        server = self._servers.get(kind)
+        return bool(self._endpoints[kind] and server and not server.running())
+
     def _open(self, kind, spec):
         if not spec.file:
             return Endpoint(spec.url, spec, started=False)
@@ -172,9 +183,10 @@ class ServerModels:
         for device in hw.candidates():
             try:
                 endpoint = self._launch(kind, spec, device)
+            except Stopped:
+                raise
             except ModelError:
-                self._stop(kind)
-                if device.backend == Backend.CPU or self._closed:
+                if device.backend == Backend.CPU:
                     raise
             else:
                 hw.selected[kind] = device
@@ -191,10 +203,16 @@ class ServerModels:
             server["executable"] = device.executable
         with self._guard:
             if self._closed:
-                raise ModelError("the app is closing")
+                raise Stopped("the app is closing")
             self._servers[kind] = LlamaServer("-m", spec.file, *args, log_path=self.logs / f"{kind}.log", **server)
             process = self._servers[kind]
-        return Endpoint(process.ready() + "/v1", spec, started=True)
+        try:
+            return Endpoint(process.ready() + "/v1", spec, started=True)
+        except ModelError as e:
+            if self._servers.get(kind) is not process:
+                raise Stopped(str(e)) from e
+            self._stop(kind)
+            raise
 
     def _stop(self, kind):
         with self._guard:

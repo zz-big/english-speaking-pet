@@ -101,7 +101,7 @@ class SapiVoice:
             raise OSError("incomplete speech")
         return speech_audio(pcm)
 
-    def prepare(self, visible, warm=True):
+    def prepare(self, visible, warm):
         with self._lock:
             self._hidden = not visible
             if self._closed or self.mute:
