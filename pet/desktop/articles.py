@@ -28,11 +28,12 @@ def browse(page: Page, reading: Reading, speaker):
 def paste(page: Page, reading: Reading):
     """The new article's id; None when the learner gave up or nothing was pasted."""
     page.show(views.pasting())
-    while (a := page.wait("preview", "answer", "back")).name == "preview":
-        page.add({"kind": "preview", "text": views.pasted(reading.preview(a.value or ""))})
+    while (a := page.wait("preview", "paste", "back")).name == "preview":
+        parts = reading.preview(a.value["text"], title_only=a.value["titleOnly"])
+        page.add({"kind": "preview", "text": views.pasted(parts)})
     if a.name == "back":
         return None
-    if not (article_id := reading.paste(a.value or "")):
+    if not (article_id := reading.paste(a.value["text"], title_only=a.value["titleOnly"])):
         page.note(T.nothing, "bad")
     return article_id
 

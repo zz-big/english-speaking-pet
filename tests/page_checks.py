@@ -127,6 +127,21 @@ class Checks(unittest.TestCase):
                 self.pointer(where, "pointerup")  # of some other press
                 self.expect("talk", "stop")
 
+    def test_paste_keeps_the_first_paragraph_unless_selected(self):
+        for checked in (False, True):
+            self.sent.clear()
+            self.receive(view=views.pasting())
+            self.js("document.querySelector('textarea').value = 'Title\\n\\nText.'")
+            if checked:
+                self.js("document.querySelector('button.check').click()")
+                self.expect("preview")
+            self.js("document.querySelector('textarea').dispatchEvent(new KeyboardEvent('keydown', "
+                    "{key:'Enter',ctrlKey:true,bubbles:true}))")
+            self.expect(*(["preview"] if checked else []), "paste")
+            for name, value in self.sent:
+                if name in ("paste", "preview"):
+                    self.assertEqual(value, {"text": "Title\n\nText.", "titleOnly": checked})
+
     def test_a_pressed_microphone_stops_at_the_next_press(self):
         for _ in range(2):
             self.pointer(MIC, "pointerdown")

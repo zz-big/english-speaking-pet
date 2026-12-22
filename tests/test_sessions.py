@@ -885,6 +885,29 @@ class Articles(SessionCase):
         self.assertEqual(len(split_article("Title\n\n" + "\n".join([line] * 5))[2]), 1)  # short: wrapped lines
         self.assertEqual((language("我们 need IELTS 口语"), language("an English text with 一个 word")), ("zh", "en"))
 
+    def test_title_choice_matches_the_saved_paragraphs(self):
+        r = self.reading()
+        text = "At the park\n\nWe had lunch."
+        for title_only, count in ((False, 2), (True, 1)):
+            title, _, preview = r.preview(text, title_only=title_only)
+            self.assertEqual(len(preview), count)
+            article_id = r.paste(text, title_only=title_only)
+            r.rename(article_id, "Sunday")
+            self.assertEqual([p.source for p in r.open(article_id)[1]], preview)
+        self.assertEqual(r.preview("Only one.", title_only=True)[2], ["Only one."])
+
+    def test_renaming_keeps_the_opening_sentence(self):
+        r = self.reading()
+        for first, last in (("I had coffee at home this morning.", "I went to the park."),
+                            ("今天早上喝了咖啡。", "然后去了公园。"), ('"Ready?"', "She nodded.")):
+            article_id = r.paste(first + "\n\n" + last)
+            r.rename(article_id, "Sunday")
+            list(r.translate(article_id))
+            article, paragraphs = r.open(article_id)
+            self.assertEqual(article.title, "Sunday")
+            self.assertEqual([p.source for p in paragraphs], [first, last])
+            self.assertTrue(all(p.target for p in paragraphs))
+
     def test_each_paragraph_is_translated_with_the_one_before(self):
         sent = []
         r = self.reading(log=sent)

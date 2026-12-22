@@ -46,12 +46,12 @@ class Reading:
         return self.articles.all()
 
     @staticmethod
-    def preview(text):
+    def preview(text, *, title_only=None):
         """(title, lang, paragraphs) as paste() would keep them, or None: nothing to keep."""
-        return split_article(text)
+        return split_article(text, title_only=title_only)
 
-    def paste(self, text) -> int | None:
-        if not (parts := self.preview(text)):
+    def paste(self, text, *, title_only=None) -> int | None:
+        if not (parts := self.preview(text, title_only=title_only)):
             return None
         return self.articles.add(*parts)
 

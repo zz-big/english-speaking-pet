@@ -1151,11 +1151,23 @@ const app = (() => {
     paste(v) {
       const preview = el("p", { class: "soft" });
       const box = el("textarea", { rows: 14, autofocus: true, spellcheck: "false" });
+      const title = el("button", { class: "check", role: "checkbox", "aria-checked": "false", text: v.titleOnly });
+      const value = () => ({ text: box.value, titleOnly: title.getAttribute("aria-checked") === "true" });
       let waiting = null;
+      title.onclick = () => {
+        title.setAttribute("aria-checked", String(!value().titleOnly));
+        clearTimeout(waiting);
+        send("preview", value());
+        box.focus();
+      };
       box.addEventListener("input", () => {
         clearTimeout(waiting);
-        waiting = setTimeout(() => send("preview", box.value), 300);
+        waiting = setTimeout(() => { if (box.isConnected) send("preview", value()); }, 300);
       });
+      here.paste = () => {
+        clearTimeout(waiting);
+        send("paste", value());
+      };
       eventHandler = (e) => {
         if (e.kind === "preview") preview.textContent = e.text;
       };
@@ -1164,7 +1176,7 @@ const app = (() => {
         press(v.buttons.find((b) => b.key === "mod+enter"));
         e.preventDefault();
       });
-      return el("div", { class: "body" }, el("p", { class: "soft", text: v.how }), box, preview);
+      return el("div", { class: "body" }, el("p", { class: "soft", text: v.how }), box, title, preview);
     },
 
     article(v) {

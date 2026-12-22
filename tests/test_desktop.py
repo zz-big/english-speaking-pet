@@ -498,8 +498,9 @@ class Desktop(Playing):
         models = types.SimpleNamespace(ensure=lambda: None, chat=translate, ask=lambda *a, **k: {"terms": []})
         english = ("Why We Sleep\n\nResearchers have found that people who sleep less perform worse.\n\n"
                    "A storm of studies followed.\n\nThe last paragraph waits.")
+        paste = {"text": english, "titleOnly": True}
         moves = [("go", "articles"), ("pick", "paste"),
-                 ("preview", "Why"), ("preview", english), ("answer", english),  # translated up to the storm
+                 ("preview", {"text": "Why", "titleOnly": False}), ("preview", paste), ("paste", paste),
                  ("view", None), ("view", None), ("view", None),  # English only, Chinese only, back to both
                  ("read", 0), ("word", "a1word0"), ("want", "w:a1word0"), ("word", None),  # one to study
                  ("look_up", None), ("answer", "storm"),  # not in the dictionary
@@ -507,7 +508,7 @@ class Desktop(Playing):
                  ("rename", None), ("answer", "Sleep"),
                  ("back", None), nth(0), ("back", None),  # from the list, still partly translated: it carries on
                  nth(0), ("delete", None), ("back", None), ("delete", None), ("delete", None),  # asked twice
-                 ("pick", "paste"), ("answer", "  "),  # nothing pasted
+                 ("pick", "paste"), ("paste", {"text": "  ", "titleOnly": False}),  # nothing pasted
                  ("go", "home")]
         self.play("articles", records, moves, models)
         self.assertEqual(records.articles.all(), [])

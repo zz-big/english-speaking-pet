@@ -246,7 +246,8 @@ class Articles:
     none = "粘贴一篇中文或英文文章，逐段翻译，对照着读。"
     open = "打开"
     paste = "粘贴新文章"
-    paste_how = "中文或英文都行。"
+    paste_how = "中文或英文都行，用空行分段。"
+    title_only = "首段仅作标题，不翻译"
     pasted = "《{title}》 · {lang} · {n} 段 · {size}"
     langs = {"en": "英文", "zh": "中文"}
     sizes = {"en": "{n} 词", "zh": "{n} 字"}

@@ -612,10 +612,9 @@ def articles(items: list[Article]):
 
 
 def pasting():
-    """A box to paste into; the page sends what it holds as "preview" while it changes, and "answer" to save it."""
-    save = {**button("answer", Articles.save, "mod+enter", primary=True), "field": True}  # Enter is a new line
+    save = button("paste", Articles.save, "mod+enter", primary=True)  # Enter is a new line
     return view("paste", Articles.paste, None, [button("back", Articles.cancel, "esc"), save],
-                how=Articles.paste_how)
+                how=Articles.paste_how, titleOnly=Articles.title_only)
 
 
 def pasted(parts):
