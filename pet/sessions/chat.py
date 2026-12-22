@@ -19,9 +19,13 @@ from .last_line import LastLine
 from .remembering import Remembered, Remembering
 
 STOP = {"quit", "please quit", "stop", "please stop", "exit", "bye", "goodbye", "bye bye"}
-LOST = re.compile(r"(don't|do not|didn't|can't|cannot) (really )?(understand|get it|know what you)"
-                  r"|speak chinese|in chinese|what do you mean|say (that|it) again|repeat that"
-                  r"|^(pardon|sorry|what)\W*$", re.I)
+LOST = re.compile(
+    r"(?:sorry )?(?:(?:can|could|would) you )?(?:please )?"
+    r"(?:pardon(?: me)?|sorry|what|what do you mean(?: by that)?|what is your mean|"
+    r"say (?:that|it) again|repeat (?:that|it)|(?:say (?:that|it) )?in chinese|speak chinese|"
+    r"i (?:do|did|can) not (?:really )?(?:understand(?: (?:that|you|it|what you (?:said|mean)))?"
+    r"|get it|catch that|know what you (?:say|said|mean)))"
+    r"(?: please)?(?: speak chinese)?")
 
 
 # What a turn gives the interface, in the order it shows them.
@@ -130,7 +134,7 @@ class Chatting:
         for t in used:
             yield Used(t.en)
         before = self.conversation
-        spoken, at_once = self._answer(text, used)
+        spoken, at_once = self._answer(text, used, voice)
         first = None
         for e in self._reply(spoken, at_once):
             if isinstance(e, Failed):
@@ -161,10 +165,10 @@ class Chatting:
         except ModelError:
             yield Failed()
             return
-        self.conversation = self.conversation.replied(" ".join(parts or [friend.SORRY]))
+        self.conversation = self.conversation.replied(" ".join(parts or [friend.FALLBACK]))
         at_once = translate or self.level == Level.BEGINNER
         self.chinese.replied(self._last, at_once)
-        yield Done("" if parts else friend.SORRY)
+        yield Done("" if parts else friend.FALLBACK)
         if at_once:
             try:
                 if (zh := self.chinese_of_last()) is not None:
@@ -192,13 +196,13 @@ class Chatting:
         for entry_id in last.used if last.voice else ():
             self.desk.progress.log(entry_id, Answer(Activity.CHAT, skill=Skill.SAY, text=last.text))
 
-    def _answer(self, text, used=()):
+    def _answer(self, text, used, voice):
         last = self._last
         self.conversation = self.conversation.said(text, (t.id for t in used))
-        if LOST.search(text):
-            return friend.easier(self.models, self._persona(), last), True
+        if last and LOST.fullmatch(" ".join(words(text))):
+            return friend.easier(self.models, last), True
         self._fold()
-        return friend.reply(self.models, self._persona(), self.conversation.window()), False
+        return friend.reply(self.models, self._persona(), self.conversation.window(), voice=voice), False
 
     def _fold(self):
         if self.folding and self.folding.done():

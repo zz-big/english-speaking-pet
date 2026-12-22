@@ -74,8 +74,9 @@ def hinted(run, case):
 
 
 def spoken(text, most_words):
-    """What every line the learner hears must be: short, plain English, ending on a question."""
     problems = []
+    if not text.strip():
+        problems.append("empty")
     if CHINESE.search(text) or EMOJI.search(text):
         problems.append("not plain English")
     if word_count(text) > most_words:
@@ -91,8 +92,10 @@ def replied(run, case):
         messages.append({"role": "assistant" if i % 2 == 0 else "user", "content": line})
     known = [Fact(slot, value, "", "", 1, date) for slot, value, date in case.get("known", [])]
     system = friend.persona(NAME, case["level"], [], known)
-    text = " ".join(friend.reply(run, system, messages))
+    text = " ".join(friend.reply(run, system, messages, voice=case.get("voice", False)))
     problems = spoken(text, 40) + [f for f in case.get("forbid", []) if re.search(f, text.lower())]
+    if re.search(r"(?:(?:not|n['’]t) (?:quite )?(?:catch|hear)|say that again|repeat that)\b", text, re.I):
+        problems.append("unnecessary request to repeat")
     if not re.search(case.get("expect", ""), text.lower()):
         problems.append("not the answer")
     return not problems, f"{case['said'][-1]!r} -> {text} {problems or ''}"
@@ -101,7 +104,7 @@ def replied(run, case):
 def practised(run, case):
     messages = [{"role": "assistant" if i % 2 == 0 else "user", "content": line} for i, line in enumerate(case["said"])]
     system = friend.persona(NAME, case["level"], [], (), case["practise"])
-    texts = [" ".join(friend.reply(run, system, messages)) for _ in range(2)]  # the focus holds for a whole chat
+    texts = [" ".join(friend.reply(run, system, messages, voice=False)) for _ in range(2)]
     problems = [p for t in texts for p in spoken(t, 40)]
     if not any(re.search(case["expect"], t.lower()) for t in texts):
         problems.append("does not lead to it")
@@ -127,10 +130,11 @@ def opened(run, case):
 
 
 def made_easier(run, case):
-    system = friend.persona(NAME, "beginner", [])
-    text = " ".join(friend.easier(run, system, case["line"]))
+    text = " ".join(friend.easier(run, case["line"]))
     longest = max((word_count(s) for s in sentences_of(text)), default=0)
     problems = spoken(text, 30) + ([f"a sentence of {longest} words"] if longest > 8 else [])
+    if "?" in case["line"] and "?" not in text:
+        problems.append("lost the question")
     return not problems, f"-> {text} {problems or ''}"
 
 

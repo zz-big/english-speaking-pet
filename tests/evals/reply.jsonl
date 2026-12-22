@@ -10,3 +10,9 @@
 {"level": "beginner", "said": ["Hi! How are you today?", "I am fine. What is your name?"], "expect": "taotao"}
 {"level": "intermediate", "said": ["What did you do last weekend?", "I met a friend. By the way, what should I call you?"], "expect": "taotao"}
 {"level": "beginner", "said": ["My name is Taotao. How are you today?", "Nice name. Are you a cat?"], "expect": "yes|i am a|i'm a", "forbid": ["\\bno\\b", "not a cat"]}
+{"level": "beginner", "said": ["How are you?", "Was your name?"], "expect": "taotao"}
+{"level": "beginner", "voice": true, "said": ["How are you?", "Was your name?"], "expect": "taotao"}
+{"level": "intermediate", "said": ["How are you?", "Sad.", "I did not catch that, why are you sad?", "I don't know."], "forbid": ["why (are you|do you feel|you feel) sad", "do you not know"]}
+{"level": "beginner", "said": ["What did you do today?", "I goes to the park."], "expect": "park|there|walk|outside|fun"}
+{"level": "intermediate", "said": ["What is hard at school?", "I don't understand math."], "expect": "math|hard|tricky|tough|difficult"}
+{"level": "intermediate", "voice": true, "said": ["What do you do on weekends?", "Play football with friends."], "expect": "football|play|friends|sport|fun|team"}

@@ -131,9 +131,31 @@ class Chatting(SessionCase):
         self.assertNotIn("chinese", [k for k, _ in self.kinds(s.open())])  # made in the background meanwhile
         self.assertEqual(self.kinds(s.turn("Fine.", voice=False))[0], ("chinese", "<Hi! How was your day?>"))
 
+    def test_input_mode_belongs_only_to_the_current_reply(self):
+        sent = []
+        s = self.chat(sent=sent)
+        list(s.open())
+        for voice in (False, True, False):
+            list(s.turn("Was your name?", voice=voice))
+        self.assertEqual([friend.TYPED in p for p in sent], [False, True, False, True])
+        self.assertEqual([friend.SPOKEN in p for p in sent], [False, False, True, False])
+
+    def test_rephrase_only_when_asking_about_the_last_line(self):
+        sent = []
+        s = self.chat(sent=sent)
+        list(s.open())
+        for text in ("What's your mean?", "What do you mean?", "Sorry, could you repeat that?",
+                     "I don't know what you say. Please speak Chinese."):
+            list(s.turn(text, voice=False))
+            self.assertEqual(sent[-1], friend.EASIER, text)
+        for text in ("I don't understand math.", "I speak Chinese.", "What do you mean by sad?",
+                     "I didn't catch that, what was your name?"):
+            list(s.turn(text, voice=False))
+            self.assertIn(friend.TYPED, sent[-1], text)
+
     def test_an_empty_answer_is_replaced(self):
         s = self.chat(reply=())
-        self.assertIn(("done", "Sorry, could you say that again?"), self.kinds(s.open()))
+        self.assertIn(("done", "Could you tell me a little more?"), self.kinds(s.open()))
 
     def test_a_failed_turn_leaves_the_talk_as_it_was(self):
         s = self.chat(fail=("chat",))

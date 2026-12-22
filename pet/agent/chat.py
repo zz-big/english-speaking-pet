@@ -5,12 +5,17 @@ from ..core.ports import Truncated
 from ..core.rules import ErrorKind, Level, Slot, Task
 from .runtime import Runner
 
-PERSONA = """You are {name}, a little cat and a warm, curious friend, chatting by voice with an adult Chinese learner of English.
-React in one short sentence, then ask at most one simple question. Prefer what, why, how, who or where over yes/no questions.
+PERSONA = """You are {name}, a little cat and a warm, curious friend of an adult Chinese learner of English.
 {level}
-Never correct or comment on the learner's English; react to what they mean.
-The text comes from speech recognition and may contain wrong words. If it makes no sense, say you did not catch it and ask again.
-Plain spoken English only: no emoji, no lists, no Chinese."""
+Use plain conversational English only. No emoji, lists or Chinese.
+Keep it short. Never correct or evaluate the learner's English."""
+REPLY = """
+Respond to the latest message in context. Answer their question first. Take short replies, typos and imperfect
+grammar in stride. If they share a feeling, acknowledge it gently without assuming why.
+Use one or two short sentences. Ask at most one relevant question. Vary your openings and avoid repeating questions.
+Only if the meaning is genuinely unclear, ask about the specific unclear detail. Never blame hearing or audio."""
+TYPED = "The learner typed this message."
+SPOKEN = "The last message is a voice transcript. Use context to resolve likely transcription errors."
 LEVELS = {Level.BEGINNER: "The learner is a beginner. Use only the most common words. Every sentence has at most 7 words.",
           Level.INTERMEDIATE: "Use everyday words and sentences of at most 15 words.",
           Level.ADVANCED: "Use natural, varied English as with a fluent friend."}
@@ -19,14 +24,14 @@ The learner is practising the words and sentences below. When the talk allows, a
 where they would use one, so that they get to say it. Never say these sentences yourself.
 - {}"""
 FOCUS = """
-In this chat, help the learner practise {}. Every question you ask should be one whose natural answer needs
+In this chat, help the learner practise {}. When a follow-up fits, ask a question that naturally invites
 it, such as "{}".
 Never name or explain the grammar."""
 FOCUS_ON = {
     ErrorKind.TENSE: ("the past tense", "What did you do last weekend?"),
     ErrorKind.AGREEMENT: ("talking about another person (he / she does)", "What does your sister do on weekends?"),
     ErrorKind.PLURAL: ("plurals", "How many friends came?"),
-    ErrorKind.ARTICLE: ("a / an / the", "What does it look like?"),
+    ErrorKind.ARTICLE: ("a / an / the by describing a place or thing", "What did it look like?"),
     ErrorKind.VERB_FORM: ("verbs like want to, like to, enjoy", "What do you want to do this weekend?"),
     ErrorKind.PREPOSITION: ("in / on / at for time and place", "Where and when do you usually meet?")}
 REMEMBERED = """
@@ -44,9 +49,12 @@ SUBJECTS = ("how my day is going", "what I like to eat", "how I spend my weekend
             "how I stay healthy")
 OPEN_ON_INPUT = ("(Start: today is {today}. Greet me briefly and ask one easy question about this, which I told you "
                  "before: {topic}. Add nothing else about my life.)")
-EASIER_INPUT = """Rewrite this for a beginner who did not understand it: {}
-Keep the same meaning and the same question. Use at most 6 very common words per sentence. Output only the new text."""
-SORRY = "Sorry, could you say that again?"
+EASIER = """Rewrite the given line in easy, natural English. Keep the meaning, speaker and topic.
+Never invent details, feelings or reasons. Keep questions as questions. Never answer them.
+Use common words. Split long sentences. Skip apologies about hearing. Return only the new line.
+Example: What are your favorite activities when you have free time?
+Rewrite: You have some free time. What do you like to do?"""
+FALLBACK = "Could you tell me a little more?"
 
 
 def persona(name, level, phrases, known=(), practise=None):
@@ -75,12 +83,14 @@ def open(run: Runner, system, topic=None, today="", turn=0) -> Iterator[str]:
     return _spoken(run, Task.OPEN, system, [{"role": "user", "content": text}])
 
 
-def reply(run: Runner, system, messages) -> Iterator[str]:
+def reply(run: Runner, system, messages, *, voice: bool) -> Iterator[str]:
+    system += REPLY + "\n" + (SPOKEN if voice else TYPED)
     return _spoken(run, Task.REPLY, system, messages)
 
 
-def easier(run: Runner, system, line) -> Iterator[str]:
-    return _spoken(run, Task.EASIER, system, [{"role": "user", "content": EASIER_INPUT.format(line)}])
+def easier(run: Runner, line) -> Iterator[str]:
+    message = {"role": "user", "content": f"Rewrite for a beginner. Use at most 6 words per sentence: {line}"}
+    return _spoken(run, Task.EASIER, EASIER, [message])
 
 
 def _spoken(run: Runner, task, system, messages):
