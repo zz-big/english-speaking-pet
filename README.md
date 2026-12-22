@@ -50,7 +50,7 @@ The `taotao` command goes in `~/.local/bin`. If your terminal cannot find it, ad
 
 Open Taotao, or run `taotao` on Linux, choose a word list and let it download its models: about 5 GB, or 3 GB on Linux. They come from Hugging Face, or from ModelScope where that cannot be reached, and a download that was cut off goes on where it stopped. After that it works offline.
 
-Automatic mode benchmarks local devices for text and speech. This can take a few minutes. On desktop, it waits until the home page has been open for eight seconds. Leaving home or using a model interrupts the benchmark and preserves completed measurements.
+On Windows, automatic mode in the desktop app benchmarks local devices for text and speech, which can take a few minutes. It waits until the home page has been open for eight seconds. Leaving home or using a model interrupts the benchmark and preserves completed measurements.
 
 On macOS, allow the microphone when you first speak.
 

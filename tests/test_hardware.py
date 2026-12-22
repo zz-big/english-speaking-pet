@@ -266,7 +266,7 @@ class Acceleration(unittest.TestCase):
                 release.wait(5)
                 return {ModelKind.LLM: 1.0}
 
-            with ServerModels(self.models.specs, self.root, hardware=self.hw, folded=True) as models, \
+            with ServerModels(self.models.specs, self.root, hardware=self.hw, auto_tune=True, folded=True) as models, \
                     patch.object(models, "_measure_plan", side_effect=measure), \
                     patch.object(models, "_launch", return_value=Mock()), patch("pet.llm.models.HOME_DELAY", 0):
                 models.start()
@@ -293,7 +293,7 @@ class Acceleration(unittest.TestCase):
         for attempt in range(3):
             hw = Hardware(self.path, self.cuda, self.clock)
             results = [[{k: 0.5}, CalibrationBusy("busy")], [], [{k: 2.0}]][attempt]
-            with ServerModels(specs, self.root, folded=True, hardware=hw) as models, \
+            with ServerModels(specs, self.root, folded=True, hardware=hw, auto_tune=True) as models, \
                     patch.object(models, "_measure_plan", side_effect=results) as measure:
                 self.run_at_home(models)
                 self.assertEqual(measure.call_count, len(results))
@@ -306,7 +306,7 @@ class Acceleration(unittest.TestCase):
 
     def test_manual_check_bypasses_retry_delay_after_no_device_succeeds(self):
         k = ModelKind.LLM
-        with ServerModels(self.models.specs, self.root, folded=True, hardware=self.hw) as models, \
+        with ServerModels(self.models.specs, self.root, folded=True, hardware=self.hw, auto_tune=True) as models, \
                 patch.object(models, "_measure_plan", side_effect=ModelError("unavailable")) as measure:
             self.run_at_home(models)
             self.assertGreater(self.hw.retry_after, self.clock.now().timestamp())
@@ -315,8 +315,34 @@ class Acceleration(unittest.TestCase):
             self.assertEqual(self.hw.retry_after, 0)
             self.assertEqual(self.hw.plans["llm"][k], self.gpu)
 
-    def test_leaving_home_before_delay_does_not_start_a_trial(self):
+    def test_the_desktop_measures_only_when_asked_unless_told_to_do_it_itself(self):
+        k = ModelKind.LLM
         with ServerModels(self.models.specs, self.root, folded=True, hardware=self.hw) as models, \
+                patch.object(models, "_measure_plan", side_effect=[{k: 1.0}, {k: 2.0}]) as measure, \
+                patch("pet.llm.models.HOME_DELAY", 0):
+            models.start()
+            list(models.configure(Backend.AUTO))
+            models.use(k, Model(file=self.root / "other"))
+            models.demand(True, False, False, home=True)
+            self.assertIsNone(models._home_timer)
+            measure.assert_not_called()
+            list(models.configure())
+            self.assertEqual(measure.call_count, 2)
+
+    def test_the_terminal_loads_at_once_and_measures_nothing(self):
+        progress, loaded = Mock(), threading.Event()
+        with ServerModels(self.models.specs, self.root, hardware=self.hw, progress=progress) as models, \
+                patch.object(models, "_launch", side_effect=lambda *_: loaded.set() or Mock()), \
+                patch.object(models, "_measure_plan") as measure:
+            models.start()
+            self.assertTrue(loaded.wait(5))
+            models.ensure()
+            self.assertEqual(self.hw.selected[ModelKind.LLM], self.gpu)
+            measure.assert_not_called()
+            progress.assert_not_called()
+
+    def test_leaving_home_before_delay_does_not_start_a_trial(self):
+        with ServerModels(self.models.specs, self.root, folded=True, hardware=self.hw, auto_tune=True) as models, \
                 patch.object(models, "_measure_plan") as measure:
             models.start()
             models.demand(True, False, False, home=True)
@@ -342,7 +368,7 @@ class Acceleration(unittest.TestCase):
             return {llm: (8 if plan[asr] == self.gpu else 1) if plan[llm] == self.gpu else 4,
                     asr: 1 if plan[asr] == self.gpu else 2}
 
-        with ServerModels(specs, self.root, folded=True, hardware=hw, progress=progress) as models, \
+        with ServerModels(specs, self.root, folded=True, hardware=hw, auto_tune=True, progress=progress) as models, \
                 patch.object(models, "_measure_plan", side_effect=measure) as measured:
             self.run_at_home(models)
             self.assertEqual(measured.call_count, sum(map(len, groups.values())))
@@ -353,7 +379,7 @@ class Acceleration(unittest.TestCase):
             self.assertEqual(progress.call_args.args[-1], None)
 
         restored = Hardware(self.path, self.cuda, self.clock)
-        with ServerModels(specs, self.root, folded=True, hardware=restored) as models, \
+        with ServerModels(specs, self.root, folded=True, hardware=restored, auto_tune=True) as models, \
                 patch.object(models, "_measure_plan") as measured:
             self.run_at_home(models)
             measured.assert_not_called()
@@ -372,7 +398,7 @@ class Acceleration(unittest.TestCase):
         self.assertIn({llm: self.gpu, asr: other}, groups["asr+llm"])
         self.assertIn({llm: other, asr: self.gpu}, groups["asr+llm"])
         self.assertEqual(len(groups["asr+llm"]), 9)
-        with ServerModels(specs, self.root, hardware=self.hw, folded=True) as models, \
+        with ServerModels(specs, self.root, hardware=self.hw, auto_tune=True, folded=True) as models, \
                 patch.object(models, "_measure_plan") as measured:
             self.probe.return_value = []
             self.run_at_home(models)

@@ -47,10 +47,11 @@ class ServerModels:
     """Models on servers of our own start in the background, so the menu comes up at once."""
 
     def __init__(self, specs, logs, on_load=lambda on: None, *, folded=False, one_at_a_time=False,
-                 hardware=None, audio=None, progress=lambda done, total, remaining: None):
+                 hardware=None, auto_tune=False, audio=None, progress=None):
         """`on_load` hears True when the learner starts to wait for a model and False when that wait is over.
         `one_at_a_time`: llama-server fits a model in the video memory free as it starts, so two at once would count
-        the same memory. `hardware` picks what they run on; llama-server does without it."""
+        the same memory. `hardware` picks what they run on; llama-server does without it.
+        `auto_tune`: measure the devices unasked, on the desktop's home page."""
         self.specs = dict(specs)  # by kind
         self.kinds = tuple(specs)  # the ones this app runs: only the chat model where nothing is heard
         self.logs, self.on_load, self.one_at_a_time = logs, on_load, one_at_a_time
@@ -67,11 +68,12 @@ class ServerModels:
         self.hardware = hardware
         self._testing = False
         self._warming = set()
-        self._audio, self._progress = audio, progress
+        self._audio, self._progress = audio, progress or (lambda done, total, remaining: None)
         self._sleeping = set()
         self._home = False
         self._home_timer = None
-        self._auto_pending = hardware is not None
+        self.auto_tune = auto_tune
+        self._auto_pending = auto_tune
         self._auto_done = threading.Event()
         self._auto_done.set()
         self._cancel = threading.Event()
@@ -96,8 +98,6 @@ class ServerModels:
             return
         if self._auto_pending and not self._active and not self._warming and not self._servers:
             self._schedule_auto()
-        if not self._desktop and not self._auto_done.is_set():
-            return
         for kind in self.kinds:
             if kind in self._wanted and kind not in self._sleeping:
                 self._warm(kind)
@@ -105,8 +105,6 @@ class ServerModels:
     def _schedule_auto(self):
         if not self._can_choose() or self.hardware.mode != Backend.AUTO:
             self._auto_pending = False
-        elif not self._desktop:
-            self._begin_auto()
         elif self._home and not self._home_timer:
             self._home_timer = threading.Timer(HOME_DELAY, self._begin_auto)
             self._home_timer.daemon = True
@@ -118,7 +116,7 @@ class ServerModels:
 
     def _begin_auto(self):
         with self._lifecycle:
-            if self._desktop and self._home_timer is not threading.current_thread():
+            if self._home_timer is not threading.current_thread():
                 return
             self._home_timer = None
             if self._closed or self.busy or self._servers or not self._auto_pending:
@@ -234,7 +232,7 @@ class ServerModels:
         finally:
             with self._lifecycle:
                 self._warming.discard(kind)
-                if self._auto_pending and (self._home or not self._desktop):
+                if self._auto_pending and self._home:
                     self._resume()
 
     def ensure(self):
@@ -356,7 +354,7 @@ class ServerModels:
                     raise ModelError("backend unavailable")
                 self._release_local(include_pinned=False)
                 hw.set_mode(mode)
-                self._auto_pending = mode == Backend.AUTO
+                self._auto_pending = self.auto_tune and mode == Backend.AUTO
         finally:
             with self._lifecycle:
                 self._testing = False
@@ -460,7 +458,7 @@ class ServerModels:
                 if self.hardware and self.specs[kind] != spec:
                     self.hardware.available = {}
                     self.hardware.plans = {}
-                    self._auto_pending = True
+                    self._auto_pending = self.auto_tune
                 self.specs[kind] = spec
             if self._started and kind in self._wanted and not self._auto_pending:
                 self._warm(kind)
