@@ -83,7 +83,7 @@
 | `llm/llama.py` | llama-server 进程的启动、等待和停止，HTTP 请求和流式读取 |
 | `llm/models.py` | 模型端口的实现，后面是自己启动的 llama-server 或任何 OpenAI 兼容服务；结构化回答不合 schema、回答写满长度上限，各抛一种错误 |
 | `llm/download.py` | 内置模型的清单（路径、来源、大小、校验值，只写在这里）和下载 |
-| `voice/audio.py` | 录音（只在内存里）和朗读（一次说一行、可打断），平台差别见第 8 节 |
+| `voice/audio.py`、`voice/waveout.py` | 每次录音单独启动 ffmpeg，停止时读完尾部数据并退出，录音只在内存里。朗读可打断，单词卡评分时立即停止上一词，平台差别见第 8 节 |
 | `voice/ear.py` | 一次录音到文字。总是返回结果：文字，或出了什么问题（没有模型、没有麦克风、没听到、环境太吵） |
 
 ### Agent（`pet/agent/`）
@@ -133,7 +133,7 @@
 | `desktop/page.py` | 驱动线程和网页之间的队列：进来的是动作，出去的是消息。小猫出题这类动作不论哪页在等都当场处理，不打断那一页 |
 | `desktop/views.py` | 把数据和文案拼成网页要画的视图；网页里没有一个字的文案 |
 | `desktop/web/` | `app.js` 按视图的种类画各页、管快捷键，文字一律用 `textContent`；`cat.js` 是小猫和球（见 [pet.md](pet.md)），不知道页面 |
-| `desktop/windows.py` | 只在 Windows 用：检查 WebView2、透明背景、跟上系统缩放和文字大小、一步完成移动和伸缩、拖动窗口（网页只报告开始，由窗口自己跟着鼠标直到松开） |
+| `desktop/windows.py` | 只在 Windows 用：系统托盘图标和菜单、检查 WebView2、把浏览器原生标题区裁到可见窗口外、透明背景、跟上系统缩放和文字大小、一步完成移动和伸缩、拖动窗口（网页只报告开始，由窗口自己跟着鼠标直到松开） |
 | `desktop/macos.py`、`desktop/tray.py` | 只在 macOS 用：Dock、桌面、菜单栏的猫和它的菜单。⌘Q 和注销会直接结束进程、不再回到 Python，所以收尾在系统要结束 App 时做 |
 | `desktop/login.py` | 开机时出现。系统里有没有启动项就是唯一的记录，不另存设置。只对安装的 App 可用：从源码由系统启动时没有应用身份，拿不到麦克风权限 |
 | `desktop/fetching.py` | 第一次打开时下载模型的页面 |
@@ -191,7 +191,9 @@ dictionary/ ──校验──► 生成 ──► data/content.db   只读，�
 - `Models` 有三种能力：`transcribe`（语音识别）、`chat`（流式文本）、`ask`（按 JSON schema 返回一个结果）。功能按固定步骤调用它们，不由模型决定下一步做什么。
 - 内置对话模型跑在 llama-server 上，两个通道各 8,192 token，分别用于聊天和检查，判分不用排在回复后面。
 - `config.toml` 可以列出其他后端：模型文件、OpenAI 兼容服务或云端服务（语音识别还可以用 `/audio/transcriptions`）。由 `app.py` 构建选中的那个，其他模块都不知道用的是哪个。
-- 生命周期：`ServerModels` 和软件同生同灭。`app.py` 在打开界面前调用 `start()`，在后台线程里为每个本地模型文件启动 llama-server；调用来得比加载完更早时等待，并提示一次"正在加载"。离开 `with models` 时停掉所有服务，包括还在加载的；关闭 App 窗口、CLI 里退出、Ctrl+C、关终端窗口（SIGHUP）和 SIGTERM 都会走到这里（Windows 见第 8 节）。切换模型时旧服务立即停止、新服务在后台启动。配置成 url 的模型不启动任何进程。
+- 生命周期：终端启动时在后台加载本地模型。桌面端按页面预热，聊天和翻译用对话模型，使用语音输入时再预热识别模型，聊天开场只等对话模型。其他任务按请求加载。每个模型分别计时，使用中的页面空闲 5 分钟、离开相关功能 30 秒、收起或隐藏小猫 2 秒后释放。正在执行的请求结束后才计时。使用 URL 的模型不启动进程。
+- 请求早于模型加载完成时会提示正在加载。切换模型会停止旧服务，退出程序时停止所有服务，包括还在加载的。关闭窗口、退出终端版、Ctrl+C、SIGHUP 和 SIGTERM 都会清理，Windows 的进程清理见第 8 节。
+- 桌面版首次启动本地模型时，`llm/hardware.py` 枚举当前程序可用的设备，优先 CUDA、Metal、Vulkan，最后使用 CPU。启动失败依次回退。设备、程序或模型变化时旧测速结果失效，CUDA 可用时也核对 NVIDIA 驱动版本。模式和测速推荐保存在用户目录的 `hardware.json`，不进入学习记录。只有用户点重新检测才逐个加载后端，预热后比较相同样例的耗时。
 - 显存：llama-server 启动时按空闲显存决定把模型的多少放进显卡，其余留给 CPU。Windows 上两个模型依次加载，先对话、后语音识别，否则两边会把同一份空闲显存都算成自己的。自动分配不合适时，在 `config.toml` 里用 `device` 指定。
 
 ## 6. 扩展点
@@ -222,13 +224,13 @@ dictionary/ ──校验──► 生成 ──► data/content.db   只读，�
 
 ## 8. 平台
 
-macOS 和 Windows 的功能和数据一致，Linux 只有终端版。Windows 上由 CI 跑单元测试、打包和安装卸载；安装和窗口在真机上试过，录音和朗读还没有。平台差别只出现在下表这几处；`core`、`storage`、`agent`、`sessions`、网页界面和词典不知道自己跑在哪个系统上。
+macOS 和 Windows 的功能和数据一致，Linux 只有终端版。Windows 上由 CI 跑单元测试、打包和安装卸载；安装、窗口、麦克风启动与释放、连续朗读和打断在真机上试过。平台差别只出现在下表这几处；`core`、`storage`、`agent`、`sessions`、网页界面和词典不知道自己跑在哪个系统上。
 
 | 差别 | macOS | Windows | 在哪 |
 |---|---|---|---|
 | 终端按键 | `termios` 进入 cbreak，`select` 等待超时 | ctypes 调 `SetConsoleMode`：关掉行输入和回显，打开 VT 输入，于是方向键和括号粘贴读到的序列和 macOS 相同，解析共用；用 `ReadConsoleW` 读（按字节读会受代码页影响，丢掉中文），超时靠 `msvcrt.kbhit` 轮询；旧的控制台宿主要打开 VT 输出才认颜色。需要 Windows Terminal（Windows 11 自带） | `cli/console.py`（只读原始按键），解析和显示仍在 `cli/ui.py` |
 | 录音 | ffmpeg `-f avfoundation -i :default` | ffmpeg `-f dshow -i audio=<设备名>`：dshow 没有"默认设备"，第一次录音时用 ffmpeg 列出的第一个音频输入（新旧两种列表格式都认）；要换就设 `PET_MIC`。设备自己的缓冲常有半秒，所以指定一个小的，开始录音更快 | `voice/audio.py`、`config.py` |
-| 朗读 | `say` | PowerShell 调系统自带的 `System.Speech`（SAPI），选第一个英语语音，一行一个进程，停止就结束进程。PowerShell 启动加载约要 1 秒，所以打开时先起好一个进程等着，说一行时再起好下一行的；语速按 SAPI 的对数刻度换算，0 对应每分钟 165 词 | `voice/audio.py`：`Speaker` 下的 `SayVoice`、`SapiVoice` |
+| 朗读 | `say` | 进入语音输入页或首次朗读时启动 PowerShell，复用系统的 `System.Speech` 英语语音。播放当前句时提前合成后续句，裁短首尾静音后交给 waveOut 顺序播放。打断时清空播放队列，丢弃旧轮次的合成结果。空闲约 30 秒后退出，收起或隐藏小猫时直接释放 | `voice/audio.py`、`voice/waveout.py` |
 | 子进程 | `start_new_session`：终端里的 Ctrl+C 不会打断 llama-server、ffmpeg 和朗读 | `CREATE_NEW_PROCESS_GROUP`，作用相同；`CREATE_NO_WINDOW` 不弹出控制台窗口 | `core/process.py` 的 `DETACHED` |
 | 退出 | SIGHUP、SIGTERM 转成正常退出，走 `with models` 的清理。被强制结束时来不及清理，所以 llama-server 的输入接一根只有软件握着的管道，软件一没，管道关闭，它就跟着结束（`llm/llama.py` 的 `WITH_US`） | 没有 SIGHUP，关掉控制台时来不及清理：软件启动时把自己放进一个"最后一个句柄关闭就结束全部进程"的 Job Object，之后启动的子进程都在里面，软件不管怎么退出它们都跟着结束 | `app.py` |
 | 文本编码 | 默认 UTF-8 | 默认是系统代码页（中文系统为 GBK），所以 `taotao.cmd` 用 `-X utf8` 启动 Python，打包的程序在 `taotao.spec` 里打开同一个选项，安装脚本设 `PYTHONUTF8=1`；在 Windows 上跑测试也要设它 | `taotao.cmd`、`scripts/setup.ps1` |
