@@ -11,6 +11,8 @@ from ..core.ports import MicrophoneError
 from ..core.process import DETACHED
 
 AVFOUNDATION = ["-f", "avfoundation", "-i", ":default"]  # macOS
+CALIBRATION_LINES = ("I take the bus to work every day.", "She is going to meet her friends after work.",
+                     "Could you tell me where the nearest station is?", "We had breakfast before leaving home.")
 
 
 class FfmpegMicrophone:

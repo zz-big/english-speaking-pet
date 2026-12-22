@@ -10,7 +10,8 @@ import time
 import numpy as np
 
 from .waveout import RATE as SPEECH_RATE, WaveOut
-from ..core.ports import WORDS_A_MINUTE
+from .audio import CALIBRATION_LINES
+from ..core.ports import SAMPLE_RATE, WORDS_A_MINUTE
 from ..core.process import DETACHED
 
 SPEECH_IDLE = 30  # seconds
@@ -55,6 +56,27 @@ def speech_audio(pcm):
         return b""
     start = max(0, sound[0] - SPEECH_RATE // 40)
     return samples[start:sound[-1] + SPEECH_RATE // 8].tobytes()
+
+
+def calibration_audio():
+    script = base64.b64encode(SAPI.encode("utf-16-le")).decode()
+    try:
+        result = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", script],
+                                input="".join(f"0\t{line}\n" for line in CALIBRATION_LINES).encode(),
+                                capture_output=True, timeout=15, check=True, **DETACHED)
+        samples, offset = [], 0
+        for _ in CALIBRATION_LINES:
+            size, = struct.unpack_from("<I", result.stdout, offset)
+            start = offset + 4
+            pcm = np.frombuffer(speech_audio(result.stdout[start:start + size]), dtype=np.int16)
+            if not len(pcm):
+                return ()
+            at = np.arange(len(pcm) * SAMPLE_RATE // SPEECH_RATE) * SPEECH_RATE / SAMPLE_RATE
+            samples.append(np.interp(at, np.arange(len(pcm)), pcm).astype(np.int16))
+            offset = start + size
+        return tuple(samples)
+    except (OSError, ValueError, struct.error, subprocess.SubprocessError):
+        return ()
 
 
 class SapiVoice:
