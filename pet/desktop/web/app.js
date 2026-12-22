@@ -414,7 +414,7 @@ const app = (() => {
       const pressedAt = Date.now();
       const release = () => { // wherever the pointer has gone meanwhile
         for (const end of ENDS) document.removeEventListener(end, release);
-        if ((listening || asked) && Date.now() - pressedAt > 400) send("stop");
+        if (Date.now() - pressedAt > 400) send("stop"); // also when the page was drawn again before it began
       };
       for (const end of ENDS) document.addEventListener(end, release);
     });
@@ -787,7 +787,7 @@ const app = (() => {
     if (e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
     const inField = e.target.matches("input, textarea");
     let key = KEYS[e.key] ?? (e.key.length === 1 ? e.key.toLowerCase() : null);
-    if (key === "enter" && e.repeat && !inField && (listening || asked || shown?.mic)) {
+    if (e.repeat && !inField && !e.key.startsWith("Arrow")) { // held: it would answer the next question too
       e.preventDefault();
       return;
     }
@@ -1203,9 +1203,16 @@ const app = (() => {
 
   window.addEventListener("blur", leave);
   window.addEventListener("focus", comeBack);
-  document.getElementById("view").addEventListener("click", (e) => {
+  const viewed = document.getElementById("view");
+  viewed.addEventListener("click", (e) => {
     if (e.target.closest("button")) setTimeout(refocus);
   });
+  // The second click of a double click may land on the next question's button.
+  let clickedAt = 0;
+  viewed.addEventListener("click", (e) => {
+    if (e.detail > 1 && Date.now() - clickedAt < DOUBLE) e.stopPropagation();
+    clickedAt = Date.now();
+  }, true);
 
   window.addEventListener("pywebviewready", () => {
     api = window.pywebview.api;

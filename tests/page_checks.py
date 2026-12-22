@@ -10,6 +10,8 @@ from pathlib import Path
 import webview
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from pet.core.model import Item  # noqa: E402
+from pet.core.rules import EntryKind  # noqa: E402
 from pet.desktop import views  # noqa: E402
 from pet.desktop.window import WEB  # noqa: E402
 from pet.sessions.chat import ChatView  # noqa: E402
@@ -17,6 +19,7 @@ from pet.sessions.chat import ChatView  # noqa: E402
 FIELD = "document.querySelector('#view .field input')"
 MIC = "document.querySelector('#view .mic')"
 SOON = 5  # seconds
+ITEM = Item("w:lend", EntryKind.WORD, "lend", "借出", "Lend me a pen.", "借我一支笔。", "Lend")
 
 
 class Checks(unittest.TestCase):
@@ -127,6 +130,36 @@ class Checks(unittest.TestCase):
             self.listening()
             self.pointer(MIC, "pointerup")
         self.expect("talk", "stop")
+
+    def test_a_held_microphone_stops_though_the_page_was_drawn_again_meanwhile(self):
+        self.pointer(MIC, "pointerdown")
+        time.sleep(0.5)
+        self.chat("the reply before has ended")
+        self.pointer("document.body", "pointerup")
+        self.expect("talk", "stop")
+
+    def test_a_double_click_or_a_held_key_does_not_answer_the_next_question(self):
+        def ask():
+            self.receive(view=views.choice("", (0, 2), ITEM, [ITEM, ITEM, ITEM]))
+
+        def click(detail):
+            self.js("document.querySelector('#view .choices button').dispatchEvent("
+                    f"new MouseEvent('click', {{bubbles: true, detail: {detail}}}))")
+
+        def key(repeat):
+            self.js("document.body.dispatchEvent(new KeyboardEvent('keydown', "
+                    f"{{key: '1', bubbles: true, repeat: {json.dumps(repeat)}}}))")
+        for press, first, second in ((click, 1, 2), (key, False, True)):
+            with self.subTest(press=press.__name__):
+                self.sent.clear()
+                ask()
+                press(first)
+                ask()
+                press(second)
+                self.expect("pick")
+                time.sleep(0.3)
+                press(first)
+                self.expect("pick", "pick")
 
     def test_it_folds_when_the_learner_turns_away_unless_it_is_listening(self):
         self.receive(front=False)
