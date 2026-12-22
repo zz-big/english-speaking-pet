@@ -431,11 +431,11 @@ class Planning(SessionCase):
         self.assertEqual(self.unremembered(), [])
 
     def test_how_far_back_an_unfinished_chat_is_remembered(self):
-        for _ in range(coach.LEFT_LINES + 1):
+        for _ in range(coach.CATCH_UP_LINES + 1):
             self.records.turns.log_turn("chat", "Hi.", False)
         list(self.chat().open())
         self.assertEqual(len(self.unremembered()), 1)
-        self.clock.at = self.clock.now() + dt.timedelta(days=coach.LEFT_DAYS, hours=1)
+        self.clock.at = self.clock.now() + dt.timedelta(days=coach.CATCH_UP_DAYS, hours=1)
         list(self.chat().open())
         self.assertEqual(len(self.unremembered()), 1)  # too long ago
 

@@ -120,8 +120,8 @@ class Chatting:
         return self._opening()
 
     def _unremembered(self):
-        since = self.desk.clock.now() - dt.timedelta(days=coach.LEFT_DAYS)
-        return [(x.text, x.turn_id) for x in self.desk.turns.unremembered(since, coach.LEFT_LINES)]
+        since = self.desk.clock.now() - dt.timedelta(days=coach.CATCH_UP_DAYS)
+        return [(x.text, x.turn_id) for x in self.desk.turns.unremembered(since, coach.CATCH_UP_LINES)]
 
     def _earlier_line(self):
         since = self.desk.clock.now() - dt.timedelta(days=coach.EARLIER_DAYS)

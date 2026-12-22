@@ -19,8 +19,8 @@ class Acceleration(unittest.TestCase):
         self.path = self.root / "hardware.json"
         self.cuda = self.root / "cuda.exe"
         self.hw = Hardware(self.path, self.cuda, self.clock)
-        self.models = self.enterContext(ServerModels({ModelKind.LLM: Model(file=self.root / "m")}, self.root))
-        self.models.hardware = self.hw
+        self.models = self.enterContext(ServerModels({ModelKind.LLM: Model(file=self.root / "m")}, self.root,
+                                                     hardware=self.hw))
         self.enterContext(patch("pet.llm.hardware.shutil.which", return_value="server"))
         self.gpu = Device(Backend.VULKAN, "server", "Vulkan1", "NVIDIA", 8192)
         self.probe = self.enterContext(patch("pet.llm.hardware.devices", return_value=[self.gpu]))

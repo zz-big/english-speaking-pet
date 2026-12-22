@@ -82,8 +82,10 @@
 |---|---|
 | `llm/llama.py` | llama-server 进程的启动、等待和停止，HTTP 请求和流式读取 |
 | `llm/models.py` | 模型端口的实现，后面是自己启动的 llama-server 或任何 OpenAI 兼容服务；结构化回答不合 schema、回答写满长度上限，各抛一种错误 |
+| `llm/hardware.py` | 本机有哪些显卡后端、先用哪个，测速结果存在哪；只有桌面版用 |
 | `llm/download.py` | 内置模型的清单（路径、来源、大小、校验值，只写在这里）和下载 |
-| `voice/audio.py`、`voice/speaker.py`、`voice/say.py`、`voice/sapi.py` | 每次录音单独启动 ffmpeg，停止时读完尾部数据并退出，录音只在内存里。朗读可打断，单词卡评分时立即停止上一词，平台差别见第 8 节 |
+| `voice/audio.py`、`voice/dshow.py` | 每次录音单独启动 ffmpeg，停止时读完尾部数据并退出，录音只在内存里。Windows 上找麦克风在 `dshow.py` |
+| `voice/speaker.py`、`voice/say.py`、`voice/sapi.py`、`voice/waveout.py` | 朗读，可打断，单词卡评分时立即停止上一词。每个系统一种，见第 8 节 |
 | `voice/ear.py` | 一次录音到文字。总是返回结果：文字，或出了什么问题（没有模型、没有麦克风、没听到、环境太吵） |
 
 ### Agent（`pet/agent/`）
@@ -130,6 +132,7 @@
 | `cli/console.py`、`cli/ui.py` | 按平台读原始按键；唯一的终端输入输出 |
 | `cli/screens.py`、`cli/view.py` | 终端的排版 |
 | `desktop/window.py` | 没有边框、背景透明、总在最前的窗口。以右下角为准伸缩，所以小猫不动。会话在驱动线程里跑，窗口的事件循环占着主线程；发给网页的消息另有一个线程按顺序送，因为网页要经过主线程才能回话 |
+| `desktop/shell.py`、`desktop/macos_shell.py` | 窗口之外各系统不同的事（隐藏、Dock、避开任务栏、缩放、拖动）的接口，和 macOS 的实现；Windows 的在 `windows.py` |
 | `desktop/page.py` | 驱动线程和网页之间的队列：进来的是动作，出去的是消息。小猫出题这类动作不论哪页在等都当场处理，不打断那一页 |
 | `desktop/views.py` | 把数据和文案拼成网页要画的视图；网页里没有一个字的文案 |
 | `desktop/web/` | `app.js` 按视图的种类画各页、管快捷键，文字一律用 `textContent`；`cat.js` 是小猫和球（见 [pet.md](pet.md)），不知道页面 |

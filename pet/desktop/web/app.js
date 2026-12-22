@@ -7,7 +7,7 @@ const app = (() => {
   let framed = null;
   let shown = null;
   let folded = true;
-  let inTray = false;
+  let putAway = false; // in the menu bar or the tray
   let petState = null;
   let lastActive = Date.now(); // the learner's last touch, for reminders
   let keyHandler = null;   // a view's own keys, tried before its buttons
@@ -27,7 +27,6 @@ const app = (() => {
   // Line icons, drawn in the text's colour.
   const ICONS = {
     back: ["M19 12H5", "M11 6l-6 6 6 6"],
-    home: ["M4 11l8-7 8 7", "M6 9.5V20h12V9.5"],
     fold: ["M6 9l6 6 6-6"],
     speaker: ["M4 9h4l5-4v14l-5-4H4z", "M16.5 9a4 4 0 0 1 0 6", "M19 6.5a8 8 0 0 1 0 11"],
     mic: ["M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z", "M5 11a7 7 0 0 0 14 0", "M12 18v3"],
@@ -65,7 +64,7 @@ const app = (() => {
   let demand = "";
   let voiceMode = false;
   function updateDemand() {
-    const visible = !folded && !inTray;
+    const visible = !folded && !putAway;
     const language = Boolean(visible && shown && (shown.kind === "chat" ||
       (shown.kind === "exercise" && (shown.field || shown.mic || shown.keepModels))));
     if (!shown?.keepModels) {
@@ -81,7 +80,7 @@ const app = (() => {
   function send(name, value = null) {
     lastActive = Date.now();
     if (name === "talk") {
-      if (asked || folded || inTray) return;
+      if (asked || folded || putAway) return;
       asked = true;
       for (const mic of document.querySelectorAll(".mic")) mic.querySelector(".say").textContent = mic.dataset.start;
     }
@@ -98,7 +97,7 @@ const app = (() => {
     if ("event" in message) take(message.event);
     if ("note" in message) note(message.note);
     if ("quiz" in message) showQuiz(message.quiz);
-    if ("putAway" in message) inTray = message.putAway;
+    if ("putAway" in message) putAway = message.putAway;
     if (message.putAway) {
       hideMenu();
       hideSay();
@@ -149,7 +148,6 @@ const app = (() => {
       onclick: () => {
         hideMenu();
         if (b.action === "go") open();
-        else hideMenu();
         send(b.action, b.value ?? null);
       } }, b.label, b.key ? el("kbd", { text: keyName(b.key) }) : null)));
     const hide = frame.menu.find((b) => b.action === "hide");
@@ -252,7 +250,7 @@ const app = (() => {
     if (event.kind === "listening") {
       listening = event.on;
       asked = false;
-      if (listening && (inTray || folded)) send("stop");
+      if (listening && (putAway || folded)) send("stop");
       mood();
       for (const mic of document.querySelectorAll(".mic")) {
         mic.classList.toggle("on", listening);
@@ -511,9 +509,9 @@ const app = (() => {
   }));
 
   // The quick way to put it away: neither a drag of the cat nor a click on it.
-  const putAway = document.getElementById("away");
-  putAway.addEventListener("mousedown", (e) => e.stopPropagation());
-  putAway.addEventListener("click", (e) => {
+  const cross = document.getElementById("away");
+  cross.addEventListener("mousedown", (e) => e.stopPropagation());
+  cross.addEventListener("click", (e) => {
     e.stopPropagation();
     send("hide");
   });

@@ -80,20 +80,12 @@ def acceleration(page, control):
             continue
         if a.name == "back":
             return
-        if state.busy:
-            page.note(Settings.scan_busy)
-            continue
-        mode = None
-        last = None
+        last = mode = None
         if a.value == "mode":
             mode = choose(page, Settings.mode, [(b, views.backend_name(b)) for b in state.options], state.mode)
             if mode is None or mode == state.mode:
                 continue
-            if mode not in state.options:
-                continue
             mode = Backend(mode)
-        elif a.value != "scan":
-            continue
         try:
             page.show(views.message(Settings.acceleration, [Settings.scanning], []))
             for backend in control.apply(mode):

@@ -35,7 +35,7 @@ from pet.sessions import factory
 from pet.sessions.background import Inline
 from pet.sessions.exercises import choose
 from pet.storage.store import Database
-from pet.texts import App as App_
+from pet.texts import App as AppText
 from pet.texts import Common, Input, Menu
 from pet.texts import Tray as TrayText
 from pet.voice.say import SayVoice
@@ -182,9 +182,7 @@ class Desktop(unittest.TestCase):
                 patches.enter_context(patch)
             try:
                 sessions = Sessions(records, models, files=files, about=about, acceleration=acceleration)
-                menu.Sitting(page, sessions,
-                             Ear(ear, page), SayVoice(mute=True),
-                             app=app).run()
+                menu.Sitting(page, sessions, Ear(ear, page), SayVoice(mute=True), app).run()
             except AssertionError as e:  # the script and the pages went different ways: show where
                 raise AssertionError("\n".join([str(e), *(line[:160] for line in page.lines[-12:])])) from None
         text = without_folder("\n".join(page.lines) + "\n", self.dir)
@@ -545,8 +543,8 @@ class Listening(unittest.TestCase):
 class Counting(unittest.TestCase):
     def test_the_cat_counts_the_new_words_left_and_nothing_put_off(self):
         table = [  # new, to review, to practise, next step: the number, what it says
-            (30, 0, 0, "study", 30, App_.nudge.format(n=30)), (28, 60, 90, "study", 28, App_.nudge.format(n=28)),
-            (0, 60, 90, "study", 0, App_.nudge_step.format(step=Menu.study)), (0, 0, 0, None, 0, "")]
+            (30, 0, 0, "study", 30, AppText.nudge.format(n=30)), (28, 60, 90, "study", 28, AppText.nudge.format(n=28)),
+            (0, 60, 90, "study", 0, AppText.nudge_step.format(step=Menu.study)), (0, 0, 0, None, 0, "")]
         for new, due, tests, step, left, say in table:
             day = types.SimpleNamespace(new=new, due=due, tests=tests, to_say=5, next=step)
             self.assertEqual(views.pet(day), {"left": left, "say": say, "done": step is None})

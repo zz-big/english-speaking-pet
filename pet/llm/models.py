@@ -36,10 +36,11 @@ class Endpoint:
 class ServerModels:
     """Models on servers of our own start in the background, so the menu comes up at once."""
 
-    def __init__(self, specs, logs, on_load=lambda on: None, *, folded=False, one_at_a_time=False):
+    def __init__(self, specs, logs, on_load=lambda on: None, *, folded=False, one_at_a_time=False,
+                 hardware=None):
         """`on_load` hears True when the learner starts to wait for a model and False when that wait is over.
         `one_at_a_time`: llama-server fits a model in the video memory free as it starts, so two at once would count
-        the same memory."""
+        the same memory. `hardware` picks what they run on; llama-server does without it."""
         self.specs = dict(specs)  # by kind
         self.kinds = tuple(specs)  # the ones this app runs: only the chat model where nothing is heard
         self.logs, self.on_load, self.one_at_a_time = logs, on_load, one_at_a_time
@@ -48,13 +49,12 @@ class ServerModels:
         self._servers = {}  # guarded by _guard so stopping never waits for a start
         self._guard = threading.Lock()
         self._started = self._closed = False
-
         self._desktop = self._folded = folded
         self._lifecycle = threading.RLock()
         self._idle = {}
         self._active = Counter()
         self._wanted = set() if folded else set(self.kinds)
-        self.hardware = None
+        self.hardware = hardware
         self._testing = False
         self._warming = set()
 

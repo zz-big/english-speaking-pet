@@ -178,7 +178,7 @@ class Desktop:
         if self.shell.can_hide:
             app.hide = self.shell.hide
         try:
-            Sitting(self.page, sessions, Ear(ear, self.page), speaker, app.hide is not None, app).run()
+            Sitting(self.page, sessions, Ear(ear, self.page), speaker, app).run()
         except Closed:
             pass
         finally:

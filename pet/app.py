@@ -5,23 +5,22 @@ import signal
 import sys
 from pathlib import Path
 
-from .voice import audio, dshow
-from .voice.sapi import SapiVoice
-from .voice.say import SayVoice
-from .voice.speaker import Speaker
-from .llm.hardware import Hardware
-from .llm.models import ServerModels
-from .storage.store import LibraryMissing, NewerDatabase, open_records
 from .cli import menu, stats, uninstall
 from .cli.ear import Ear
 from .config import CUDA_SERVER, MODELS, Config, ConfigError, about
 from .core.rules import ModelKind
 from .installed import Installed
 from .llm.download import ModelDownload
-from .voice import ear
+from .llm.hardware import Hardware
+from .llm.models import ServerModels
 from .sessions.factory import Sessions
 from .sessions.settings import ModelChoice
+from .storage.store import LibraryMissing, NewerDatabase, open_records
 from .texts import About, Errors, Menu, Uninstall
+from .voice import audio, dshow, ear
+from .voice.sapi import SapiVoice
+from .voice.say import SayVoice
+from .voice.speaker import Speaker
 
 WINDOWS = sys.platform == "win32"
 TYPED = sys.platform.startswith("linux")  # the terminal only, typed: no microphone or speech
@@ -62,12 +61,13 @@ def main():
     if args.app:
         from .desktop.window import Desktop  # only the app needs the window toolkit
         desktop = Desktop(Installed.here())
+    hardware = Hardware(config.root / "hardware.json", CUDA_SERVER if WINDOWS else None, records.clock) \
+        if args.app else None
     kinds = (ModelKind.LLM,) if TYPED else tuple(ModelKind)
     models = ServerModels({kind: config.default(kind).model for kind in kinds}, config.logs,
                           on_load=desktop.loading if args.app else menu.loading, folded=args.app,
-                          one_at_a_time=WINDOWS)  # a Mac has one memory for everything, and room in it
-    if args.app:
-        models.hardware = Hardware(config.root / "hardware.json", CUDA_SERVER if WINDOWS else None, records.clock)
+                          one_at_a_time=WINDOWS,  # a Mac has one memory for everything, and room in it
+                          hardware=hardware)
     chosen = ModelChoice(config, records.settings, models)
     current = {kind: chosen.current(kind).model for kind in kinds}
     files = ModelDownload(config.root / MODELS, {p for m in current.values() for p in (m.file, m.projector)},

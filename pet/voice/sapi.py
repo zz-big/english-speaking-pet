@@ -13,6 +13,9 @@ from .waveout import RATE as SPEECH_RATE, WaveOut
 from ..core.ports import WORDS_A_MINUTE
 from ..core.process import DETACHED
 
+SPEECH_IDLE = 30  # seconds
+_WARM = object()
+_RELEASE = object()
 SAPI = """
 Add-Type -AssemblyName System.Speech
 $s = New-Object System.Speech.Synthesis.SpeechSynthesizer
@@ -52,11 +55,6 @@ def speech_audio(pcm):
         return b""
     start = max(0, sound[0] - SPEECH_RATE // 40)
     return samples[start:sound[-1] + SPEECH_RATE // 8].tobytes()
-
-
-SPEECH_IDLE = 30
-_WARM = object()
-_RELEASE = object()
 
 
 class SapiVoice:

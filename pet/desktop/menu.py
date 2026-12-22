@@ -18,9 +18,8 @@ REFRESH = 600  # seconds
 class Sitting:
     """The whole time the window is open: the pages the learner goes between, as the menu is in the terminal."""
 
-    def __init__(self, page: Page, sessions: Sessions, ear, speaker, can_hide=False, app: App | None = None):
+    def __init__(self, page: Page, sessions: Sessions, ear, speaker, app: App | None = None):
         self.page, self.sessions, self.ear, self.speaker = page, sessions, ear, speaker
-        self.can_hide = can_hide  # into the menu bar
         self.app = app or App()
         self.silent = sessions.silent()
         self.to_english = True  # the way the last translation went, while the window is open
@@ -63,7 +62,7 @@ class Sitting:
         self.frame()
 
     def frame(self, back=True):
-        frame = views.frame(self.sessions.setting().load(), back, self.can_hide)
+        frame = views.frame(self.sessions.setting().load(), back, self.app.hide is not None)
         if frame != self.page.framed:
             self.page.frame(frame)
 

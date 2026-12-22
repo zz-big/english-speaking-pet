@@ -35,4 +35,4 @@ copy from commercial dictionaries, textbooks or exam papers.
 ## Most wanted
 
 Trying the app on a real Windows computer: CI runs the tests there and installs, updates and uninstalls the app, but
-recording and speech have not been tried yet.
+has no microphone, voice or window to try.

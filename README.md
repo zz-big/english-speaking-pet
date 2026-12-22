@@ -21,7 +21,7 @@ Taotao is an offline English speaking partner for Chinese adult learners: a blac
 | Platform | What you get |
 |---|---|
 | macOS 15+ (Apple silicon) | Desktop app and the `taotao` command |
-| Windows (x64) | Desktop app (needs the Microsoft Edge WebView2 Runtime, part of Windows 11) and the `taotao` command. **Recording and speech have not been tried on a real computer yet** |
+| Windows (x64) | Desktop app (needs the Microsoft Edge WebView2 Runtime, part of Windows 11) and the `taotao` command |
 | Linux (x64, arm64): Ubuntu 24.04, Debian 13, Fedora 40 or newer | The `taotao` command only, typed: no microphone or speech |
 
 ## Install
