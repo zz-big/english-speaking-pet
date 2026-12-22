@@ -87,6 +87,7 @@ class AccelerationView:
     checked: str
     recommended: Backend | None
     busy: bool
+    allocations: dict
 
 
 class Acceleration:
@@ -98,12 +99,14 @@ class Acceleration:
         hw = runtime.hardware
         current = hw.selected.copy()
         device = current.get(ModelKind.LLM) or current.get(ModelKind.ASR)
+        allocations = {name: {k: (d.id if d.id != "none" else Backend.CPU) if d else runtime.specs[k].device
+                              for k, d in plan.items()} for name, plan in getattr(hw, "plans", {}).items()}
         return AccelerationView(hw.mode, (Backend.AUTO, *hw.available),
                                 {kind: d.backend for kind, d in current.items()},
                                 {k: s.device for k, s in runtime.specs.items() if s.device},
                                 tuple(k for k, s in runtime.specs.items() if not s.file),
                                 device.name if device else "", device.memory if device else 0,
-                                hw.checked, hw.recommended, runtime.busy)
+                                hw.checked, hw.recommended, runtime.busy, allocations)
 
     def apply(self, mode=None):
         yield from self.runtime.configure(mode)

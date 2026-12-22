@@ -42,6 +42,7 @@ class Page:
         self._views = 0
         self._loads, self._loading = 0, threading.Lock()
         self.waiting = ""  # for a model
+        self.tuning_state = None
         self.aside = {}  # actions taken on the way, whatever page waits, e.g. the folded pet's questions
 
     # The window's side.
@@ -69,7 +70,12 @@ class Page:
 
     def replay(self):
         """What a page loaded again needs to show where the learner is."""
-        return [{"frame": self.framed}, {"pet": self.pet_state}, {"view": self.shown}, {"loading": self.waiting}]
+        return [{"frame": self.framed}, {"pet": self.pet_state}, {"view": self.shown}, {"loading": self.waiting},
+                {"tuning": self.tuning_state}]
+
+    def tuning(self, state):
+        self.tuning_state = state
+        self._send({"tuning": state})
 
     # The drivers' side.
 

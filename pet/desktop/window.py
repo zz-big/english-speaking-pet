@@ -12,6 +12,7 @@ import webview
 from webview.errors import JavascriptException
 from webview.window import FixPoint
 
+from . import views
 from .ear import Ear
 from .login import Login
 from .menu import Sitting
@@ -52,6 +53,9 @@ class Desktop:
 
     def loading(self, on):
         self.page.loading(Common.loading, on)
+
+    def tuning(self, done, total, remaining):
+        self.page.tuning(views.tuning(done, total, remaining))
 
     def run(self, sessions: Sessions, ear, speaker, release, demand):
         self.page.speaker = speaker

@@ -239,6 +239,12 @@ def loading(on):
         ui.show(Common.loading)
 
 
+def tuning(done, total, remaining):
+    if remaining is not None:
+        eta = Common.tuning_eta if done else Common.tuning_limit
+        ui.show(Common.tuning.format(done=done + 1, total=total), eta.format(seconds=remaining))
+
+
 def fetch(files: ModelFiles):
     """Before anything else: every page needs the models. Ctrl+C leaves what has come for the next time."""
     ui.draw(screens.fetch_ask(files.missing()))

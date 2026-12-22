@@ -50,6 +50,8 @@ irm https://github.com/zz-big/english-speaking-pet/releases/latest/download/inst
 
 打开 Taotao（Linux 运行 `taotao`），选一本词书，等它下载模型：约 5 GB，Linux 约 3 GB。模型从 Hugging Face 下载，连不上时自动改用 ModelScope，中断后会接着下。之后就可以离线使用。
 
+首次使用自动模式的本地模型时，会评测文字和语音场景的设备分配，可能需要几分钟。桌面显示评测进度，结果会保存，硬件或模型变化后自动重新评测。
+
 macOS 第一次开口说话时，请允许使用麦克风。
 
 ### 更新

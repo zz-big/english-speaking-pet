@@ -18,8 +18,8 @@ from .sessions.settings import ModelChoice
 from .storage.store import LibraryMissing, NewerDatabase, open_records
 from .texts import About, Errors, Menu, Uninstall
 from .voice import audio, dshow, ear
-from .voice.sapi import SapiVoice
-from .voice.say import SayVoice
+from .voice.sapi import SapiVoice, calibration_audio as windows_audio
+from .voice.say import SayVoice, calibration_audio as mac_audio
 from .voice.speaker import Speaker
 
 WINDOWS = sys.platform == "win32"
@@ -61,13 +61,13 @@ def main():
     if args.app:
         from .desktop.window import Desktop  # only the app needs the window toolkit
         desktop = Desktop(Installed.here())
-    hardware = Hardware(config.root / "hardware.json", CUDA_SERVER if WINDOWS else None, records.clock) \
-        if args.app else None
+    hardware = Hardware(config.root / "hardware.json", CUDA_SERVER if WINDOWS else None, records.clock)
     kinds = (ModelKind.LLM,) if TYPED else tuple(ModelKind)
     models = ServerModels({kind: config.default(kind).model for kind in kinds}, config.logs,
                           on_load=desktop.loading if args.app else menu.loading, folded=args.app,
                           one_at_a_time=WINDOWS,  # a Mac has one memory for everything, and room in it
-                          hardware=hardware)
+                          hardware=hardware, audio=windows_audio if WINDOWS else mac_audio if not TYPED else lambda: (),
+                          progress=desktop.tuning if args.app else menu.tuning)
     chosen = ModelChoice(config, records.settings, models)
     current = {kind: chosen.current(kind).model for kind in kinds}
     files = ModelDownload(config.root / MODELS, {p for m in current.values() for p in (m.file, m.projector)},

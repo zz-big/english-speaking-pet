@@ -59,11 +59,12 @@ html, body {
 /* Beside the cat, a small panel, or for study and practice a strip; folded away, only the cat is left */
 
 #bubble {
+  --tuning-room: 0px;
   position: absolute;
   right: var(--beside);
   bottom: 4px;
   width: 290px;
-  height: 400px;
+  height: calc(400px + var(--tuning-room));
   display: flex;
   flex-direction: column;
   background: var(--bg);
@@ -78,12 +79,12 @@ html, body {
 #bubble { color-scheme: light; }
 .dark #bubble { color-scheme: dark; }
 
-body.strip #bubble { width: 250px; height: auto; max-height: 340px; }
+body.strip #bubble { width: 250px; height: auto; max-height: calc(340px + var(--tuning-room)); }
 
 /* One size whatever is asked and answered, the question at the top and the buttons at the foot, so nothing jumps from
    one to the next */
-body.strip #bubble { min-height: 288px; }
-body.strip #bubble:has(.exercise) { height: 288px; } /* the rare longer answer scrolls above the buttons */
+body.strip #bubble { min-height: calc(288px + var(--tuning-room)); }
+body.strip #bubble:has(.exercise) { height: calc(288px + var(--tuning-room)); } /* the rare longer answer scrolls above the buttons */
 body.strip.tall #bubble:has(.exercise) { height: 330px; }
 body.strip #main { display: flex; flex-direction: column; }
 body.strip #main #view { flex: 1 0 auto; width: 100%; }
@@ -668,6 +669,32 @@ textarea:focus { border-color: var(--ink); }
 #notes .note.bad { border-left-color: var(--bad); }
 #notes .note.gone { opacity: 0; }
 
+#tuning {
+  flex: none;
+  padding: 6px 12px;
+  display: grid;
+  gap: 4px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  line-height: 1.4;
+  pointer-events: none;
+}
+#tuning[hidden] { display: none; }
+#tuning .bar { height: 4px; }
+#tuning .tuning-eta { color: var(--soft); font-variant-numeric: tabular-nums; }
+#bubble:has(#tuning:not([hidden])) { --tuning-room: 60px; }
+#bubble:has(#tuning:not([hidden])) #notes { top: 100px; }
+body.strip #bubble:has(#tuning:not([hidden])) #notes { top: 90px; }
+body.folded #tuning {
+  position: absolute;
+  right: 4px;
+  bottom: calc(12px + 52px * var(--pet));
+  width: 220px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
 /* The cat */
 
 #pet { position: absolute; right: 4px; bottom: 4px; width: 54px; height: 44px; cursor: pointer;
@@ -915,7 +942,7 @@ body.ringing .group .option.lit { border-color: transparent transparent var(--li
 body:not(.mac) #view:has(.chat .talk input) .buttons .small { flex-wrap: wrap; justify-content: center; gap: 2px 10px; }
 
 /* A question from a panel page: the panel only as tall as the question */
-body.short #bubble { height: auto; max-height: 400px; }
+body.short #bubble { height: auto; max-height: calc(400px + var(--tuning-room)); }
 body.short #view { min-height: 0; }
 
 /* In the panel the actions stay in sight while the page above them scrolls */

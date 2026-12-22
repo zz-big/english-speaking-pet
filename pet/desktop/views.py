@@ -37,6 +37,14 @@ def view(kind, title, progress=None, buttons=(), **fields):
             "buttons": list(buttons), **fields}
 
 
+def tuning(done, total, remaining):
+    if remaining is None:
+        return None
+    return {"label": Common.tuning.format(done=done + 1, total=total), "done": done, "total": total,
+            "remaining": remaining, "eta": Common.tuning_eta if done else Common.tuning_limit,
+            "wait": Common.tuning_wait}
+
+
 def frame(chosen, back=True, hide=False):
     """Around every view: the bubble's bar, until the first run is over without a way back, and the pet's menu, with
     a way to put it away in the menu bar where there is one, how it looks and behaves, and its questions, every so
@@ -219,7 +227,15 @@ def acceleration(v):
     facts += [(Settings.llm, status(ModelKind.LLM)), (Settings.asr, status(ModelKind.ASR))]
     if v.checked:
         facts.append((Settings.last_scan, v.checked))
-    if v.recommended:
+    if v.allocations:
+        if plan := v.allocations.get("llm"):
+            facts.append((Settings.text_plan, plan[ModelKind.LLM]))
+        if plan := v.allocations.get("asr"):
+            facts.append((Settings.speech_plan, plan[ModelKind.ASR]))
+        if plan := v.allocations.get("asr+llm"):
+            facts.append((Settings.voice_plan, Settings.voice_allocation.format(llm=plan[ModelKind.LLM],
+                                                                                asr=plan[ModelKind.ASR])))
+    elif v.recommended:
         facts.append((Settings.recommended, v.recommended))
     locked = len(v.remote) + len(v.overrides) == len(ModelKind)
     rows = [option("mode", Settings.mode, text=backend_name(v.mode), off=locked or v.busy)]

@@ -50,6 +50,8 @@ The `taotao` command goes in `~/.local/bin`. If your terminal cannot find it, ad
 
 Open Taotao, or run `taotao` on Linux, choose a word list and let it download its models: about 5 GB, or 3 GB on Linux. They come from Hugging Face, or from ModelScope where that cannot be reached, and a download that was cut off goes on where it stopped. After that it works offline.
 
+The first use of local models in automatic mode benchmarks available device allocations for text and voice. The desktop shows the progress; the results are reused until the hardware or models change. This may take a few minutes.
+
 On macOS, allow the microphone when you first speak.
 
 ### Update

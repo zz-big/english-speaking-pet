@@ -129,6 +129,7 @@ const app = (() => {
     if ("open" in message) open();
     if ("event" in message) take(message.event);
     if ("note" in message) note(message.note);
+    if ("tuning" in message) showTuning(message.tuning);
     if ("quiz" in message) showQuiz(message.quiz);
     if ("putAway" in message && message.putAway !== putAway) {
       putAway = message.putAway;
@@ -622,6 +623,36 @@ const app = (() => {
   // The window is as large as what shows, grown from its bottom right corner where the cat sits.
   const ROOM = [104, 56]; // with the 4 px added below, FOLDED in window.py
   let fitted = null;
+  const tuningPanel = document.getElementById("tuning");
+  let tuningTimer;
+  function placeTuning() {
+    if (folded) document.body.append(tuningPanel);
+    else document.getElementById("bubble").insertBefore(tuningPanel, main);
+    fit();
+  }
+
+  function showTuning(state) {
+    clearInterval(tuningTimer);
+    tuningPanel.hidden = !state;
+    if (state) {
+      tuningPanel.querySelector(".tuning-label").textContent = state.label;
+      const bar = tuningPanel.querySelector(".bar");
+      bar.setAttribute("aria-label", state.label);
+      bar.setAttribute("aria-valuemax", state.total);
+      bar.setAttribute("aria-valuenow", state.done);
+      bar.firstElementChild.style.width = `${100 * state.done / state.total}%`;
+      const deadline = performance.now() + state.remaining * 1000;
+      const tick = () => {
+        const remaining = Math.ceil((deadline - performance.now()) / 1000);
+        tuningPanel.querySelector(".tuning-eta").textContent = remaining > 0
+          ? state.eta.replace("{seconds}", remaining) : state.wait;
+      };
+      tick();
+      tuningTimer = setInterval(tick, 1000);
+    }
+    placeTuning();
+  }
+
   let fitting = false;
   function fit() {
     if (fitting) return;
@@ -631,7 +662,15 @@ const app = (() => {
       const scale = pet.getBoundingClientRect().width / pet.offsetWidth || 1; // as large as was chosen
       let w = ROOM[0] * scale; // for the ball to roll and the cat to hop, however little else shows
       let h = ROOM[1] * scale;
-      for (const id of ["pet", "bubble", "say", "quiz", "menu"]) {
+      if (folded && !tuningPanel.hidden) {
+        let bottom = 12 + 52 * scale;
+        for (const id of ["say", "quiz", "menu"]) {
+          const node = document.getElementById(id);
+          if (!node.hidden) bottom = Math.max(bottom, window.innerHeight - node.getBoundingClientRect().top + 6);
+        }
+        tuningPanel.style.bottom = `${bottom}px`;
+      } else tuningPanel.style.bottom = "";
+      for (const id of ["pet", "bubble", "say", "quiz", "menu", "tuning"]) {
         const node = document.getElementById(id);
         if (node.hidden || getComputedStyle(node).display === "none") continue;
         const r = node.getBoundingClientRect();
@@ -664,6 +703,7 @@ const app = (() => {
     folded = false;
     updateDemand();
     document.body.classList.remove("folded");
+    placeTuning();
     mood();
     fit();
     reveal();
@@ -678,6 +718,7 @@ const app = (() => {
     folded = true;
     updateDemand();
     document.body.classList.add("folded");
+    placeTuning();
     showAll();
     mood();
     fit();

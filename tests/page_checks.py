@@ -399,6 +399,22 @@ class Checks(unittest.TestCase):
         self.receive(front=False)
         self.assertFalse(self.folded())
 
+    def test_calibration_progress_follows_the_card_and_disappears(self):
+        try:
+            self.receive(tuning=views.tuning(1, 4, 30))
+            self.assertTrue(self.js("!document.getElementById('tuning').hidden"))
+            self.assertEqual(self.js("document.querySelector('#tuning .bar i').style.width"), "25%")
+            self.assertEqual(self.js("document.getElementById('tuning').parentElement.id"), "bubble")
+            self.receive(front=False)
+            self.assertTrue(self.folded())
+            self.assertTrue(self.js("document.getElementById('tuning').parentElement === document.body"))
+            self.receive(front=True)
+            self.assertFalse(self.folded())
+            self.assertEqual(self.js("document.getElementById('tuning').parentElement.id"), "bubble")
+        finally:
+            self.receive(tuning=None)
+        self.assertTrue(self.js("document.getElementById('tuning').hidden"))
+
 
 def act(name, value=None):
     Checks.sent.append((name, value))
