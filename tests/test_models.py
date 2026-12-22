@@ -87,6 +87,8 @@ class ModelConfig(unittest.TestCase):
         llm, asr = (call.args for call in server.call_args_list)
         self.assertNotIn("--device", llm)
         self.assertEqual(asr[-2:], ("--device", "none"))
+        for args, most in ((llm, 512), (asr, 0)):  # else memory grows by gigabytes with use
+            self.assertEqual(args[args.index("--cache-ram") + 1], most)
 
     def test_what_cannot_work_is_refused(self):
         for text, env in (('[llm]\nfile = "a"\nurl = "http://b"', {}), ("[llm]\nmodel = 'm'", {}),

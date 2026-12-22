@@ -20,6 +20,8 @@ TRANSCRIPT_TOKENS = 300
 FOLDED_SECONDS = 2
 AWAY_SECONDS = 30
 IDLE_SECONDS = 300
+# llama-server keeps up to 8 GB of past prompts unless told otherwise. Instructions come back; recordings never do.
+CACHE_MB = {ModelKind.LLM: 512, ModelKind.ASR: 0}
 
 
 class Stopped(ModelError):
@@ -195,6 +197,7 @@ class ServerModels:
 
     def _launch(self, kind, spec, device=None):
         args = ["--mmproj", spec.projector] if kind == ModelKind.ASR else ["--reasoning", "off"]
+        args += ["--cache-ram", CACHE_MB[kind]]
         if spec.device:
             args += ["--device", spec.device]
         server = {} if kind == ModelKind.ASR else {"slots": 2, "context": 8192}
