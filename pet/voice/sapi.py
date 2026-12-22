@@ -58,7 +58,9 @@ def speech_audio(pcm):
     return samples[start:sound[-1] + SPEECH_RATE // 8].tobytes()
 
 
-def calibration_audio():
+def calibration_audio(cancelled=lambda: False):
+    if cancelled():
+        return ()
     script = base64.b64encode(SAPI.encode("utf-16-le")).decode()
     try:
         result = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", script],

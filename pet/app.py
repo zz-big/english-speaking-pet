@@ -66,7 +66,7 @@ def main():
     models = ServerModels({kind: config.default(kind).model for kind in kinds}, config.logs,
                           on_load=desktop.loading if args.app else menu.loading, folded=args.app,
                           one_at_a_time=WINDOWS,  # a Mac has one memory for everything, and room in it
-                          hardware=hardware, audio=windows_audio if WINDOWS else mac_audio if not TYPED else lambda: (),
+                          hardware=hardware, audio=None if TYPED else windows_audio if WINDOWS else mac_audio,
                           progress=desktop.tuning if args.app else menu.tuning)
     chosen = ModelChoice(config, records.settings, models)
     current = {kind: chosen.current(kind).model for kind in kinds}

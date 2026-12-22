@@ -20,13 +20,17 @@ class SayVoice(Speaker):
                                 stdin=subprocess.DEVNULL, **DETACHED)
 
 
-def calibration_audio():
+def calibration_audio(cancelled=lambda: False):
     try:
         with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "sample.aiff"
             samples = []
-            for line in CALIBRATION_LINES:
+            for index, line in enumerate(CALIBRATION_LINES):
+                if cancelled():
+                    return ()
+                path = Path(directory) / f"sample-{index}.aiff"
                 subprocess.run(["say", "-v", "Samantha", "-o", path, "--", line], check=True, timeout=10, **DETACHED)
+                if cancelled():
+                    return ()
                 pcm = subprocess.check_output(["ffmpeg", "-loglevel", "error", "-i", path, "-ac", "1", "-ar",
                                                str(SAMPLE_RATE), "-f", "s16le", "pipe:1"], timeout=5, **DETACHED)
                 samples.append(np.frombuffer(pcm, dtype=np.int16))

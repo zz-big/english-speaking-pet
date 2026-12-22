@@ -17,7 +17,26 @@ from pet.voice import ear as voice_ear
 from pet.voice import dshow
 from pet.voice.audio import FfmpegMicrophone, quality
 from pet.voice.sapi import SapiVoice, sapi_rate
-from pet.voice.say import SayVoice
+from pet.voice.say import SayVoice, calibration_audio
+
+
+class CalibrationAudio(unittest.TestCase):
+    def test_mac_stops_between_synthesis_and_conversion(self):
+        cancelled = threading.Event()
+        with mock.patch("pet.voice.say.subprocess.run", side_effect=lambda *a, **kw: cancelled.set()) as say, \
+                mock.patch("pet.voice.say.subprocess.check_output") as convert:
+            self.assertEqual(calibration_audio(cancelled.is_set), ())
+            say.assert_called_once()
+            convert.assert_not_called()
+
+    def test_mac_uses_a_fresh_output_for_every_sample(self):
+        with mock.patch("pet.voice.say.subprocess.run") as say, \
+                mock.patch("pet.voice.say.subprocess.check_output", return_value=b"\x01\x00") as convert:
+            samples = calibration_audio()
+        self.assertEqual(len(samples), 4)
+        paths = [call.args[0][4] for call in say.call_args_list]
+        self.assertEqual(len(set(paths)), len(samples))
+        self.assertEqual(paths, [call.args[0][4] for call in convert.call_args_list])
 
 
 class Quality(unittest.TestCase):

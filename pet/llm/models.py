@@ -47,7 +47,7 @@ class ServerModels:
     """Models on servers of our own start in the background, so the menu comes up at once."""
 
     def __init__(self, specs, logs, on_load=lambda on: None, *, folded=False, one_at_a_time=False,
-                 hardware=None, audio=lambda: (), progress=lambda done, total, remaining: None):
+                 hardware=None, audio=None, progress=lambda done, total, remaining: None):
         """`on_load` hears True when the learner starts to wait for a model and False when that wait is over.
         `one_at_a_time`: llama-server fits a model in the video memory free as it starts, so two at once would count
         the same memory. `hardware` picks what they run on; llama-server does without it."""
@@ -375,8 +375,11 @@ class ServerModels:
                 if force or not self._cancel.is_set():
                     self._progress(done, total, remaining)
 
+        def samples():
+            return self._audio(self._cancel.is_set) if self._audio else ()
+
         self._trial_number = 0
-        yield from calibrate(self.hardware, self.specs, self._measure_plan, self._audio,
+        yield from calibrate(self.hardware, self.specs, self._measure_plan, samples,
                              progress, self._cancel, force=force)
 
     def _remaining(self, maximum):
