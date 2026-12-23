@@ -39,6 +39,10 @@ class Shell:
         """Moves and sizes the window in one step; False where the toolkit's two steps will do."""
         return False
 
+    def grow(self, width, height):
+        """Sizes the window from its bottom right corner; False where the toolkit's way will do."""
+        return False
+
     def drag(self, grip):
         """Has the window follow the mouse, where the page asks for it."""
 

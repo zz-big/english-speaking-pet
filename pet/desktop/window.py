@@ -125,7 +125,8 @@ class Desktop:
         moves = inside != (right - w, bottom - h)
         if moves and self.shell.place(*inside, w, h):
             return
-        self.window.resize(w, h, fix_point=FixPoint.SOUTH | FixPoint.EAST)
+        if not self.shell.grow(w, h):
+            self.window.resize(w, h, fix_point=FixPoint.SOUTH | FixPoint.EAST)
         if moves:
             self.window.move(*inside)
 

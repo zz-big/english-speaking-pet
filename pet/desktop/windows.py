@@ -50,6 +50,10 @@ class WindowsShell(Shell):
         place(self.window.native, x, y, width, height)
         return True
 
+    def grow(self, width, height):
+        grow(self.window.native, width, height)
+        return True
+
     def drag(self, grip):
         drag(self.window.native, grip, self.window.move)
 
@@ -194,7 +198,17 @@ def enlarged(form, ratio):
 
 def place(form, x, y, width, height):
     """Moved and sized in one step, where the toolkit's two would show the window in between."""
-    bounds = (int(n * form._scale) for n in (x, y, width, height))
+    set_bounds(form, *(int(n * form._scale) for n in (x, y, width, height)))
+
+
+def grow(form, width, height):
+    """The toolkit's own takes the keys from the program in front, a full-screen game too, whenever the cat asks."""
+    width, height = int(width * form._scale), int(height * form._scale)
+    set_bounds(form, form.Location.X + form.Width - width, form.Location.Y + form.Height - height, width, height)
+
+
+def set_bounds(form, *bounds):
+    """In the screen's pixels."""
     ctypes.windll.user32.SetWindowPos(ctypes.c_void_p(form.Handle.ToInt64()), None, *bounds, KEEP_ORDER | KEEP_FOCUS)
 
 

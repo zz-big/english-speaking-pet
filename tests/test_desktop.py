@@ -785,9 +785,19 @@ class Window(unittest.TestCase):
             with self.subTest(on_windows=on_windows, monitor=monitor, page=page), \
                     mock.patch.object(window.webview, "screens", screens):
                 self.desktop.corner, self.desktop.size = (1000, 800), window.FOLDED
-                self.shell(WindowsShell if on_windows else Shell, types.SimpleNamespace(_scale=monitor))
+                user32 = self.user32()
+                form = types.SimpleNamespace(_scale=monitor, Handle=types.SimpleNamespace(ToInt64=lambda: 1),
+                                             Location=types.SimpleNamespace(X=901, Y=701), Width=99, Height=99)
+                self.shell(WindowsShell if on_windows else Shell, form)
                 self.desktop._fit([364, 142, page])
-                self.assertEqual(self.desktop.window.resize.call_args.args, size)
+                if on_windows:
+                    w, h = (int(n * monitor) for n in size)
+                    *_, x, y, width, height, flags = user32.SetWindowPos.call_args.args
+                    self.assertEqual((x, y, width, height), (1000 - w, 800 - h, w, h))  # the corner stays
+                    self.assertEqual(flags, windows.KEEP_ORDER | windows.KEEP_FOCUS)  # a game keeps the keys
+                    self.desktop.window.resize.assert_not_called()
+                else:
+                    self.assertEqual(self.desktop.window.resize.call_args.args, size)
 
     def user32(self, **calls):
         user32 = mock.Mock(**calls)
